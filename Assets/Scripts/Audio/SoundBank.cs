@@ -52,6 +52,9 @@ public static class SoundBank
         "cassette_fr", "cassette_en",
         // V0.7.25 : sonnerie du téléphone piégé (EE5), tic-tac du pendule des horloges du Blockhaus.
         "phone_ring", "pendulum",
+        // V0.7.26 (14) : explosion d'un Réveil ou d'un téléphone piégé, casier ouvert, porte fermée du Blockhaus ouverte ou porte
+        // L.I.V. poussée (enregistrés seulement).
+        "explosion", "locker_open", "door_open",
     };
 
     // Synthèse des sons étalée sur les premières images : le jeu ne se fige pas au lancement. Un son demandé avant son tour est

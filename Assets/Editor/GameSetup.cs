@@ -162,6 +162,12 @@ public static class GameSetup
         // V0.7.25 : téléphone piégé (EE5) qui sonne, pendule des horloges du Blockhaus (tic et tac).
         ("phone_ring", "Assets/Sounds/Telephone_Sonne.wav"),
         ("pendulum", "Assets/Sounds/Pendule_Sonne.wav"),
+        // V0.7.26 : explosion (Réveil, téléphone piégé), casier ouvert, porte fermée du Blockhaus ou porte L.I.V., sonnerie du Réveil
+        // qui poursuit un joueur (boucle, remplace le son synthétisé).
+        ("explosion", "Assets/Sounds/Explosion.wav"),
+        ("locker_open", "Assets/Sounds/Ouvrir_Casier.wav"),
+        ("door_open", "Assets/Sounds/Ouvrir_Porte.wav"),
+        ("reveil_alarm", "Assets/Sounds/Reveil_Loop.wav"),
     };
 
     static void CreateSounds()
@@ -251,6 +257,14 @@ public static class GameSetup
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
             if (path.StartsWith(DecorDir)) continue;
+            ImportModel(path);
+        }
+    }
+
+    // V0.7.26 : un seul modèle Meshy (les installeurs de version n'importent que leurs nouveaux modèles).
+    internal static void ImportModel(string path)
+    {
+        {
             var importer = (ModelImporter)AssetImporter.GetAtPath(path);
             string name = Path.GetFileNameWithoutExtension(path);
             importer.animationType = ModelImporterAnimationType.None;

@@ -43,7 +43,7 @@ public static partial class WorldBuilder
             // V0.7.25 (EE4) : 5 % des étages intermédiaires ont un Pogo Prototype sur une caisse libre.
             if (rnd.NextDouble() < PogoPrototypeChance)
             {
-                var free = floorCrates.FindAll(k => k != null && !crateTopsUsed.Contains(k));
+                var free = floorCrates.FindAll(k => k != null && !crateTopsUsed.Contains(k) && !HollowCrate(k));
                 if (free.Count > 0)
                 {
                     var crate = free[rnd.Next(free.Count)];
@@ -51,7 +51,7 @@ public static partial class WorldBuilder
                     PogoPrototype(crate, props, rnd);
                 }
             }
-            // V0.7.25 : 10 bougies par étage (celles posées sur les caisses comprises).
+            // V0.7.25 : bougies par étage (V0.7.26 : 5) (celles posées sur les caisses comprises).
             TowerFloorCandlesAt(c, disc, access, candleCount - candlesBefore, placed, props, rnd);
         }
     }

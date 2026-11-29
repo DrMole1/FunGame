@@ -16,7 +16,7 @@ using UnityEngine;
 //   couverts (plafond gris à 12 m, lustres), reliés aux salles et corridors voisins ; plus d'escalier vers les toits ni le rempart
 //   (Note 05) ;
 // - murs en briques noires et blanches, sols en damier, plafonds gris (béton) ; jusqu'à 6 Tours (30 m, 15 à 20 m de diamètre,
-//   créneaux, au moins 15 meurtrières, escalier en colimaçon de 3 m de large jusqu'au dernier étage, sans accès au toit ; étages à 10
+//   créneaux, au moins 30 meurtrières (V0.7.26), escalier en colimaçon de 3 m de large jusqu'au dernier étage, sans accès au toit ; étages à 10
 //   et 20 m une fois sur deux) et 1 Donjon (une Tour 50 % plus haute et plus large), au centre de la zone de préférence ; entre eux,
 //   des salles de 8 à 12 m de haut (côtés de 5 à 20 m) et des corridors (15 % pour 85 % de salles ; 30 % des corridors ont un
 //   renfoncement en biseau) : cachots, salles d'armes, salles de banquet, chapelles. Chaque entrée a son arche ; éclairage par des
@@ -643,8 +643,16 @@ public static partial class WorldBuilder
         const int sides = 24;
         float doorAngle = Rand(rnd, 0f, 360f);
         var slits = new List<(int, float)>();
-        int slitCount = 15 + rnd.Next(8);
-        for (int k = 0; k < slitCount; k++) slits.Add((rnd.Next(sides), Rand(rnd, 4f, H - 3f)));
+        // V0.7.26 (11.3) : au moins 30 meurtrières (avant : 15), jamais superposées sur un même pan (fentes de 1,8 m de haut).
+        int slitCount = TowerMinSlits + rnd.Next(8);
+        for (int tries = 0; slits.Count < slitCount && tries < slitCount * 40; tries++)
+        {
+            int side = rnd.Next(sides);
+            float y = Rand(rnd, 4f, H - 3f);
+            bool clash = false;
+            foreach (var (s, sy) in slits) if (s == side && Mathf.Abs(sy - y) < 2.4f) { clash = true; break; }
+            if (!clash) slits.Add((side, y));
+        }
         KitRoundWall(kit, c, R, ground, H, sides, new List<float> { doorAngle }, 2.6f, 3.2f, slits);
         RoundDoorArch(kit, c + Vector3.up * ground, R, doorAngle, 2.6f, 3.2f);
         // V0.7.21 : une herse (ouverte, comme aux entrées des remparts) dans l'entrée du Donjon.
@@ -691,6 +699,7 @@ public static partial class WorldBuilder
         return (c + Vector3.up * top, H - top);
     }
 
+    const int TowerMinSlits = 30;
     const float TowerStairWidth = 3f, TowerArrivalHeadroom = 3.5f, TowerFloorThick = 0.35f;
 
     // Arche autour d'une porte percée dans un mur rond (épaisseur 1 m), face à l'angle 'angle'.

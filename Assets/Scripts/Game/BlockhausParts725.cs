@@ -203,7 +203,7 @@ public class TrappedPhone : Interactable
         StopRing();
         Vector3 at = transform.position + Vector3.up * 0.15f;
         Fx.Explosion(at, transform.position, GameArt.Lit("EclatsTelephone", new Color(0.05f, 0.05f, 0.05f), null, 0.5f));
-        GameAudio.Play3D("cannon_impact", at, 1f, 40f, 0.05f, 0.8f);
+        GameAudio.Play3D("explosion", at, 1f, 40f, 0.05f);   // V0.7.26 (14) : son Explosion
         gameObject.SetActive(false);
     }
 }

@@ -740,12 +740,9 @@ public static partial class WorldBuilder
         StairRail(rails, kit.colliders, At(-voidHalf, run * 0.5f, mid), At(voidHalf, run * 0.5f, mid));
         StairRail(rails, kit.colliders, At(-halfA, -run * 0.5f, high), At(voidHalf, -run * 0.5f, high));
         if (!rails.IsEmpty) GameArt.MeshObject("RambardesCage", root, rails.Build("RambardesCage"), GameArt.Metal);
-        // Lampes : une au plafond de chaque étage, au-dessus du vide. V0.7.25 : tout en haut de la cage, une ampoule nue qui se balance.
-        for (int s = 0; s < storeys.Length; s++)
-        {
-            if (s == storeys.Length - 1) AddBulb(kit.root, At(0f, 0f, BlockhausTop), rnd);
-            else AddLamp(kit.root, At(0f, 0f, StoreyLevels[s] + StoreyHeight - 0.1f), 9f, 1.2f, rnd);
-        }
+        // Lampe : tout en haut de la cage, une ampoule nue qui se balance (V0.7.25). V0.7.26 (Note 05) : plus de néon aux étages
+        // intermédiaires : la cage est ouverte jusqu'en haut, ils flottaient dans le vide (les lampadaires du bas et du palier éclairent).
+        AddBulb(kit.root, At(0f, 0f, BlockhausTop), rnd);
         // V0.7.25 (Notes 03 et 04) : moquette sur les paliers, seuils sous les passages.
         StairwellFinish(storeys, w, kit, root, new HashSet<Vector2Int>(w.Cells()), (a, l, y) => At(a, l, y), halfA, halfL, run);
         // Plafond de la cage.

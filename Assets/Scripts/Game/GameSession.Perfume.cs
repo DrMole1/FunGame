@@ -13,7 +13,9 @@ public partial class GameSession
 {
     public const float PerfumeDuration = 8f * 60f, PerfumeBlink = 10f, PerfumeRange = 50f, PerfumePathInterval = 0.5f;
     // V0.7.13 (Note 04) : volutes deux fois plus nombreuses, deux fois plus petites et plus lentes.
-    const float PerfumeFade = 1.5f, ScentPerMeter = 5f, AuraPerSecond = 6f, ScentSpeed = 0.5f, ScentSize = 0.5f;
+    const float PerfumeFade = 1.5f, ScentPerMeter = 5f, AuraPerSecond = 6f, ScentSpeed = 0.5f, BaseScentSize = 0.5f;
+    // V0.7.26 (Note 08) : volutes 2 fois moins grosses ; 1,5 fois moins grosses seulement avec le réglage Particules "Maximal".
+    static float ScentSize => BaseScentSize / (ParticleDensity.Value >= 3 ? 1.5f : 2f);
     static readonly Color PerfumeTint = new Color(1f, 0.62f, 0.64f, 0.55f);
 
     // Fin du parfum de chaque joueur (Time.time local).

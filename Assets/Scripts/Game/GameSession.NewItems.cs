@@ -130,6 +130,7 @@ public partial class GameSession
         UpdateCollars();
         UpdateShowers();
         UpdateDormantTours();
+        UpdateVestiaireCostumes();
         if (net.IsHost) UpdateHostNewItems();
     }
 
@@ -770,7 +771,7 @@ public class MegaphoneShockwave : MonoBehaviour
     public static void Spawn(Vector3 origin, Vector3 direction)
     {
         if (direction.sqrMagnitude < 0.001f) return;
-        if (ring == null) ring = ItemPickup.Torus(1f, 0.06f, 32, 6);
+        if (ring == null) ring = ItemPickup.Torus(1f, 0.03f, 32, 6);   // V0.7.26 (Note 03) : anneaux 2 fois moins épais
         if (material == null) material = new Material(Shader.Find("Sprites/Default")) { name = "OndeDeChoc" };
         var go = new GameObject("OndeDeChoc");
         var w = go.AddComponent<MegaphoneShockwave>();

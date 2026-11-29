@@ -12,11 +12,13 @@ public static partial class WorldBuilder
 {
     const int MaxClocksPerBlockhaus = 3;
     const double ClockChance = 0.07, PhoneOnTable = 0.1, PhoneOnCommode = 0.15, TrappedPhoneChance = 0.05;
-    const float BulbCable = 0.75f, BulbHeight = 0.3f, ClockHeight = 2.1f, PhoneSize = 0.32f;
+    // V0.7.26 (Note 06) : ampoule 3 fois plus grosse (0,3 -> 0,9 m), câble raccourci pour qu'elle reste au-dessus des têtes.
+    const float BulbCable = 0.4f, BulbHeight = 0.9f, ClockHeight = 2.1f, PhoneSize = 0.32f;
 
     // ---------- Ampoules ----------
 
-    static void AddBulb(Transform parent, Vector3 ceilingPos, System.Random rnd)
+    // V0.7.26 : aussi au plafond du Bureau L.I.V. ('alwaysFlicker' : lumière vacillante).
+    public static FlickerLight AddBulb(Transform parent, Vector3 ceilingPos, System.Random rnd, bool alwaysFlicker = false)
     {
         var mount = new GameObject("Ampoule").transform;
         mount.SetParent(parent, false);
@@ -53,7 +55,9 @@ public static partial class WorldBuilder
             glow = ball.GetComponent<Renderer>();
         }
         var l = AddLight(swing, bulbAt + Vector3.down * 0.15f, new Color(0.95f, 0.95f, 0.92f), 1.2f * LampDim, 9f * LampReach);
-        swing.gameObject.AddComponent<FlickerLight>().Init(l, glow, rnd.NextDouble() < 0.15);
+        var flicker = swing.gameObject.AddComponent<FlickerLight>();
+        flicker.Init(l, glow, alwaysFlicker || rnd.NextDouble() < 0.15);
+        return flicker;
     }
 
     // Nombre d'entrées d'une pièce : ouvertures (portes, arches, passages) vers une cellule praticable qui n'est pas à elle.
@@ -104,35 +108,44 @@ public static partial class WorldBuilder
     static void DressClock(GameObject holder, int id)
     {
         Bounds b = GameArt.LocalBounds(holder.transform);
-        float H = b.size.y, front = b.max.z + 0.012f;
+        // V0.7.26 (Note 04) : le modèle est élargi (échelle non uniforme) ; cadran, aiguilles et balancier en héritaient, aplatis
+        // (et cisaillés en tournant). Ils sont posés sur une façade à l'échelle 1 : 'k' convertit le repère du modèle en mètres.
+        Vector3 k = holder.transform.localScale;
+        var facade = new GameObject("Facade").transform;
+        facade.SetParent(holder.transform, false);
+        facade.localScale = new Vector3(1f / k.x, 1f / k.y, 1f / k.z);
+        Vector3 M(float x, float y, float z) => new Vector3(x * k.x, y * k.y, z * k.z);
+        float H = b.size.y, front = b.max.z + 0.012f / k.z;
         Material brass = GameArt.Lit("BalancierGris", new Color(0.62f, 0.62f, 0.6f), null, 0.75f);
         Material black = GameArt.Lit("AiguillesNoires", new Color(0.02f, 0.02f, 0.02f), null, 0.3f);
         // Façade : le modèle Meshy n'a qu'un cadran étiré ; un vrai cadran rond en haut, un coffre vitré sombre dessous.
-        float panelW = b.size.x * ClockPanelWidth;
+        float panelW = b.size.x * ClockPanelWidth * k.x;
         Material glass = GameArt.Lit("VitreHorloge", new Color(0.03f, 0.03f, 0.035f), null, 0.92f);
         float gTop = ClockPendulumTop + 0.02f, gLow = ClockGlassBottom;
-        var pane = GameArt.Prim(PrimitiveType.Cube, holder.transform, new Vector3(b.center.x, b.min.y + H * (gTop + gLow) * 0.5f, front - 0.006f),
-            new Vector3(panelW, H * (gTop - gLow), 0.004f), glass);
+        var pane = GameArt.Prim(PrimitiveType.Cube, facade, M(b.center.x, b.min.y + H * (gTop + gLow) * 0.5f, front) + Vector3.back * 0.006f,
+            new Vector3(panelW, H * k.y * (gTop - gLow), 0.004f), glass);
         pane.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        var dialGo = GameArt.MeshObject("Cadran", holder.transform, DialMesh(), GameArt.Lit("CadranHorloge", Color.white, DialTexture(), 0.3f));
-        dialGo.transform.localPosition = new Vector3(b.center.x, b.min.y + H * ClockDialHeight, front - 0.004f);
-        dialGo.transform.localScale = Vector3.one * (panelW * 0.5f);
+        // Cadran rond (rayon : la moitié de la façade, sans déborder du haut du coffre).
+        Vector3 dial = M(b.center.x, b.min.y + H * ClockDialHeight, front);
+        float radius = Mathf.Min(panelW * 0.5f, H * k.y * (1f - ClockDialHeight) * 0.8f);
+        var dialGo = GameArt.MeshObject("Cadran", facade, DialMesh(), GameArt.Lit("CadranHorloge", Color.white, DialTexture(), 0.3f));
+        dialGo.transform.localPosition = dial + Vector3.back * 0.004f;
+        dialGo.transform.localScale = Vector3.one * radius;
         // Balancier : tige et lentille, pendus sous le cadran, devant la vitre du coffre.
         var pivot = new GameObject("Balancier").transform;
-        pivot.SetParent(holder.transform, false);
-        pivot.localPosition = new Vector3(b.center.x, b.min.y + H * ClockPendulumTop, front);
-        float rod = H * ClockPendulumLength;
+        pivot.SetParent(facade, false);
+        pivot.localPosition = M(b.center.x, b.min.y + H * ClockPendulumTop, front);
+        float rod = H * k.y * ClockPendulumLength;
         var stick = GameArt.Prim(PrimitiveType.Cube, pivot, Vector3.down * (rod * 0.5f), new Vector3(0.012f, rod, 0.008f), brass);
-        var bob = GameArt.Prim(PrimitiveType.Cylinder, pivot, Vector3.down * rod, new Vector3(0.1f, 0.008f, 0.1f), brass);
+        var bob = GameArt.Prim(PrimitiveType.Cylinder, pivot, Vector3.down * rod, new Vector3(0.12f, 0.008f, 0.12f), brass);
         bob.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         foreach (var g in new[] { stick, bob }) g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         // Aiguilles : 19h45 (petite aiguille entre le 7 et le 8, grande sur le 9).
-        Vector3 dial = new Vector3(b.center.x, b.min.y + H * ClockDialHeight, front);
-        Hand(holder.transform, dial, (7f + 45f / 60f) * 30f, panelW * 0.26f, 0.014f, black);
-        Hand(holder.transform, dial, 45f * 6f, panelW * 0.4f, 0.009f, black);
-        var cap = GameArt.Prim(PrimitiveType.Cylinder, holder.transform, dial + Vector3.forward * 0.004f, new Vector3(0.018f, 0.003f, 0.018f), black);
+        Hand(facade, dial, (7f + 45f / 60f) * 30f, radius * 0.52f, 0.016f, black);
+        Hand(facade, dial, 45f * 6f, radius * 0.8f, 0.01f, black);
+        var cap = GameArt.Prim(PrimitiveType.Cylinder, facade, dial + Vector3.forward * 0.004f, new Vector3(0.022f, 0.003f, 0.022f), black);
         cap.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        BlockClock.Attach(holder, id, pivot, holder.transform.TransformPoint(dial));
+        BlockClock.Attach(holder, id, pivot, facade.TransformPoint(dial));
     }
 
     // Mesures sur le modèle Horloge (fractions de sa hauteur ; largeur de la façade en fraction de sa largeur) : centre du cadran,

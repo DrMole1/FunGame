@@ -131,3 +131,11 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 440a7351bce568d46b34d331deb0f8fa, type: 3}
   - key: pendulum
     clip: {fileID: 8300000, guid: 51921ce7fc25ba84daedb8ca4a98ebe3, type: 3}
+  - key: explosion
+    clip: {fileID: 8300000, guid: c0b0bc11f40768b45b30ee31ac8ef283, type: 3}
+  - key: locker_open
+    clip: {fileID: 8300000, guid: 44a4ea45b10a714448236e4b44f791c1, type: 3}
+  - key: door_open
+    clip: {fileID: 8300000, guid: 9172684ff9e181f4389cd8868309e535, type: 3}
+  - key: reveil_alarm
+    clip: {fileID: 8300000, guid: 93aa25fab056df443a7442667c4f4116, type: 3}

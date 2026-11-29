@@ -109,6 +109,7 @@ public static class Loc
         R("Skin", "Skin", "Aspecto", "Скин"),
         R("Rejoindre une partie", "Join a game", "Unirse a una partida", "Присоединиться к игре"),
         R("Code (ex. K7QXPM)", "Code (e.g. K7QXPM)", "Código (ej. K7QXPM)", "Код (напр. K7QXPM)"),
+        R("Ecrire un Code", "Enter a Code", "Escribe un Código", "Введите код"),
         R("Rejoindre", "Join", "Unirse", "Войти"),
         R("Quitter", "Quit", "Salir", "Выход"),
         R("Musique", "Music", "Música", "Музыка"),

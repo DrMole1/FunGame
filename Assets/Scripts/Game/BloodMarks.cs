@@ -55,7 +55,7 @@ public class BloodMarks : MonoBehaviour
         mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 200000f);
         gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
         var renderer = gameObject.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = new Material(Shader.Find("Sprites/Default")) { name = "TracesDeSang", mainTexture = BuildAtlas() };
+        renderer.sharedMaterial = new Material(Shader.Find("Sprites/Default")) { name = "TracesDeSang", mainTexture = Atlas };
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows = false;
     }
@@ -124,6 +124,11 @@ public class BloodMarks : MonoBehaviour
     }
 
     // ================= Atlas =================
+
+    // V0.7.26 : partagé avec la piste de sang du Vestiaire (ControlWing). Case 0 : la patte ; cases 1 à 3 : les gouttes.
+    static Texture2D atlas;
+    public static Texture2D Atlas => atlas != null ? atlas : atlas = BuildAtlas();
+    public const int AtlasCells = Cells;
 
     // Quatre cases de 256 px : la patte (coussinet et quatre doigts), puis les trois gouttes.
     static Texture2D BuildAtlas()

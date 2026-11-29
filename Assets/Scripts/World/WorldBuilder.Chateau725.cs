@@ -17,8 +17,12 @@ using UnityEngine;
 public static partial class WorldBuilder
 {
     public static double RedTopChance = 0.05, RiggedTargetChance = 0.2, PogoPrototypeChance = 0.05;
-    const int TowerFloorCandles = 10, TopFloorCandles = 15, RedTopCandles = 12;
-    const double CandleOnCrateChance = 0.4;
+    // V0.7.26 (Note 01) : bougies deux fois plus grandes et moins nombreuses (hormis dans les cimetières) ; plus de paquet de 6
+    // (Bougie02) ; la bougie dans sa coupelle (Bougie03) seulement dans les cimetières.
+    const int TowerFloorCandles = 5, TopFloorCandles = 8, RedTopCandles = 7;
+    const double CandleOnCrateChance = 0.2;
+    const float CandleScale = 2f;
+    const int PackOfSix = 1, CemeteryOnly = 2;
     const float TowerRailHeight = 1f, RailUnit = 1.8f;
     static readonly Color RedLight = new Color(1f, 0.18f, 0.15f);
 
@@ -28,10 +32,13 @@ public static partial class WorldBuilder
 
     // ---------- Bougies ----------
 
-    static GameObject PlaceCandle(Transform parent, Vector3 floorPos, System.Random rnd, float size = 0f)
+    static GameObject PlaceCandle(Transform parent, Vector3 floorPos, System.Random rnd, float size = 0f, bool cemetery = false)
     {
-        if (size <= 0f) size = Rand(rnd, 0.3f, 0.5f);
-        var go = CandleArt.Spawn(parent, rnd.Next(CandleArt.Models), size, candleTint, true, rnd);
+        if (size <= 0f) size = Rand(rnd, 0.3f, 0.5f) * CandleScale;
+        int model;
+        do model = rnd.Next(CandleArt.Models);
+        while (model == PackOfSix || model == CemeteryOnly && !cemetery);
+        var go = CandleArt.Spawn(parent, model, size, candleTint, true, rnd);
         if (go == null) return null;
         go.transform.SetPositionAndRotation(floorPos, Quaternion.Euler(0f, Rand(rnd, 0f, 360f), 0f));
         CandleArt.Settle(go);
@@ -45,7 +52,7 @@ public static partial class WorldBuilder
         if (under == null) return null;
         Physics.SyncTransforms();
         Bounds b = WorldBounds(under.transform);
-        size = Mathf.Min(size, Mathf.Min(b.size.x, b.size.z) * 0.45f);
+        size = Mathf.Min(size * CandleScale, Mathf.Min(b.size.x, b.size.z) * 0.8f);
         Vector3 at = new Vector3(b.center.x + offset.x * b.extents.x, b.max.y, b.center.z + offset.y * b.extents.z);
         // Sur la surface réelle du dessus (la collision de l'objet, sinon sa boîte englobante).
         if (Physics.Raycast(at + Vector3.up * 0.6f, Vector3.down, out RaycastHit hit, 1.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
@@ -53,14 +60,17 @@ public static partial class WorldBuilder
         return PlaceCandle(parent, at, rnd, size);
     }
 
-    // 40 % des caisses (sans enclume) portent une bougie (AnvilOnCrate).
+    // 20 % des caisses (sans enclume) portent une bougie (AnvilOnCrate) ; V0.7.26 : jamais une caisse creuse (ouverte en haut).
     static void CandleOnCrate(GameObject crate, Transform props, System.Random rnd)
     {
-        if (rnd.NextDouble() < CandleOnCrateChance) CandleOnTop(crate, props, rnd, new Vector2(Rand(rnd, -0.4f, 0.4f), Rand(rnd, -0.4f, 0.4f)), Rand(rnd, 0.25f, 0.42f));
+        if (!HollowCrate(crate) && rnd.NextDouble() < CandleOnCrateChance) CandleOnTop(crate, props, rnd, new Vector2(Rand(rnd, -0.4f, 0.4f), Rand(rnd, -0.4f, 0.4f)), Rand(rnd, 0.25f, 0.42f));
     }
 
     // Une place au sol libre (aucune collision autour), pour une bougie.
-    static bool CandleRoom(Vector3 p, float radius = 0.22f) =>
+    // V0.7.26 (Note 02) : caisses creuses (Caisse1 et Caisse3, ouvertes en haut) : ni enclume, ni bougie, ni Pogo Prototype dessus.
+    public static bool HollowCrate(GameObject crate) => crate != null && (crate.name == "Caisse1" || crate.name == "Caisse3");
+
+    static bool CandleRoom(Vector3 p, float radius = 0.3f) =>
         !Physics.CheckSphere(p + Vector3.up * (radius + 0.05f), radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
 
     // Étage intermédiaire : complète jusqu'à 10 bougies (celles des caisses comprises), au sol, contre les amas, loin de l'escalier.
@@ -95,10 +105,10 @@ public static partial class WorldBuilder
             {
                 // Une (50 %), deux (30 %) ou trois (20 %) bougies, proches l'une de l'autre.
                 double roll = rnd.NextDouble();
-                int n = roll < 0.5 ? 1 : roll < 0.8 ? 2 : 3;
+                int n = roll < 0.75 ? 1 : 2;   // V0.7.26 : moins de bougies (avant : 1, 2 ou 3)
                 Vector2 o = new Vector2(Rand(rnd, -0.35f, 0.35f), Rand(rnd, -0.2f, 0.2f));
                 for (int k = 0; k < n; k++)
-                    CandleOnTop(t.gameObject, props, rnd, o + new Vector2((k - (n - 1) * 0.5f) * 0.22f, Rand(rnd, -0.08f, 0.08f)), Rand(rnd, 0.22f, 0.36f));
+                    CandleOnTop(t.gameObject, props, rnd, o + new Vector2((k - (n - 1) * 0.5f) * 0.4f, Rand(rnd, -0.08f, 0.08f)), Rand(rnd, 0.22f, 0.36f));
             }
             else if (t.name == "Puit")
             {
@@ -106,7 +116,7 @@ public static partial class WorldBuilder
                 Bounds b = WorldBounds(t);
                 RoundPlan round = plan.rounds.Find(r => Flat(r.center - b.center) < r.radius);
                 candleTint = round != null && round.red ? RedLight : Color.white;
-                int n = 1 + rnd.Next(4);
+                int n = 1 + rnd.Next(2);   // V0.7.26 : 1 ou 2 (avant : 1 à 4)
                 float start = Rand(rnd, 0f, 360f), reach = Mathf.Max(b.extents.x, b.extents.z) + 0.35f;
                 for (int k = 0, put = 0; k < 12 && put < n; k++)
                 {
@@ -122,7 +132,7 @@ public static partial class WorldBuilder
         {
             if (kv.Value != 3 || kv.Key.cells.Count == 0) continue;
             Room room = kv.Key;
-            int wanted = 6 + room.cells.Count * 3;
+            int wanted = 3 + room.cells.Count * 3 / 2;   // V0.7.26 : moitié moins
             for (int attempt = 0; attempt < wanted * 6 && wanted > 0; attempt++)
             {
                 var cell = room.cells[rnd.Next(room.cells.Count)];
@@ -150,7 +160,7 @@ public static partial class WorldBuilder
                     Vector3 p = m.Center(cell.x, cell.y) + n * (Cell * 0.5f - Wall * 0.5f - Rand(rnd, 1.1f, 1.6f)) + side * Rand(rnd, -2f, 2f);
                     p.y = -CemeteryDepth;
                     if (plan.rounds.Exists(r => Flat(r.center - p) < r.radius + 0.6f) || !CandleRoom(p)) continue;
-                    if (PlaceCandle(props, p, rnd) != null) k++;
+                    if (PlaceCandle(props, p, rnd, 0f, true) != null) k++;
                 }
             }
     }
@@ -275,7 +285,7 @@ public static partial class WorldBuilder
             AddPropCollider(go);
             placed.Add((p, r));
             crates--;
-            if (rnd.NextDouble() < 0.5) CandleOnTop(go, holder, rnd, new Vector2(Rand(rnd, -0.3f, 0.3f), Rand(rnd, -0.3f, 0.3f)), Rand(rnd, 0.25f, 0.4f));
+            if (!HollowCrate(go) && rnd.NextDouble() < 0.5) CandleOnTop(go, holder, rnd, new Vector2(Rand(rnd, -0.3f, 0.3f), Rand(rnd, -0.3f, 0.3f)), Rand(rnd, 0.25f, 0.4f));
         }
         // Bougies au sol, surtout le long du mur et autour du mannequin.
         Physics.SyncTransforms();

@@ -207,7 +207,7 @@ public class Reveil : Entity
     {
         if (alarm != null) { alarm.Stop(); Destroy(alarm.gameObject); }
         Vector3 at = transform.position + Vector3.up * 0.5f;
-        GameAudio.Play3D("reveil_boom", at, 1f, 40f, 0.05f);
+        GameAudio.Play3D("explosion", at, 1f, 40f, 0.05f);   // V0.7.26 (14) : son Explosion
         Vector3 ground = Physics.Raycast(at, Vector3.down, out RaycastHit hit, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
             ? hit.point : transform.position;
         Fx.Explosion(at, ground, GameArt.Lit("EclatsLaiton", new Color(0.62f, 0.45f, 0.18f), null, 0.6f));

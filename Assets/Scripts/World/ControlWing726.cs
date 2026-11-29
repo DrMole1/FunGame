@@ -1,0 +1,594 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// V0.7.26 (chapitre 17.3, Notes 09 à 11) :
+// - Ascenseur : murs de tôle sale barrés de bandes de rouille, grille en accordéon qui ferme 20 % de l'entrée, plafond grillagé et
+//   plancher de lattes, plafonnier qui clignote frénétiquement, boîtiers électriques (Meshy) à la place du panneau de commande, diode
+//   grillagée éteinte (Meshy) à la place de l'indicateur d'étage au-dessus de l'entrée.
+// - Bureau L.I.V. : murs de béton gris, plancher de lattes, plinthes du Vestiaire, plafond de béton plus clair, plus de néon : une
+//   ampoule qui se balance (celle des Blockhaus), lumière vacillante ; vieux bureau, papiers grisés au sol (Meshy), lampadaire des
+//   Blockhaus, portrait de Pavlov dans un cadre du Château, penché de 20° vers la droite.
+// - Vestiaire : néons éteints, qui clignotent par moments (DeadNeon). Au Bouton Rouge, les costumes vides des skins choisis par les
+//   joueurs disparaissent, et une piste de sang va de l'Ascenseur jusque sous l'un d'eux (même tirage chez tous : graine de la partie).
+public static partial class ControlWing
+{
+    // ---------- Ascenseur ----------
+
+    static void BuildLift(Transform parent, System.Action<Vector3, Vector3> box, float zn)
+    {
+        var lift = new GameObject("Ascenseur").transform;
+        lift.SetParent(parent, false);
+        float x = LiftX, w = LiftWidth * 0.5f, z0 = zn, z1 = zn + LiftDepth, h = LiftHeight;
+        Material walls = GameArt.Lit("AscenseurTole", Color.white, LiftWallTexture(), 0.25f);
+        Material planks = GameArt.Lit("AscenseurPlancher", Color.white, PlankTexture(), 0.2f);
+        Material grill = GameArt.Lit("AscenseurGrille", Color.white, GrillTexture(), 0.4f);
+        Material dark = GameArt.Lit("AscenseurCadreNoir", new Color(0.05f, 0.05f, 0.05f), null, 0.45f);
+
+        var wallMesh = new Mesh2();
+        float tex = 1f / h;
+        wallMesh.Quad(new Vector3(x - w, 0f, z1), new Vector3(x + w, 0f, z1), new Vector3(x + w, h, z1), new Vector3(x - w, h, z1), tex);
+        wallMesh.Quad(new Vector3(x - w, 0f, z0), new Vector3(x - w, 0f, z1), new Vector3(x - w, h, z1), new Vector3(x - w, h, z0), tex);
+        wallMesh.Quad(new Vector3(x + w, 0f, z1), new Vector3(x + w, 0f, z0), new Vector3(x + w, h, z0), new Vector3(x + w, h, z1), tex);
+        GameArt.MeshObject("Parois", lift, wallMesh.Build("ParoisAscenseur"), walls);
+        var floorMesh = new Mesh2();
+        floorMesh.Quad(new Vector3(x - w, 0f, z0), new Vector3(x + w, 0f, z0), new Vector3(x + w, 0f, z1), new Vector3(x - w, 0f, z1), 0.5f);
+        GameArt.MeshObject("Plancher", lift, floorMesh.Build("PlancherAscenseur"), planks);
+        var ceilMesh = new Mesh2();
+        ceilMesh.Quad(new Vector3(x - w, h, z1), new Vector3(x + w, h, z1), new Vector3(x + w, h, z0), new Vector3(x - w, h, z0), 1f);
+        GameArt.MeshObject("Plafond", lift, ceilMesh.Build("PlafondAscenseur"), grill);
+        // Cornière noire autour du plafond grillagé.
+        foreach (float s in new[] { -1f, 1f })
+        {
+            Deco(lift, new Vector3(x + s * (w - 0.04f), h - 0.04f, (z0 + z1) * 0.5f), new Vector3(0.08f, 0.08f, LiftDepth), dark);
+            Deco(lift, new Vector3(x, h - 0.04f, s < 0f ? z0 + 0.04f : z1 - 0.04f), new Vector3(LiftWidth, 0.08f, 0.08f), dark);
+        }
+        // Collisions de la cabine.
+        box(new Vector3(x, -0.5f, (z0 + z1) * 0.5f), new Vector3(LiftWidth + 0.6f, 1f, LiftDepth));
+        box(new Vector3(x, h + 0.5f, (z0 + z1) * 0.5f), new Vector3(LiftWidth + 0.6f, 1f, LiftDepth));
+        box(new Vector3(x, h * 0.5f, z1 + 0.15f), new Vector3(LiftWidth + 0.6f, h, 0.3f));
+        foreach (float s in new[] { -1f, 1f }) box(new Vector3(x + s * (w + 0.15f), h * 0.5f, (z0 + z1) * 0.5f), new Vector3(0.3f, h, LiftDepth));
+
+        // Encadrement noir côté couloir.
+        float o = LiftOpening * 0.5f;
+        foreach (float s in new[] { -1f, 1f })
+            Deco(lift, new Vector3(x + s * (o + 0.04f), LiftDoorHeight * 0.5f, z0 - 0.02f), new Vector3(0.08f, LiftDoorHeight, 0.04f), dark);
+        Deco(lift, new Vector3(x, LiftDoorHeight + 0.04f, z0 - 0.02f), new Vector3(LiftOpening + 0.16f, 0.08f, 0.04f), dark);
+
+        // Grille en accordéon repliée sur la gauche (vue du couloir) : elle ferme 20 % de l'entrée.
+        float gateW = LiftOpening * GateClosed;
+        ScissorGate(lift, new Vector3(x - o, 0f, z0 + 0.06f), gateW, LiftDoorHeight - 0.02f);
+        box(new Vector3(x - o + gateW * 0.5f, LiftDoorHeight * 0.5f, z0 + 0.06f), new Vector3(gateW, LiftDoorHeight, 0.08f));
+
+        // Boîtiers électriques : dans la cabine (à la place du panneau de commande arraché) et sur le palier, à droite de l'entrée.
+        WallModel("BoitierAscenseur", lift, new Vector3(x + w, 1.25f, z0 + 0.7f), Vector3.left, 0.55f, Quaternion.identity);
+        WallModel("BoitierAscenseur", lift, new Vector3(x + o + 0.55f, 1.3f, z0), Vector3.back, 0.45f, Quaternion.identity);
+        // Diode grillagée, éteinte, au-dessus de l'entrée (son socle contre le mur).
+        WallModel("DiodeAscenseur", lift, new Vector3(x, LiftDoorHeight + 0.32f, z0), Vector3.back, 0.34f, Quaternion.Euler(-90f, 0f, 0f));
+
+        // Plafonnier grillagé qui clignote frénétiquement.
+        Material lampOn = GameArt.Emissive("PlafonnierAscenseurAllume", new Color(0.95f, 0.92f, 0.8f), new Color(1.4f, 1.3f, 1.05f));
+        Material lampOff = GameArt.Lit("PlafonnierAscenseurEteint", new Color(0.35f, 0.34f, 0.32f), null, 0.6f);
+        var globe = Deco(lift, new Vector3(x, h - 0.09f, (z0 + z1) * 0.5f), new Vector3(0.26f, 0.1f, 0.26f), lampOn, PrimitiveType.Sphere);
+        for (int k = 0; k < 3; k++)
+        {
+            var ring = Deco(lift, new Vector3(x, h - 0.06f - k * 0.025f, (z0 + z1) * 0.5f), new Vector3(0.29f - k * 0.04f, 0.006f, 0.29f - k * 0.04f), dark, PrimitiveType.Cylinder);
+            ring.name = "Cage";
+        }
+        var bulb = new GameObject("Plafonnier").AddComponent<Light>();
+        bulb.transform.SetParent(lift, false);
+        bulb.transform.localPosition = new Vector3(x, h - 0.3f, (z0 + z1) * 0.5f);
+        bulb.type = LightType.Point;
+        bulb.color = new Color(1f, 0.92f, 0.78f);
+        bulb.range = 4f;
+        bulb.intensity = 1.2f;
+        bulb.shadows = LightShadows.None;
+        bulb.gameObject.AddComponent<FranticBlink>().Init(globe.GetComponent<Renderer>(), lampOn, lampOff);
+    }
+
+    const float GateClosed = 0.2f;
+
+    // Grille extensible repliée : montants verticaux et croisillons en X, en métal sombre.
+    static void ScissorGate(Transform parent, Vector3 foot, float width, float height)
+    {
+        var gate = new GameObject("GrilleAccordeon").transform;
+        gate.SetParent(parent, false);
+        gate.localPosition = foot;
+        Material metal = GameArt.Lit("GrilleAscenseur", new Color(0.22f, 0.18f, 0.12f), null, 0.7f);
+        const int bars = 5, rows = 9;
+        float step = width / (bars - 1), rowH = (height - 0.12f) / rows;
+        for (int b = 0; b < bars; b++) Deco(gate, new Vector3(b * step, height * 0.5f, 0f), new Vector3(0.022f, height, 0.03f), metal);
+        foreach (float y in new[] { 0.04f, height - 0.04f }) Deco(gate, new Vector3(width * 0.5f, y, 0f), new Vector3(width + 0.03f, 0.03f, 0.035f), metal);
+        float diag = Mathf.Sqrt(step * step + rowH * rowH), angle = Mathf.Atan2(rowH, step) * Mathf.Rad2Deg;
+        for (int b = 0; b < bars - 1; b++)
+            for (int r = 0; r < rows; r++)
+            {
+                Vector3 c = new Vector3((b + 0.5f) * step, 0.06f + (r + 0.5f) * rowH, 0f);
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    var bar = Deco(gate, c + Vector3.forward * (s * 0.008f), new Vector3(diag, 0.012f, 0.008f), metal);
+                    bar.transform.localRotation = Quaternion.Euler(0f, 0f, s * angle);
+                }
+            }
+    }
+
+    // Modèle Meshy plaqué contre un mur : 'size' = sa plus grande dimension ; 'turn' : rotation propre du modèle (avant de le tourner
+    // face à 'inward') ; il est reculé jusqu'à toucher le mur.
+    static GameObject WallModel(string model, Transform parent, Vector3 wallPoint, Vector3 inward, float size, Quaternion turn)
+    {
+        var holder = new GameObject(model).transform;
+        holder.SetParent(parent, false);
+        holder.localPosition = wallPoint;
+        holder.localRotation = Quaternion.LookRotation(inward);
+        var go = GameArt.SpawnModel(model, holder, 1f);
+        if (go == null) { Object.Destroy(holder.gameObject); return null; }
+        go.transform.localRotation = turn * go.transform.localRotation;
+        foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        foreach (var r in go.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        Bounds b = BoundsIn(holder, go);
+        float k = size / Mathf.Max(0.01f, Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z)));
+        go.transform.localScale *= k;
+        b = BoundsIn(holder, go);
+        // Le dos (le plus petit z du repère du support, face au mur) contre le mur ; centré sur le point.
+        go.transform.localPosition -= new Vector3(b.center.x, b.center.y, b.min.z - 0.005f);
+        return holder.gameObject;
+    }
+
+    // Boîte englobante des rendus de 'go' dans le repère de 'frame'.
+    static Bounds BoundsIn(Transform frame, GameObject go)
+    {
+        bool any = false;
+        var result = new Bounds();
+        foreach (var mf in go.GetComponentsInChildren<MeshFilter>())
+        {
+            if (mf.sharedMesh == null) continue;
+            Bounds mb = mf.sharedMesh.bounds;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                Vector3 p = frame.InverseTransformPoint(mf.transform.TransformPoint(corner));
+                if (!any) { result = new Bounds(p, Vector3.zero); any = true; }
+                else result.Encapsulate(p);
+            }
+        }
+        return result;
+    }
+
+    // ---------- Bureau L.I.V. ----------
+
+    static void BuildOffice(Transform parent, System.Action<Vector3, Vector3> box)
+    {
+        var office = new GameObject("BureauLIV").transform;
+        office.SetParent(parent, false);
+        float x0 = VestEast + 0.3f, x1 = WingEast, z = VestiaireZ, hw = OfficeWidth * 0.5f, h = VestHeight;
+        float zs = z - hw, zn = z + hw, cx = (x0 + x1) * 0.5f;
+        Material wallMat = GameArt.Lit("BureauBetonGris", new Color(0.44f, 0.44f, 0.43f), GameArt.Noise("concrete", 128, 0.8f, 0.25f, 31), 0.1f);
+        Material ceilMat = GameArt.Lit("BureauPlafondClair", new Color(0.62f, 0.62f, 0.6f), GameArt.Noise("concrete", 128, 0.85f, 0.2f, 37), 0.05f);
+        Material floorMat = GameArt.Lit("BureauLattes", Color.white, PlankTexture(), 0.2f);
+        var floor = new Mesh2();
+        floor.Quad(new Vector3(x0, 0f, zs), new Vector3(x1, 0f, zs), new Vector3(x1, 0f, zn), new Vector3(x0, 0f, zn), 0.5f);
+        var ceil = new Mesh2();
+        ceil.Quad(new Vector3(x0, h, zn), new Vector3(x1, h, zn), new Vector3(x1, h, zs), new Vector3(x0, h, zs), 0.5f);
+        var walls = new Mesh2();
+        walls.PlateWithHole(new Vector3(x0, 0f, z), Vector3.forward, Vector3.up, -hw, hw, 0f, h,
+            (x, y) => Mathf.Abs(x) < OfficeDoorWidth * 0.5f && y < OfficeDoorHeight, 0.05f, 0f, 1f, 2.5f);
+        walls.Quad(new Vector3(x1, 0f, zs), new Vector3(x1, h, zs), new Vector3(x1, h, zn), new Vector3(x1, 0f, zn), 0.5f);
+        walls.Quad(new Vector3(x0, 0f, zs), new Vector3(x1, 0f, zs), new Vector3(x1, h, zs), new Vector3(x0, h, zs), 0.5f);
+        walls.Quad(new Vector3(x0, 0f, zn), new Vector3(x0, h, zn), new Vector3(x1, h, zn), new Vector3(x1, 0f, zn), 0.5f);
+        GameArt.MeshObject("SolBureau", office, floor.Build("SolBureau"), floorMat);
+        GameArt.MeshObject("PlafondBureau", office, ceil.Build("PlafondBureau"), ceilMat);
+        GameArt.MeshObject("MursBureau", office, walls.Build("MursBureau"), wallMat);
+        box(new Vector3(cx, -0.5f, z), new Vector3(OfficeLength + 0.6f, 1f, OfficeWidth + 0.6f));
+        box(new Vector3(cx, h + 0.5f, z), new Vector3(OfficeLength + 0.6f, 1f, OfficeWidth + 0.6f));
+        box(new Vector3(x1 + 0.15f, h * 0.5f, z), new Vector3(0.3f, h, OfficeWidth));
+        box(new Vector3(cx, h * 0.5f, zs - 0.15f), new Vector3(OfficeLength, h, 0.3f));
+        box(new Vector3(cx, h * 0.5f, zn + 0.15f), new Vector3(OfficeLength, h, 0.3f));
+
+        // Plinthes (celles du Vestiaire), pas sous la porte.
+        Material plinth = GameArt.Lit("PlintheVestiaire", new Color(0.42f, 0.42f, 0.41f), GameArt.Noise("concrete", 128, 0.8f, 0.2f, 17), 0.08f);
+        const float ph = 0.3f, pr = 0.12f;
+        Deco(office, new Vector3(cx, ph * 0.5f, zs + pr * 0.5f), new Vector3(OfficeLength, ph, pr), plinth);
+        Deco(office, new Vector3(cx, ph * 0.5f, zn - pr * 0.5f), new Vector3(OfficeLength, ph, pr), plinth);
+        Deco(office, new Vector3(x1 - pr * 0.5f, ph * 0.5f, z), new Vector3(pr, ph, OfficeWidth - 2f * pr), plinth);
+        float da = z - OfficeDoorWidth * 0.5f, db = z + OfficeDoorWidth * 0.5f;
+        Deco(office, new Vector3(x0 + pr * 0.5f, ph * 0.5f, (zs + pr + da) * 0.5f), new Vector3(pr, ph, da - zs - pr), plinth);
+        Deco(office, new Vector3(x0 + pr * 0.5f, ph * 0.5f, (db + zn - pr) * 0.5f), new Vector3(pr, ph, zn - pr - db), plinth);
+
+        // Encadrement noir dans l'épaisseur du mur, et la porte entrouverte (charnière côté nord, elle s'ouvre vers le Bureau).
+        var frame = new GameObject("PorteBureau").transform;
+        frame.SetParent(office, false);
+        frame.localPosition = new Vector3(VestEast + 0.15f, 0f, z);
+        frame.localRotation = Quaternion.Euler(0f, -90f, 0f);
+        DoorFrame.Inset(frame, Vector3.zero, OfficeDoorWidth * 0.5f, OfficeDoorHeight, 0.06f, 0.32f);
+        LivDoor.Create(office, new Vector3(x0 + 0.03f, 0f, z + OfficeDoorWidth * 0.5f - 0.04f), OfficeDoorWidth - 0.1f, OfficeDoorHeight - 0.04f);
+
+        var rnd = new System.Random(1989);
+        // Plus de néon : une ampoule nue qui se balance au plafond, à la lumière vacillante.
+        var bulb = WorldBuilder.AddBulb(office, office.TransformPoint(new Vector3(cx, h, z)), rnd, true);
+        if (bulb != null) bulb.IgnoreCurfew = true;
+
+        // Vieux bureau (Meshy), tiroirs vers le mur du fond, et sa chaise, reculée et de travers.
+        float dx = x1 - 1.9f;
+        var desk = GameArt.SpawnModelFloor("BureauLIV", office, 1.6f);
+        if (desk != null)
+        {
+            desk.transform.localPosition = new Vector3(dx, 0f, z - 0.3f);
+            desk.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            foreach (var c in desk.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            Bounds b = BoundsIn(office, desk);
+            box(b.center, b.size);
+        }
+        Material wood = GameArt.Lit("BureauBois", new Color(0.32f, 0.2f, 0.11f), GameArt.Noise("wood", 128, 0.7f, 0.25f, 3), 0.3f);
+        Material metal = GameArt.Lit("BureauMetal", new Color(0.36f, 0.39f, 0.38f), null, 0.5f);
+        var chair = new GameObject("Chaise").transform;
+        chair.SetParent(office, false);
+        chair.localPosition = new Vector3(dx + 1f, 0f, z - 0.1f);
+        chair.localRotation = Quaternion.Euler(0f, -110f, 0f);
+        Deco(chair, new Vector3(0f, 0.45f, 0f), new Vector3(0.45f, 0.05f, 0.45f), wood);
+        Deco(chair, new Vector3(0f, 0.75f, -0.2f), new Vector3(0.45f, 0.55f, 0.04f), wood);
+        foreach (float sx in new[] { -1f, 1f })
+            foreach (float sz in new[] { -1f, 1f })
+                Deco(chair, new Vector3(sx * 0.19f, 0.22f, sz * 0.19f), new Vector3(0.04f, 0.45f, 0.04f), metal);
+        // Classeur métallique contre le mur nord, un tiroir entrouvert.
+        float fx = x0 + 1.4f;
+        Deco(office, new Vector3(fx, 0.66f, zn - 0.32f), new Vector3(0.5f, 1.32f, 0.6f), metal);
+        Deco(office, new Vector3(fx, 0.95f, zn - 0.75f), new Vector3(0.44f, 0.26f, 0.3f), metal);
+        box(new Vector3(fx, 0.66f, zn - 0.4f), new Vector3(0.5f, 1.32f, 0.8f));
+
+        // Lampadaire des Blockhaus, dans l'angle nord-est, sa lumière chaude sous l'abat-jour.
+        var lamp = GameArt.SpawnModelFloor("Luminaire", office, 1.7f);
+        if (lamp != null)
+        {
+            lamp.transform.localPosition = new Vector3(x1 - 0.55f, 0f, zn - 0.55f);
+            lamp.transform.localRotation = Quaternion.Euler(0f, 200f, 0f);
+            foreach (var c in lamp.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            box(new Vector3(x1 - 0.55f, 0.85f, zn - 0.55f), new Vector3(0.4f, 1.7f, 0.4f));
+            var l = new GameObject("LumiereLampadaire").AddComponent<Light>();
+            l.transform.SetParent(lamp.transform, false);
+            l.transform.localPosition = Vector3.up * (GameArt.LocalBounds(lamp.transform).size.y * 0.8f);
+            l.type = LightType.Point;
+            l.color = new Color(1f, 0.86f, 0.66f);
+            l.intensity = 0.55f;
+            l.range = 4.5f;
+            l.shadows = LightShadows.None;
+        }
+
+        // Papiers en désordre au sol (Meshy), un peu grisés.
+        var paperModel = Resources.Load<GameObject>("Art/PapiersSol");
+        Material grey = null;
+        for (int k = 0; k < 4 && paperModel != null; k++)
+        {
+            var papers = GameArt.SpawnModelFloor("PapiersSol", office, Mathf.Lerp(0.45f, 0.75f, (float)rnd.NextDouble()));
+            if (papers == null) break;
+            Vector3 at = new Vector3(x0 + 1.1f + (float)rnd.NextDouble() * (OfficeLength - 3.4f), 0.003f + k * 0.002f, z + ((float)rnd.NextDouble() - 0.5f) * (OfficeWidth - 2f));
+            papers.transform.localPosition = at;
+            papers.transform.localRotation = Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f);
+            foreach (var r in papers.GetComponentsInChildren<Renderer>())
+            {
+                if (grey == null)
+                {
+                    grey = new Material(r.sharedMaterial) { name = "PapiersGrises", color = new Color(0.48f, 0.48f, 0.47f) };
+                    if (grey.HasProperty("_Glossiness")) grey.SetFloat("_Glossiness", 0.05f);
+                }
+                r.sharedMaterial = grey;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            foreach (var c in papers.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        }
+
+        // Portrait de Pavlov au mur sud, dans un cadre du Château, penché de 20° vers la droite.
+        Portrait(office, new Vector3(cx - 0.3f, 1.75f, zs), Vector3.forward);
+    }
+
+    const float PortraitTilt = 20f, PortraitHeight = 1.25f;
+
+    static void Portrait(Transform parent, Vector3 wallPoint, Vector3 inward)
+    {
+        var image = Resources.Load<Texture2D>("Art/Decor/PortraitPavlov");
+        var pivot = new GameObject("PortraitPavlov").transform;
+        pivot.SetParent(parent, false);
+        pivot.localPosition = wallPoint + inward * 0.03f;
+        // Face vers la pièce ; vu de face, le haut du tableau part vers la droite.
+        pivot.localRotation = Quaternion.LookRotation(inward) * Quaternion.Euler(0f, 0f, PortraitTilt);
+        var frame = GameArt.SpawnModel("Cadre", pivot, PortraitHeight);
+        if (frame == null) return;
+        foreach (var c in frame.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        Bounds b = GameArt.LocalBounds(frame.transform);
+        if (image != null && b.size.y > 0.01f && image.height > 0)
+        {
+            // Le cadre prend les proportions de l'image (comme les tableaux du Château).
+            float stretch = (float)image.width / image.height / (b.size.x / b.size.y);
+            Vector3 s = frame.transform.localScale;
+            frame.transform.localScale = new Vector3(s.x * stretch, s.y, s.z);
+            b = GameArt.LocalBounds(frame.transform);
+        }
+        // Le cadre accroché par son dos, centré sur le point.
+        Bounds inPivot = BoundsIn(pivot, frame);
+        frame.transform.localPosition -= new Vector3(inPivot.center.x, inPivot.center.y, inPivot.min.z);
+        b = GameArt.LocalBounds(frame.transform);
+        Material mat = image != null ? GameArt.Lit("TableauPavlov", Color.white, image, 0.2f) : GameArt.Lit("PortraitSombre", new Color(0.12f, 0.1f, 0.1f), null, 0.2f);
+        const float inner = 0.7f;
+        var quad = GameArt.Prim(PrimitiveType.Quad, frame.transform, new Vector3(b.center.x, b.center.y, b.max.z - 0.02f), new Vector3(b.size.x * inner, b.size.y * inner, 1f), mat);
+        quad.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        foreach (var c in quad.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+    }
+
+    // ---------- Textures ----------
+
+    static Texture2D liftWall, planks, grillTex;
+
+    // Tôle sale blanc cassé, joints verticaux de panneaux, rivets, deux bandes de rouille brun-rouge qui coulent vers le bas.
+    static Texture2D LiftWallTexture()
+    {
+        if (liftWall != null) return liftWall;
+        const int size = 256;
+        var tex = new Texture2D(size, size, TextureFormat.RGB24, true) { name = "ToleAscenseur", wrapMode = TextureWrapMode.Repeat };
+        var px = new Color32[size * size];
+        var rnd = new System.Random(1983);
+        float[] bands = { 0.36f, 0.58f };
+        var drips = new List<Vector3>();
+        for (int k = 0; k < 40; k++) drips.Add(new Vector3((float)rnd.NextDouble() * size, (float)rnd.NextDouble() * 0.9f + 0.1f, 1f + (float)rnd.NextDouble() * 2.5f));
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float v = y / (float)size;
+                float grime = Mathf.PerlinNoise(x * 0.03f + 3f, y * 0.03f + 7f) * 0.5f + Mathf.PerlinNoise(x * 0.13f, y * 0.13f + 11f) * 0.25f;
+                Color c = Color.Lerp(new Color(0.78f, 0.77f, 0.74f), new Color(0.42f, 0.4f, 0.37f), grime * 0.9f);
+                // Plus sale en bas.
+                c *= Mathf.Lerp(0.7f, 1f, Mathf.Clamp01(v * 2.2f));
+                Color rust = new Color(0.34f, 0.09f, 0.05f);
+                foreach (float band in bands)
+                {
+                    float d = Mathf.Abs(v - band);
+                    float edge = 0.02f + Mathf.PerlinNoise(x * 0.08f, band * 40f) * 0.012f;
+                    if (d < edge) c = Color.Lerp(c, rust, 0.85f - d / edge * 0.25f);
+                    // Coulures sous la bande.
+                    foreach (var dr in drips)
+                    {
+                        if (v > band || v < band - 0.18f * dr.y) continue;
+                        float t = (band - v) / (0.18f * dr.y);
+                        float wdt = dr.z * (1f - t);
+                        if (Mathf.Abs(x - dr.x) < wdt) c = Color.Lerp(c, rust, 0.55f * (1f - t));
+                    }
+                }
+                // Joints de panneaux (4 par tuile) et rivets.
+                if (x % 64 < 2) c *= 0.45f;
+                if (x % 64 > 5 && x % 64 < 9 && (y % 32) > 13 && (y % 32) < 17) c *= 0.6f;
+                px[y * size + x] = c;
+            }
+        tex.SetPixels32(px);
+        tex.Apply(true, true);
+        return liftWall = tex;
+    }
+
+    // Plancher de lattes de bois usées : 8 lattes par tuile, teintes inégales, fil du bois, joints sombres, aboutements.
+    static Texture2D PlankTexture()
+    {
+        if (planks != null) return planks;
+        const int size = 256, boards = 8, bw = size / boards;
+        var tex = new Texture2D(size, size, TextureFormat.RGB24, true) { name = "Lattes", wrapMode = TextureWrapMode.Repeat };
+        var px = new Color32[size * size];
+        var rnd = new System.Random(1980);
+        var tints = new float[boards];
+        var joints = new int[boards];
+        for (int k = 0; k < boards; k++) { tints[k] = 0.75f + (float)rnd.NextDouble() * 0.4f; joints[k] = rnd.Next(size); }
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int b = x / bw;
+                float grain = Mathf.PerlinNoise(x * 0.35f + b * 13f, y * 0.02f) * 0.5f + Mathf.PerlinNoise(x * 0.05f, y * 0.05f + b) * 0.3f;
+                Color c = Color.Lerp(new Color(0.42f, 0.29f, 0.17f), new Color(0.27f, 0.18f, 0.1f), grain) * tints[b];
+                if (x % bw < 2 || Mathf.Abs(y - joints[b]) < 1) c *= 0.35f;
+                px[y * size + x] = c;
+            }
+        tex.SetPixels32(px);
+        tex.Apply(true, true);
+        return planks = tex;
+    }
+
+    // Plafond grillagé : treillis de métal sombre sur un fond noir.
+    static Texture2D GrillTexture()
+    {
+        if (grillTex != null) return grillTex;
+        const int size = 128, cell = 16;
+        var tex = new Texture2D(size, size, TextureFormat.RGB24, true) { name = "GrillePlafond", wrapMode = TextureWrapMode.Repeat };
+        var px = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                bool bar = x % cell < 3 || y % cell < 3;
+                float n = Mathf.PerlinNoise(x * 0.1f, y * 0.1f);
+                px[y * size + x] = bar ? Color.Lerp(new Color(0.42f, 0.4f, 0.36f), new Color(0.25f, 0.2f, 0.15f), n) : new Color(0.03f, 0.03f, 0.03f);
+            }
+        tex.SetPixels32(px);
+        tex.Apply(true, true);
+        return grillTex = tex;
+    }
+
+    // ---------- Costumes vides et piste de sang ----------
+
+    struct HungCostume { public int skin; public GameObject suit; public Vector3 floor; }
+    static readonly List<HungCostume> hung = new List<HungCostume>();
+    static Transform costumeRoot, trail;
+    static int claimedSeed = -1;
+
+    // (Penderies : à chaque construction du Vestiaire, la liste repart de zéro.)
+    static void RegisterCostume(int skin, GameObject suit, Vector3 floorUnder, Transform root)
+    {
+        if (costumeRoot != root)
+        {
+            hung.Clear();
+            costumeRoot = root;
+            trail = null;
+            claimedSeed = -1;
+        }
+        hung.Add(new HungCostume { skin = skin, suit = suit, floor = floorUnder });
+    }
+
+    // Chaque joueur, à chaque image : au Bouton Rouge (partie lancée), les costumes des skins choisis disparaissent et la piste de
+    // sang se trace ; une nouvelle partie (autre graine) les remet en place. 'skins' n'est lu qu'au moment du tirage.
+    public static void SyncCostumes(int seed, bool running, System.Func<ICollection<int>> skins)
+    {
+        if (costumeRoot == null) return;
+        if (claimedSeed != -1 && claimedSeed != seed) ResetCostumes();
+        if (!running || claimedSeed != -1) return;
+        claimedSeed = seed;
+        var taken = skins();
+        var gone = new List<HungCostume>();
+        foreach (var c in hung)
+        {
+            if (c.suit == null) continue;
+            bool away = taken.Contains(c.skin);
+            c.suit.SetActive(!away);
+            if (away) gone.Add(c);
+        }
+        if (gone.Count == 0) return;
+        var rnd = new System.Random(seed);
+        BloodTrail(gone[rnd.Next(gone.Count)].floor, rnd);
+    }
+
+    static void ResetCostumes()
+    {
+        claimedSeed = -1;
+        foreach (var c in hung) if (c.suit != null) c.suit.SetActive(true);
+        if (trail != null) Object.Destroy(trail.gameObject);
+        trail = null;
+    }
+
+    static readonly Color TrailBlood = new Color(0.44f, 0.02f, 0.03f, 0.95f);
+
+    // Empreintes de pattes (en alternance gauche, droite) et gouttes, de l'entrée de l'Ascenseur jusque sous le costume, en une courbe
+    // douce ; une flaque au bout.
+    static void BloodTrail(Vector3 end, System.Random rnd)
+    {
+        if (costumeRoot == null) return;
+        float zn = VestiaireZ + VestWidth * 0.5f;
+        Vector3 start = new Vector3(LiftX + 0.15f, 0f, zn - 0.35f);
+        end.z += 0.55f;
+        Vector3 bend = (start + end) * 0.5f + new Vector3(((float)rnd.NextDouble() - 0.5f) * 2.4f, 0f, 0f);
+        var mesh = new MeshBuilder();
+        const float lift = 0.012f;
+        Vector3 Point(float t) => (1f - t) * (1f - t) * start + 2f * (1f - t) * t * bend + t * t * end;
+        float length = 0f;
+        Vector3 prev = start;
+        for (int k = 1; k <= 40; k++) { Vector3 p = Point(k / 40f); length += Vector3.Distance(prev, p); prev = p; }
+        int steps = Mathf.Max(4, Mathf.RoundToInt(length / 0.3f));
+        for (int k = 0; k <= steps; k++)
+        {
+            float t = k / (float)steps;
+            Vector3 p = Point(t), ahead = Point(Mathf.Min(1f, t + 0.02f)) - Point(Mathf.Max(0f, t - 0.02f));
+            ahead.y = 0f;
+            Vector3 fwd = ahead.sqrMagnitude > 1e-6f ? ahead.normalized : Vector3.back;
+            Vector3 side = Vector3.Cross(Vector3.up, fwd);
+            Decal(mesh, p + side * (k % 2 == 0 ? 0.09f : -0.09f) + Vector3.up * lift, fwd, 0.17f, 0);
+            if (rnd.NextDouble() < 0.45)
+            {
+                Vector3 off = side * (float)(rnd.NextDouble() - 0.5) * 0.4f + fwd * (float)(rnd.NextDouble() - 0.5) * 0.2f;
+                Decal(mesh, p + off + Vector3.up * (lift + 0.001f), Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f) * fwd,
+                    0.1f + (float)rnd.NextDouble() * 0.14f, 1 + rnd.Next(3));
+            }
+        }
+        Decal(mesh, end + Vector3.up * (lift + 0.002f), Vector3.forward, 0.75f, 1);
+        var mat = new Material(Shader.Find("Sprites/Default")) { name = "PisteDeSang", mainTexture = BloodMarks.Atlas, color = TrailBlood };
+        var go = GameArt.MeshObject("PisteDeSang", costumeRoot, mesh.Build("PisteDeSang"), mat);
+        go.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        trail = go.transform;
+    }
+
+    static void Decal(MeshBuilder mesh, Vector3 c, Vector3 forward, float size, int cell)
+    {
+        Vector3 f = forward.normalized * (size * 0.5f), r = Vector3.Cross(Vector3.up, forward).normalized * (size * 0.5f);
+        float u0 = cell / (float)BloodMarks.AtlasCells, u1 = (cell + 1) / (float)BloodMarks.AtlasCells;
+        mesh.Quad(c - r - f, c - r + f, c + r + f, c + r - f, Vector3.up,
+            new Vector2(u0, 0f), new Vector2(u0, 1f), new Vector2(u1, 1f), new Vector2(u1, 0f));
+    }
+}
+
+// V0.7.26 (Note 09) : néon du Vestiaire, éteint ; de temps en temps, il grésille et clignote un instant (parfois il reste allumé une
+// ou deux secondes), puis s'éteint de nouveau.
+public class DeadNeon : MonoBehaviour
+{
+    Light lamp;
+    Renderer tube;
+    Material lit, dark;
+    float baseIntensity, timer, burstEnd;
+    bool on, bursting;
+
+    public static void Add((Light light, Renderer tube) neon)
+    {
+        if (neon.light == null) return;
+        var d = neon.light.gameObject.AddComponent<DeadNeon>();
+        d.lamp = neon.light;
+        d.tube = neon.tube;
+        d.baseIntensity = neon.light.intensity;
+        d.lit = neon.tube != null ? neon.tube.sharedMaterial : null;
+        d.dark = GameArt.Lit("TubeNeonEteint", new Color(0.55f, 0.56f, 0.56f), null, 0.5f);
+        d.Set(false);
+        d.timer = Random.Range(2f, 9f);
+    }
+
+    void Set(bool value)
+    {
+        on = value;
+        lamp.intensity = value ? baseIntensity * Random.Range(0.6f, 1.05f) : 0f;
+        lamp.enabled = value;
+        if (tube != null) tube.sharedMaterial = value ? lit : dark;
+    }
+
+    void Update()
+    {
+        timer -= Time.deltaTime;
+        if (timer > 0f) return;
+        if (!bursting)
+        {
+            // Début d'une rafale de clignotements.
+            bursting = true;
+            burstEnd = Time.time + Random.Range(0.3f, 1.8f);
+            GameAudio.Play3D("neon", transform.position, 0.3f, 12f, 0.2f);
+        }
+        if (Time.time < burstEnd)
+        {
+            Set(!on);
+            timer = on ? Random.Range(0.03f, 0.2f) : Random.Range(0.04f, 0.25f);
+            return;
+        }
+        // Fin de la rafale : parfois il reste allumé un moment, puis il s'éteint.
+        if (!on && Random.value < 0.3f)
+        {
+            Set(true);
+            timer = Random.Range(0.8f, 2.5f);
+            burstEnd = Time.time + timer;
+            return;
+        }
+        bursting = false;
+        Set(false);
+        timer = Random.Range(4f, 14f);
+    }
+}
+
+// V0.7.26 (Note 10) : plafonnier de l'Ascenseur qui clignote frénétiquement (coupures et rallumages très rapides, intensité inégale).
+public class FranticBlink : MonoBehaviour
+{
+    Light lamp;
+    Renderer globe;
+    Material on, off;
+    float baseIntensity, timer;
+
+    public void Init(Renderer globeRenderer, Material lit, Material unlit)
+    {
+        lamp = GetComponent<Light>();
+        baseIntensity = lamp.intensity;
+        globe = globeRenderer;
+        on = lit;
+        off = unlit;
+    }
+
+    void Update()
+    {
+        timer -= Time.deltaTime;
+        if (timer > 0f) return;
+        bool lit = Random.value < 0.55f;
+        lamp.intensity = lit ? baseIntensity * Random.Range(0.4f, 1.2f) : Random.Range(0f, 0.08f);
+        if (globe != null) globe.sharedMaterial = lit ? on : off;
+        timer = Random.value < 0.15f ? Random.Range(0.2f, 0.5f) : Random.Range(0.02f, 0.11f);
+    }
+}

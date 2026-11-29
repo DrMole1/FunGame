@@ -659,7 +659,12 @@ public class LockerDoor : Interactable
 
     public void SetOpen(bool value, bool animate)
     {
-        if (value != open && animate) GameAudio.Play3D("door", transform.position + Vector3.up, 0.45f, 12f, 0.08f, 1.35f);
+        // V0.7.26 (14) : son Ouvrir_Casier à l'ouverture.
+        if (value != open && animate)
+        {
+            if (value) GameAudio.Play3D("locker_open", transform.position + Vector3.up, 1f, 15f, 0.05f);
+            else GameAudio.Play3D("door", transform.position + Vector3.up, 0.45f, 12f, 0.08f, 1.35f);
+        }
         open = value;
         if (!animate) angle = open ? OpenAngle : 0f;
         Apply();

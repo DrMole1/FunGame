@@ -35,7 +35,7 @@ public static class ProtocolBoard
 
     public static Font Hand => hand != null ? hand : hand = Resources.Load<Font>("Fonts/Caveat");
 
-    static Material HandMaterial
+    public static Material HandMaterial
     {
         get
         {

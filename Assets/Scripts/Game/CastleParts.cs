@@ -191,7 +191,11 @@ public class ApartmentDoor : Interactable
             if (animate) JumpPadlock();
             padlock.SetActive(false);
         }
-        if (animate) GameAudio.Play3D("key", transform.position + Vector3.up, 0.8f, 15f, 0.05f);
+        if (animate)
+        {
+            GameAudio.Play3D("key", transform.position + Vector3.up, 0.8f, 15f, 0.05f);
+            GameAudio.Play3D("door_open", transform.position + Vector3.up, 1f, 15f, 0.05f);   // V0.7.26 (14) : Ouvrir_Porte
+        }
         target = Pushed;
         RefreshOutline();
     }

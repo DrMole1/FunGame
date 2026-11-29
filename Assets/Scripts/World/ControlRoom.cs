@@ -242,12 +242,9 @@ public static partial class ControlWing
         var wing = new GameObject("Vestiaire").transform;
         wing.SetParent(root, false);
         Material wallMat = GameArt.Lit("VestiaireMur", new Color(0.4f, 0.46f, 0.42f), GameArt.Noise("concrete", 128, 0.8f, 0.25f, 23), 0.15f);
-        Material officeFloor = GameArt.Lit("VestiaireSol", new Color(0.3f, 0.3f, 0.29f), GameArt.Noise("concrete", 128, 0.75f, 0.2f, 11), 0.1f);
         // V0.7.25 (Note 06) : sol de la même couleur que celui de la Control Room.
         Material floorMat = GameArt.Lit("ControlNoir", new Color(0.018f, 0.018f, 0.02f), null, 0.25f);
         Material ceilMat = GameArt.Lit("VestiairePlafond", new Color(0.33f, 0.33f, 0.32f), GameArt.Noise("concrete", 128, 0.8f, 0.2f, 7), 0.05f);
-        Material officeMat = GameArt.Lit("BureauMur", new Color(0.46f, 0.41f, 0.33f), GameArt.Noise("concrete", 128, 0.85f, 0.2f, 31), 0.12f);
-        Material woodPanel = GameArt.Lit("AscenseurBois", new Color(0.36f, 0.22f, 0.13f), GameArt.Noise("wood", 128, 0.7f, 0.25f, 3), 0.35f);
         float z = VestiaireZ, hw = VestWidth * 0.5f, x0 = VestWest, x1 = VestEast, h = VestHeight;
         float zn = z + hw, zs = z - hw;
 
@@ -290,20 +287,21 @@ public static partial class ControlWing
         box(new Vector3(x1 + 0.15f, (OfficeDoorHeight + h) * 0.5f, z), new Vector3(0.3f, h - OfficeDoorHeight, OfficeDoorWidth));
 
         // Trois néons au plafond, sur la longueur.
-        for (int k = 0; k < 3; k++) Neon(wing, new Vector3(x0 + VestLength * (0.2f + 0.3f * k), h, z), 6.5f, 1.5f);
+        // V0.7.26 (Note 09) : éteints, ils clignotent par moments (DeadNeon).
+        for (int k = 0; k < 3; k++) DeadNeon.Add(Neon(wing, new Vector3(x0 + VestLength * (0.2f + 0.3f * k), h, z), 6.5f, 1.5f));
 
         // V0.7.25 (Note 06) : penderies et cintres (Meshy) où pendent les costumes vides des skins (avant : tringle et blouses).
         if (!BuildRacks(wing, x0, x1, zs, box)) BuildWardrobe(wing, x0 + 0.8f, x1 - 0.8f, zs + 0.38f);
         // V0.7.7 (Note 08) : casiers en métal contre le mur nord, entre la porte et l'Ascenseur.
         Lockers.Build(wing, new Vector3(x0 + 2.4f, 0f, zn - Lockers.Depth - 0.02f), Vector3.back, box);
-        BuildLift(wing, box, zn, woodPanel);
+        BuildLift(wing, box, zn);
         // V0.7.25 (Note 06) : plinthes, tuyaux au plafond, taches sur les murs, vieux bancs.
         DressVestiaire(wing, x0, x1, z, hw, h, la, lb, box);
-        BuildOffice(wing, box, officeMat, officeFloor, ceilMat);
+        BuildOffice(wing, box);
     }
 
     // Tube de néon blanc froid sous sa réglette, et sa lumière.
-    static void Neon(Transform parent, Vector3 ceilingPoint, float range, float intensity)
+    static (Light light, Renderer tube) Neon(Transform parent, Vector3 ceilingPoint, float range, float intensity)
     {
         Material housing = GameArt.Lit("RegletteNeon", new Color(0.75f, 0.76f, 0.74f), null, 0.4f);
         Material tube = GameArt.Emissive("TubeNeon", Color.white, new Color(1.5f, 1.6f, 1.65f));
@@ -318,6 +316,7 @@ public static partial class ControlWing
         light.range = range;
         light.intensity = intensity;
         light.shadows = LightShadows.None;
+        return (light, t.GetComponent<Renderer>());
     }
 
     // Penderie sur la longueur du couloir : une tringle, ses supports, des cintres (quelques-uns de travers, d'autres manquent)
@@ -359,153 +358,7 @@ public static partial class ControlWing
         }
     }
 
-    // L'Ascenseur : vieux (années 1980), défectueux et saboté. Les portes palières sont bloquées : l'une est rentrée, l'autre
-    // est restée à mi-course, de travers. Cabine lambrissée, panneau de commande arraché aux fils coupés, plafonnier qui grésille.
-    static void BuildLift(Transform parent, System.Action<Vector3, Vector3> box, float zn, Material wood)
-    {
-        var lift = new GameObject("Ascenseur").transform;
-        lift.SetParent(parent, false);
-        Material steel = GameArt.Lit("AscenseurAcier", new Color(0.55f, 0.52f, 0.46f), GameArt.Noise("concrete", 128, 0.85f, 0.2f, 5), 0.6f);
-        Material brass = GameArt.Lit("AscenseurLaiton", new Color(0.7f, 0.55f, 0.28f), null, 0.75f);
-        Material dark = GameArt.Lit("AscenseurNoir", new Color(0.03f, 0.03f, 0.03f), null, 0.3f);
-        float x = LiftX, w = LiftWidth * 0.5f, z0 = zn, z1 = zn + LiftDepth, h = LiftHeight;
-
-        var cabin = new Mesh2();
-        cabin.Quad(new Vector3(x - w, 0f, z0), new Vector3(x + w, 0f, z0), new Vector3(x + w, 0f, z1), new Vector3(x - w, 0f, z1), 0.5f);
-        cabin.Quad(new Vector3(x - w, h, z1), new Vector3(x + w, h, z1), new Vector3(x + w, h, z0), new Vector3(x - w, h, z0), 0.5f);
-        cabin.Quad(new Vector3(x - w, 0f, z1), new Vector3(x + w, 0f, z1), new Vector3(x + w, h, z1), new Vector3(x - w, h, z1), 0.5f);
-        cabin.Quad(new Vector3(x - w, 0f, z0), new Vector3(x - w, 0f, z1), new Vector3(x - w, h, z1), new Vector3(x - w, h, z0), 0.5f);
-        cabin.Quad(new Vector3(x + w, 0f, z1), new Vector3(x + w, 0f, z0), new Vector3(x + w, h, z0), new Vector3(x + w, h, z1), 0.5f);
-        GameArt.MeshObject("Cabine", lift, cabin.Build("Cabine"), wood);
-        // Collisions de la cabine.
-        box(new Vector3(x, -0.5f, (z0 + z1) * 0.5f), new Vector3(LiftWidth + 0.6f, 1f, LiftDepth));
-        box(new Vector3(x, h + 0.5f, (z0 + z1) * 0.5f), new Vector3(LiftWidth + 0.6f, 1f, LiftDepth));
-        box(new Vector3(x, h * 0.5f, z1 + 0.15f), new Vector3(LiftWidth + 0.6f, h, 0.3f));
-        foreach (float s in new[] { -1f, 1f }) box(new Vector3(x + s * (w + 0.15f), h * 0.5f, (z0 + z1) * 0.5f), new Vector3(0.3f, h, LiftDepth));
-
-        // Encadrement de laiton côté couloir, et indicateur d'étage mort au-dessus.
-        float o = LiftOpening * 0.5f;
-        foreach (float s in new[] { -1f, 1f })
-            Deco(lift, new Vector3(x + s * (o + 0.04f), LiftDoorHeight * 0.5f, z0 - 0.02f), new Vector3(0.08f, LiftDoorHeight, 0.04f), brass);
-        Deco(lift, new Vector3(x, LiftDoorHeight + 0.04f, z0 - 0.02f), new Vector3(LiftOpening + 0.16f, 0.08f, 0.04f), brass);
-        var dial = Deco(lift, new Vector3(x, LiftDoorHeight + 0.3f, z0 - 0.025f), new Vector3(0.36f, 0.02f, 0.36f), brass, PrimitiveType.Cylinder);
-        dial.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        var face = Deco(lift, new Vector3(x, LiftDoorHeight + 0.3f, z0 - 0.04f), new Vector3(0.3f, 0.01f, 0.3f), GameArt.Lit("CadranCreme", new Color(0.78f, 0.72f, 0.58f), null, 0.3f), PrimitiveType.Cylinder);
-        face.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        var needle = Deco(lift, new Vector3(x - 0.04f, LiftDoorHeight + 0.27f, z0 - 0.05f), new Vector3(0.012f, 0.12f, 0.005f), dark);
-        needle.transform.localRotation = Quaternion.Euler(0f, 0f, 55f);
-
-        // Portes palières : la gauche rentrée, la droite bloquée à mi-course et de travers (passage d'environ 0,9 m).
-        float doorW = LiftOpening * 0.5f;
-        Deco(lift, new Vector3(x - o - doorW * 0.5f + 0.05f, LiftDoorHeight * 0.5f, z0 + 0.06f), new Vector3(doorW, LiftDoorHeight - 0.02f, 0.04f), steel);
-        var stuck = Deco(lift, new Vector3(x + o - doorW * 0.5f + 0.3f, LiftDoorHeight * 0.5f - 0.03f, z0 + 0.07f), new Vector3(doorW, LiftDoorHeight - 0.06f, 0.04f), steel);
-        stuck.transform.localRotation = Quaternion.Euler(0f, 6f, -3f);
-        box(stuck.transform.localPosition, new Vector3(doorW, LiftDoorHeight - 0.06f, 0.06f));
-
-        // Panneau de commande, capot arraché pendant au bout de ses fils, fils coupés.
-        float px = x + w - 0.02f;
-        Deco(lift, new Vector3(px, 1.2f, z0 + 0.45f), new Vector3(0.03f, 0.5f, 0.24f), brass);
-        Deco(lift, new Vector3(px - 0.01f, 1.2f, z0 + 0.45f), new Vector3(0.03f, 0.42f, 0.17f), dark);
-        var cover = Deco(lift, new Vector3(px - 0.12f, 0.78f, z0 + 0.5f), new Vector3(0.02f, 0.46f, 0.22f), brass);
-        cover.transform.localRotation = Quaternion.Euler(18f, 0f, -24f);
-        Material[] wires = { GameArt.Lit("FilRouge", new Color(0.6f, 0.05f, 0.05f), null, 0.3f), GameArt.Lit("FilJaune", new Color(0.75f, 0.6f, 0.05f), null, 0.3f), dark };
-        for (int k = 0; k < 6; k++)
-        {
-            var wire = Deco(lift, new Vector3(px - 0.04f, 1.05f - k * 0.015f, z0 + 0.38f + k * 0.03f), new Vector3(0.008f, 0.12f + 0.03f * (k % 3), 0.008f), wires[k % 3], PrimitiveType.Cylinder);
-            wire.transform.localRotation = Quaternion.Euler(k * 9f - 20f, 0f, 10f + k * 6f);
-        }
-        for (int k = 0; k < 8; k++)
-        {
-            var button = Deco(lift, new Vector3(px - 0.03f, 1.36f - (k / 2) * 0.08f, z0 + 0.41f + (k % 2) * 0.08f), new Vector3(0.035f, 0.01f, 0.035f), k == 5 ? dark : GameArt.Lit("BoutonIvoire", new Color(0.85f, 0.8f, 0.68f), null, 0.4f), PrimitiveType.Cylinder);
-            button.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-        }
-
-        // Plafonnier qui grésille (lumière jaunie, intermittente).
-        Deco(lift, new Vector3(x, h - 0.03f, (z0 + z1) * 0.5f), new Vector3(0.5f, 0.04f, 0.5f), GameArt.Emissive("PlafonnierAscenseur", new Color(0.9f, 0.8f, 0.55f), new Color(0.5f, 0.42f, 0.25f)));
-        var bulb = new GameObject("Plafonnier").AddComponent<Light>();
-        bulb.transform.SetParent(lift, false);
-        bulb.transform.localPosition = new Vector3(x, h - 0.25f, (z0 + z1) * 0.5f);
-        bulb.type = LightType.Point;
-        bulb.color = new Color(1f, 0.82f, 0.55f);
-        bulb.range = 3.5f;
-        bulb.intensity = 0.9f;
-        bulb.shadows = LightShadows.None;
-        bulb.gameObject.AddComponent<FlickeringLight>();
-    }
-
-    // Bureau L.I.V. : au bout du Vestiaire, derrière une porte entrouverte marquée "L.I.V." (lettres blanches lumineuses, en
-    // relief), qu'un joueur peut pousser. Un seul néon, un vieux bureau, une chaise, un classeur, des papiers épars.
-    static void BuildOffice(Transform parent, System.Action<Vector3, Vector3> box, Material wallMat, Material floorMat, Material ceilMat)
-    {
-        var office = new GameObject("BureauLIV").transform;
-        office.SetParent(parent, false);
-        float x0 = VestEast + 0.3f, x1 = WingEast, z = VestiaireZ, hw = OfficeWidth * 0.5f, h = VestHeight;
-        float zs = z - hw, zn = z + hw, cx = (x0 + x1) * 0.5f;
-        var floor = new Mesh2();
-        floor.Quad(new Vector3(x0, 0f, zs), new Vector3(x1, 0f, zs), new Vector3(x1, 0f, zn), new Vector3(x0, 0f, zn), 0.5f);
-        var ceil = new Mesh2();
-        ceil.Quad(new Vector3(x0, h, zn), new Vector3(x1, h, zn), new Vector3(x1, h, zs), new Vector3(x0, h, zs), 0.5f);
-        var walls = new Mesh2();
-        walls.PlateWithHole(new Vector3(x0, 0f, z), Vector3.forward, Vector3.up, -hw, hw, 0f, h,
-            (x, y) => Mathf.Abs(x) < OfficeDoorWidth * 0.5f && y < OfficeDoorHeight, 0.05f, 0f, 1f, 2.5f);
-        walls.Quad(new Vector3(x1, 0f, zs), new Vector3(x1, h, zs), new Vector3(x1, h, zn), new Vector3(x1, 0f, zn), 0.5f);
-        walls.Quad(new Vector3(x0, 0f, zs), new Vector3(x1, 0f, zs), new Vector3(x1, h, zs), new Vector3(x0, h, zs), 0.5f);
-        walls.Quad(new Vector3(x0, 0f, zn), new Vector3(x0, h, zn), new Vector3(x1, h, zn), new Vector3(x1, 0f, zn), 0.5f);
-        GameArt.MeshObject("SolBureau", office, floor.Build("SolBureau"), floorMat);
-        GameArt.MeshObject("PlafondBureau", office, ceil.Build("PlafondBureau"), ceilMat);
-        GameArt.MeshObject("MursBureau", office, walls.Build("MursBureau"), wallMat);
-        box(new Vector3(cx, -0.5f, z), new Vector3(OfficeLength + 0.6f, 1f, OfficeWidth + 0.6f));
-        box(new Vector3(cx, h + 0.5f, z), new Vector3(OfficeLength + 0.6f, 1f, OfficeWidth + 0.6f));
-        box(new Vector3(x1 + 0.15f, h * 0.5f, z), new Vector3(0.3f, h, OfficeWidth));
-        box(new Vector3(cx, h * 0.5f, zs - 0.15f), new Vector3(OfficeLength, h, 0.3f));
-        box(new Vector3(cx, h * 0.5f, zn + 0.15f), new Vector3(OfficeLength, h, 0.3f));
-        Neon(office, new Vector3(cx, h, z), 7f, 1.3f);
-
-        // Encadrement noir dans l'épaisseur du mur, et la porte entrouverte (charnière côté nord, elle s'ouvre vers le Bureau).
-        var frame = new GameObject("PorteBureau").transform;
-        frame.SetParent(office, false);
-        frame.localPosition = new Vector3(VestEast + 0.15f, 0f, z);
-        frame.localRotation = Quaternion.Euler(0f, -90f, 0f);
-        DoorFrame.Inset(frame, Vector3.zero, OfficeDoorWidth * 0.5f, OfficeDoorHeight, 0.06f, 0.32f);
-        LivDoor.Create(office, new Vector3(x0 + 0.03f, 0f, z + OfficeDoorWidth * 0.5f - 0.04f), OfficeDoorWidth - 0.1f, OfficeDoorHeight - 0.04f);
-
-        // Mobilier.
-        Material wood = GameArt.Lit("BureauBois", new Color(0.32f, 0.2f, 0.11f), GameArt.Noise("wood", 128, 0.7f, 0.25f, 3), 0.3f);
-        Material metal = GameArt.Lit("BureauMetal", new Color(0.36f, 0.39f, 0.38f), null, 0.5f);
-        Material paper = GameArt.Lit("BureauPapier", new Color(0.86f, 0.84f, 0.76f), null, 0.1f);
-        float dx = x1 - 1.4f;
-        Deco(office, new Vector3(dx, 0.76f, z), new Vector3(0.85f, 0.05f, 1.7f), wood);
-        foreach (float sx in new[] { -1f, 1f })
-            foreach (float sz in new[] { -1f, 1f })
-                Deco(office, new Vector3(dx + sx * 0.37f, 0.37f, z + sz * 0.78f), new Vector3(0.05f, 0.74f, 0.05f), wood);
-        Deco(office, new Vector3(dx + 0.05f, 0.5f, z - 0.55f), new Vector3(0.7f, 0.45f, 0.5f), wood);
-        box(new Vector3(dx, 0.4f, z), new Vector3(0.85f, 0.8f, 1.7f));
-        // Chaise, reculée et tournée de travers.
-        var chair = new GameObject("Chaise").transform;
-        chair.SetParent(office, false);
-        chair.localPosition = new Vector3(dx - 0.85f, 0f, z + 0.2f);
-        chair.localRotation = Quaternion.Euler(0f, 70f, 0f);
-        Deco(chair, new Vector3(0f, 0.45f, 0f), new Vector3(0.45f, 0.05f, 0.45f), wood);
-        Deco(chair, new Vector3(0f, 0.75f, -0.2f), new Vector3(0.45f, 0.55f, 0.04f), wood);
-        foreach (float sx in new[] { -1f, 1f })
-            foreach (float sz in new[] { -1f, 1f })
-                Deco(chair, new Vector3(sx * 0.19f, 0.22f, sz * 0.19f), new Vector3(0.04f, 0.45f, 0.04f), metal);
-        // Classeur métallique contre le mur nord, un tiroir entrouvert.
-        float fx = x0 + 1.4f;
-        Deco(office, new Vector3(fx, 0.66f, zn - 0.32f), new Vector3(0.5f, 1.32f, 0.6f), metal);
-        Deco(office, new Vector3(fx, 0.95f, zn - 0.75f), new Vector3(0.44f, 0.26f, 0.3f), metal);
-        box(new Vector3(fx, 0.66f, zn - 0.4f), new Vector3(0.5f, 1.32f, 0.8f));
-        // Papiers sur le bureau et au sol.
-        var rnd = new System.Random(1989);
-        for (int k = 0; k < 9; k++)
-        {
-            bool onDesk = k < 4;
-            Vector3 at = onDesk ? new Vector3(dx + (float)(rnd.NextDouble() - 0.5) * 0.5f, 0.79f, z + (float)(rnd.NextDouble() - 0.5) * 1.2f)
-                                : new Vector3(x0 + 0.8f + (float)rnd.NextDouble() * (OfficeLength - 2.5f), 0.004f, z + (float)(rnd.NextDouble() - 0.5) * (OfficeWidth - 1.5f));
-            var sheet = Deco(office, at, new Vector3(0.21f, 0.002f, 0.297f), paper);
-            sheet.transform.localRotation = Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f);
-        }
-    }
+    // V0.7.26 : l'Ascenseur et le Bureau L.I.V. sont construits dans ControlWing726.cs.
 
     // Élément de décor sans collision ni ombre portée.
     static GameObject Deco(Transform parent, Vector3 pos, Vector3 size, Material mat, PrimitiveType type = PrimitiveType.Cube)
@@ -897,7 +750,7 @@ public class ControlDoor : Interactable
     }
 }
 
-// Porte du Bureau L.I.V. (V0.7.4) : entrouverte, marquée "L.I.V." en blanc lumineux et en relief côté Vestiaire. Un joueur
+// Porte du Bureau L.I.V. (V0.7.4) : entrouverte, marquée "L.I.V." (V0.7.26 : à la main, sur un écriteau ocre) côté Vestiaire. Un joueur
 // la pousse (objet interactif) : elle s'ouvre en grand, chez tous (état tenu par l'hôte, GameSession.LivDoorPushed).
 public class LivDoor : Interactable
 {
@@ -907,70 +760,64 @@ public class LivDoor : Interactable
     float angle = AjarAngle;
 
     // 'hinge' : pied de la charnière (côté nord de l'ouverture) ; fermée, la porte s'étend vers le sud.
+    // V0.7.26 (Note 11) : vieille porte de bureau en bois orangé, une fenêtre étroite à cadre noir, un petit écriteau ocre où
+    // "L.I.V." est écrit à la main, en blanc (plus de lettres lumineuses en relief).
     public static LivDoor Create(Transform parent, Vector3 hinge, float width, float height)
     {
         var go = new GameObject("PorteLIV");
         go.transform.SetParent(parent, false);
         go.transform.localPosition = hinge;
         var door = go.AddComponent<LivDoor>();
-        Material wood = GameArt.Lit("PorteBureauBois", new Color(0.27f, 0.24f, 0.2f), GameArt.Noise("wood", 128, 0.75f, 0.2f, 13), 0.25f);
+        Material wood = GameArt.Lit("PorteBureauBoisOrange", new Color(0.62f, 0.34f, 0.15f), GameArt.Noise("wood", 128, 0.78f, 0.22f, 13), 0.35f);
         Material metal = GameArt.Lit("PoigneeLaiton", new Color(0.7f, 0.56f, 0.3f), null, 0.8f);
-        var leaf = GameArt.Prim(PrimitiveType.Cube, go.transform, new Vector3(0f, height * 0.5f, -width * 0.5f), new Vector3(0.05f, height, width), wood);
+        Material black = GameArt.Lit("CadreFenetrePorte", new Color(0.03f, 0.03f, 0.03f), null, 0.3f);
+        Material glass = GameArt.Lit("VitrePorteLIV", new Color(0.05f, 0.06f, 0.07f), null, 0.95f);
+        Material ochre = GameArt.Lit("EcriteauOcre", new Color(0.72f, 0.55f, 0.22f), null, 0.55f);
+        const float thick = 0.05f;
+        var leaf = GameArt.Prim(PrimitiveType.Cube, go.transform, new Vector3(0f, height * 0.5f, -width * 0.5f), new Vector3(thick, height, width), wood);
         leaf.AddComponent<BoxCollider>();
+        // Fenêtre étroite, côté poignée : cadre noir et vitre sombre, sur les deux faces.
+        float wz = -width * 0.6f, wy = height * 0.66f, ww = 0.13f, wh = 0.62f;
         foreach (float s in new[] { -1f, 1f })
-            GameArt.Prim(PrimitiveType.Cube, go.transform, new Vector3(s * 0.045f, 1.0f, -width + 0.1f), new Vector3(0.04f, 0.03f, 0.13f), metal);
-        Letters(go.transform, new Vector3(-0.03f, 1.55f, -width * 0.5f));
+        {
+            float x = s * (thick * 0.5f + 0.004f);
+            Part(go.transform, new Vector3(x, wy, wz), new Vector3(0.008f, wh + 0.06f, ww + 0.06f), black);
+            Part(go.transform, new Vector3(x + s * 0.003f, wy, wz), new Vector3(0.004f, wh, ww), glass);
+            // Poignée ronde.
+            var knob = GameArt.Prim(PrimitiveType.Sphere, go.transform, new Vector3(s * 0.05f, 1.0f, -width + 0.09f), Vector3.one * 0.06f, metal);
+            foreach (var c in knob.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        }
+        // Écriteau ocre au-dessus de la fenêtre (côté Vestiaire, -X), "L.I.V." écrit à la main en blanc.
+        float py = wy + wh * 0.5f + 0.13f;
+        Part(go.transform, new Vector3(-(thick * 0.5f + 0.006f), py, wz), new Vector3(0.01f, 0.06f, 0.24f), ochre);
+        var label = new GameObject("LIV").transform;
+        label.SetParent(go.transform, false);
+        label.localPosition = new Vector3(-(thick * 0.5f + 0.0125f), py, wz);
+        label.localRotation = Quaternion.Euler(0f, 90f, 0f);
+        var text = GameArt.CreateText(label, "Manuscrit", Vector3.zero, 0.02f, new Color(0.97f, 0.96f, 0.93f));
+        if (ProtocolBoard.Hand != null)
+        {
+            text.font = ProtocolBoard.Hand;
+            text.GetComponent<MeshRenderer>().sharedMaterial = ProtocolBoard.HandMaterial;
+        }
+        text.fontSize = 64;
+        text.text = "L.I.V.";
+        text.transform.localRotation = Quaternion.Euler(0f, 0f, 3f);
         Current = door;
         door.SetPushed(GameSession.LivDoorPushed, false);
         return door;
     }
 
-    const float LivDepth = 0.33f;
-
-    // "L.I.V." : modèle Meshy s'il existe (Resources/Art/Decor/EnseigneLIV), sinon lettres en relief (couches de texte
-    // superposées, la face blanche et lumineuse devant).
-    static void Letters(Transform parent, Vector3 at)
+    static void Part(Transform parent, Vector3 pos, Vector3 size, Material mat)
     {
-        var holder = new GameObject("LIV").transform;
-        holder.SetParent(parent, false);
-        holder.localPosition = at;
-        // Face lisible depuis le Vestiaire (-X).
-        holder.localRotation = Quaternion.Euler(0f, 90f, 0f);
-        var shape = Resources.Load<Mesh>("Art/Decor/EnseigneLIV");
-        if (shape != null)
-        {
-            float scale = 0.7f / Mathf.Max(0.01f, shape.bounds.size.x);
-            var go = GameArt.MeshObject("L.I.V.", holder, shape, GameArt.Emissive("NeonBlancVif", Color.white, new Color(1.6f, 1.6f, 1.7f)));
-            // V0.7.25 (Note 07) : libellé moins épais (relief divisé par trois).
-            float depth = scale * LivDepth;
-            go.transform.localScale = new Vector3(scale, scale, depth);
-            go.transform.localPosition = new Vector3(-shape.bounds.center.x * scale, -shape.bounds.center.y * scale, -shape.bounds.max.z * depth);
-        }
-        else
-        {
-            const int layers = 6;
-            for (int k = layers - 1; k >= 0; k--)
-            {
-                float t = k / (float)(layers - 1);
-                var text = GameArt.CreateText(holder, k == 0 ? "Face" : "Relief" + k, new Vector3(0f, 0f, k * 0.004f), 0.05f,
-                    k == 0 ? Color.white : Color.Lerp(new Color(0.75f, 0.75f, 0.78f), new Color(0.25f, 0.25f, 0.27f), t));
-                text.text = "L.I.V.";
-                text.fontStyle = FontStyle.Bold;
-            }
-        }
-        var light = new GameObject("LueurLIV").AddComponent<Light>();
-        light.transform.SetParent(holder, false);
-        light.transform.localPosition = new Vector3(0f, 0f, -0.35f);
-        light.type = LightType.Point;
-        light.color = new Color(0.92f, 0.95f, 1f);
-        light.range = 1.6f;
-        light.intensity = 1.1f;
-        light.shadows = LightShadows.None;
+        var go = GameArt.Prim(PrimitiveType.Cube, parent, pos, size, mat);
+        foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        go.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 
     public void SetPushed(bool value, bool animate)
     {
-        if (value && !pushed && animate) GameAudio.Play3D("door", transform.position + Vector3.up, 0.6f, 15f, 0.05f, 0.7f);
+        if (value && !pushed && animate) GameAudio.Play3D("door_open", transform.position + Vector3.up, 1f, 15f, 0.05f);   // V0.7.26 (14) : Ouvrir_Porte
         pushed = value;
         if (!animate) angle = pushed ? PushedAngle : AjarAngle;
         Apply();

@@ -50,33 +50,53 @@ public static partial class WorldBuilder
         int[] srcT = mesh.triangles;
         var parts = new Dictionary<(int, int, int), Part>();
 
-        // Longueur maximale d'une arête (repère local) : un long triangle est recoupé pour que chaque morceau tombe dans un bloc.
-        float scale = Mathf.Max(0.0001f, Mathf.Max(tr.lossyScale.x, tr.lossyScale.z));
-        float maxEdge = LightChunk / scale;
-        var stack = new Stack<(V, V, V, int)>();
+        // V0.7.26 (Note 12) : chaque triangle est découpé le long des plans des blocs (x et z tous les 10 m, et les étages), puis
+        // chaque morceau va dans son bloc. Avant, un triangle allait entier dans le bloc de son centre : les deux triangles d'un même
+        // pan de mur pouvaient tomber dans deux blocs (autres lampes, autre sonde de reflets) et l'éclairage changeait net en
+        // diagonale, le long de la diagonale du pan. Les coupes sont maintenant droites, sur les jonctions des blocs (comme celles des
+        // murs du labyrinthe) ; un point de coupe est calculé de la même façon pour les deux triangles qui partagent une arête.
+        var pieces = new List<List<W>>();
+        var next = new List<List<W>>();
+        var world = new Vector3[srcV.Length];
+        for (int i = 0; i < srcV.Length; i++) world[i] = tr.TransformPoint(srcV[i]);
+        V Vert(int i) => new V { p = srcV[i], n = hasN ? srcN[i] : Vector3.up, u = hasU ? srcU[i] : Vector2.zero };
+        Part PartAt(Vector3 g)
+        {
+            // Étage : un sol (à la hauteur de son étage) compte avec lui, pas avec l'étage du dessous (5 cm de marge).
+            int level = storey > 0f ? Mathf.FloorToInt((g.y - floor0 + 0.05f) / storey) : 0;
+            var key = (Mathf.FloorToInt(g.x / LightChunk), Mathf.FloorToInt(g.z / LightChunk), level);
+            if (!parts.TryGetValue(key, out var part)) parts[key] = part = new Part();
+            return part;
+        }
+        // Même bloc pour les trois sommets (cas le plus courant) : rien à découper.
+        bool SameBlock(Vector3 a, Vector3 b)
+        {
+            if (Mathf.FloorToInt(a.x / LightChunk) != Mathf.FloorToInt(b.x / LightChunk) || Mathf.FloorToInt(a.z / LightChunk) != Mathf.FloorToInt(b.z / LightChunk)) return false;
+            return storey <= 0f || Mathf.FloorToInt((a.y - floor0 + 0.05f) / storey) == Mathf.FloorToInt((b.y - floor0 + 0.05f) / storey);
+        }
         for (int k = 0; k + 2 < srcT.Length; k += 3)
         {
-            V Get(int i) => new V { p = srcV[i], n = hasN ? srcN[i] : Vector3.up, u = hasU ? srcU[i] : Vector2.zero };
-            stack.Push((Get(srcT[k]), Get(srcT[k + 1]), Get(srcT[k + 2]), 0));
-            while (stack.Count > 0)
+            int i0 = srcT[k], i1 = srcT[k + 1], i2 = srcT[k + 2];
+            Vector3 g0 = (world[i0] + world[i1] + world[i2]) / 3f;
+            // (Un sommet pile sur un plan de bloc : le centre décide, comme avant.)
+            if (SameBlock(world[i0], g0) && SameBlock(world[i1], g0) && SameBlock(world[i2], g0))
             {
-                var (a, b, c, depth) = stack.Pop();
-                float ab = (a.p - b.p).sqrMagnitude, bc = (b.p - c.p).sqrMagnitude, ca = (c.p - a.p).sqrMagnitude;
-                float longest = Mathf.Max(ab, Mathf.Max(bc, ca));
-                if (longest > maxEdge * maxEdge && depth < 12)
-                {
-                    // Coupe l'arête la plus longue en son milieu (même orientation pour les deux moitiés).
-                    if (longest == ab) { var m = V.Mid(a, b); stack.Push((a, m, c, depth + 1)); stack.Push((m, b, c, depth + 1)); }
-                    else if (longest == bc) { var m = V.Mid(b, c); stack.Push((a, b, m, depth + 1)); stack.Push((a, m, c, depth + 1)); }
-                    else { var m = V.Mid(c, a); stack.Push((a, b, m, depth + 1)); stack.Push((m, b, c, depth + 1)); }
-                    continue;
-                }
-                Vector3 g = tr.TransformPoint((a.p + b.p + c.p) / 3f);
-                // Étage : un sol (à la hauteur de son étage) compte avec lui, pas avec l'étage du dessous (5 cm de marge).
-                int level = storey > 0f ? Mathf.FloorToInt((g.y - floor0 + 0.05f) / storey) : 0;
-                var key = (Mathf.FloorToInt(g.x / LightChunk), Mathf.FloorToInt(g.z / LightChunk), level);
-                if (!parts.TryGetValue(key, out var part)) parts[key] = part = new Part();
-                part.Add(a); part.Add(b); part.Add(c);
+                var whole = PartAt(g0);
+                whole.Add(Vert(i0)); whole.Add(Vert(i1)); whole.Add(Vert(i2));
+                continue;
+            }
+            pieces.Clear();
+            pieces.Add(new List<W> { new W { w = world[i0], v = Vert(i0) }, new W { w = world[i1], v = Vert(i1) }, new W { w = world[i2], v = Vert(i2) } });
+            CutAlong(pieces, next, 0, LightChunk, 0f);
+            CutAlong(pieces, next, 2, LightChunk, 0f);
+            if (storey > 0f) CutAlong(pieces, next, 1, storey, floor0 - 0.05f);
+            foreach (var piece in pieces)
+            {
+                if (piece.Count < 3) continue;
+                Vector3 g = Vector3.zero;
+                foreach (var q in piece) g += q.w;
+                var part = PartAt(g / piece.Count);
+                for (int f = 1; f + 1 < piece.Count; f++) { part.Add(piece[0].v); part.Add(piece[f].v); part.Add(piece[f + 1].v); }
             }
         }
         if (parts.Count <= 1) return;
@@ -264,6 +284,65 @@ public static partial class WorldBuilder
             if (s < 0) continue;
             l.cullingMask &= ~(allStoreys & ~(1 << (StoreyLayerBase + s))) & ~(1 << FacadeLayer);
         }
+    }
+
+    // Sommet avec sa position dans le monde (découpe le long des plans des blocs).
+    struct W
+    {
+        public Vector3 w;
+        public V v;
+    }
+
+    // Découpe chaque polygone de 'pieces' par les plans axe = offset + n * step qui le traversent.
+    static void CutAlong(List<List<W>> pieces, List<List<W>> scratch, int axis, float step, float offset)
+    {
+        scratch.Clear();
+        foreach (var poly in pieces)
+        {
+            float lo = float.MaxValue, hi = float.MinValue;
+            foreach (var q in poly) { lo = Mathf.Min(lo, q.w[axis]); hi = Mathf.Max(hi, q.w[axis]); }
+            var rest = poly;
+            for (int n = Mathf.FloorToInt((lo - offset) / step) + 1; offset + n * step < hi; n++)
+            {
+                float plane = offset + n * step;
+                if (plane <= lo + 1e-4f || plane >= hi - 1e-4f) continue;
+                Split(rest, axis, plane, out var below, out var above);
+                if (below.Count >= 3) scratch.Add(below);
+                rest = above;
+                if (rest.Count < 3) break;
+            }
+            if (rest.Count >= 3) scratch.Add(rest);
+        }
+        pieces.Clear();
+        pieces.AddRange(scratch);
+    }
+
+    static void Split(List<W> poly, int axis, float plane, out List<W> below, out List<W> above)
+    {
+        below = new List<W>();
+        above = new List<W>();
+        for (int i = 0; i < poly.Count; i++)
+        {
+            W a = poly[i], b = poly[(i + 1) % poly.Count];
+            bool aBelow = a.w[axis] < plane, bBelow = b.w[axis] < plane;
+            (aBelow ? below : above).Add(a);
+            if (aBelow != bBelow) { W x = Cross(a, b, axis, plane); below.Add(x); above.Add(x); }
+        }
+    }
+
+    // Point de l'arête a-b sur le plan, calculé toujours dans le même sens (le même pour les deux triangles qui partagent l'arête).
+    static W Cross(W a, W b, int axis, float plane)
+    {
+        bool swap = a.w.x != b.w.x ? a.w.x > b.w.x : a.w.y != b.w.y ? a.w.y > b.w.y : a.w.z > b.w.z;
+        if (swap) { W t = a; a = b; b = t; }
+        float t01 = Mathf.Clamp01((plane - a.w[axis]) / (b.w[axis] - a.w[axis]));
+        var w = Vector3.Lerp(a.w, b.w, t01);
+        w[axis] = plane;
+        return new W
+        {
+            w = w,
+            v = new V { p = Vector3.Lerp(a.v.p, b.v.p, t01), n = Vector3.Lerp(a.v.n, b.v.n, t01).normalized, u = Vector2.Lerp(a.v.u, b.v.u, t01) },
+        };
     }
 
     struct V

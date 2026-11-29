@@ -74,10 +74,13 @@ public static partial class ControlWing
 
         Stains(wing, x0, x1, z, hw, h, zLiftA, zLiftB);
 
-        // Vieux bancs en bois du côté des casiers et de l'Ascenseur : un devant les casiers, un contre le mur, entre eux.
-        Bench(wing, new Vector3(x0 + 2.4f, 0f, zn - Lockers.Depth - 1f), 0f, box);
-        Bench(wing, new Vector3((x0 + 3.7f + zLiftA) * 0.5f, 0f, zn - 0.5f), 180f, box);
+        // Vieux bancs en bois contre le mur, entre les casiers et l'Ascenseur. V0.7.26 (Note 09) : plus de banc devant les casiers ;
+        // deux bancs côte à côte (avant : un seul).
+        float mid = (x0 + 3.9f + zLiftA) * 0.5f;
+        foreach (float s in new[] { -1f, 1f }) Bench(wing, new Vector3(mid + s * BenchSpacing * 0.5f, 0f, zn - 0.5f), 180f, box);
     }
+
+    const float BenchSpacing = 2f;
 
     static void Bench(Transform parent, Vector3 at, float yaw, System.Action<Vector3, Vector3> box)
     {
@@ -211,6 +214,9 @@ public static partial class ControlWing
         {
             var rack = GameArt.SpawnModelFloor("Penderie", holder, RackHeight);
             if (rack == null) return false;
+            // V0.7.26 (Note 09) : sans la chemise noire et son cintre du modèle Meshy (V0726Setup).
+            var bare = Resources.Load<Mesh>("Art/Decor/PenderieVide");
+            if (bare != null) foreach (var mf in rack.GetComponentsInChildren<MeshFilter>()) mf.sharedMesh = bare;
             Bounds lb = GameArt.LocalBounds(rack.transform);
             float depth = lb.size.z;
             rack.transform.localPosition = new Vector3(rackX[r], 0f, zs + depth * 0.5f + 0.15f);
@@ -231,6 +237,7 @@ public static partial class ControlWing
                 if (hanger != null) hanger.transform.localPosition = Vector3.down * 0.25f;
                 if (next < costumes.Length && costumes[next] != null && costumes[next].mesh != null)
                 {
+                    int skin = next;
                     var c = costumes[next++];
                     var suit = new GameObject("CostumeVide_" + c.name);
                     suit.transform.SetParent(hangerPivot, false);
@@ -242,6 +249,7 @@ public static partial class ControlWing
                     var mr = suit.AddComponent<MeshRenderer>();
                     mr.sharedMaterials = c.materials;
                     mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    RegisterCostume(skin, suit, new Vector3(x, 0f, rack.transform.localPosition.z), holder);
                 }
             }
         }

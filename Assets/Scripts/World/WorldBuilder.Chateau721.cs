@@ -176,7 +176,7 @@ public static partial class WorldBuilder
             doll.transform.SetPositionAndRotation(p, Quaternion.LookRotation(-dir));
             dolls.Add((p, dir, half));
         }
-        // V0.7.25 : 15 bougies au sol près des poupées (aucune dans le noir).
+        // V0.7.25 : bougies au sol près des poupées (V0.7.26 : 8) (aucune dans le noir).
         if (!round.dark && dolls.Count > 0)
         {
             Physics.SyncTransforms();
@@ -245,7 +245,7 @@ public static partial class WorldBuilder
     // 10 % des caisses portent une enclume, posée sur leur dessus.
     static void AnvilOnCrate(GameObject crate, Transform props, System.Random rnd)
     {
-        if (crate == null) return;
+        if (crate == null || HollowCrate(crate)) return;   // V0.7.26 (Note 02) : rien sur une caisse creuse
         // V0.7.25 : sans enclume, 40 % des caisses portent une bougie.
         if (rnd.NextDouble() >= AnvilOnCrateChance)
         {
