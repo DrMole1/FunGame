@@ -223,7 +223,9 @@ public class Glyph : Interactable
         foreach (float s in new[] { -1f, 1f })
         {
             GameArt.Prim(PrimitiveType.Cube, glassCase.transform, new Vector3(0f, s * w * 0.5f, CaseDepth), new Vector3(w + CaseBar, CaseBar, CaseBar), metal);
-            GameArt.Prim(PrimitiveType.Cube, glassCase.transform, new Vector3(s * w * 0.5f, 0f, CaseDepth), new Vector3(CaseBar, w + CaseBar, CaseBar), metal);
+            // V0.7.25 (passe glitchs) : montants entre les deux barres (avant : aussi longs qu'elles, leurs faces se confondaient aux
+            // quatre coins et scintillaient).
+            GameArt.Prim(PrimitiveType.Cube, glassCase.transform, new Vector3(s * w * 0.5f, 0f, CaseDepth), new Vector3(CaseBar, w - CaseBar, CaseBar), metal);
         }
         padlock = BuildPadlock(glassCase.transform, new Vector3(0f, -w * 0.5f, CaseDepth));
     }
@@ -255,7 +257,8 @@ public class Glyph : Interactable
         float cy = top - LockHeight * 0.5f;
         GameArt.Prim(PrimitiveType.Cube, root.transform, new Vector3(0f, cy + LockHeight * 0.1f, 0f), new Vector3(LockWidth, LockHeight * 0.8f, LockDepth), iron);
         // V0.7.22 : un peu moins épais que le corps (même épaisseur avant : leurs faces avant et arrière se confondaient et scintillaient).
-        var bottom = GameArt.Prim(PrimitiveType.Cylinder, root.transform, new Vector3(0f, cy - LockHeight * 0.28f, 0f), new Vector3(LockWidth, LockDepth * 0.47f, LockWidth * 0.45f), iron);
+        // V0.7.25 (passe glitchs) : 2 mm de retrait ne suffisaient pas de loin : 6 mm.
+        var bottom = GameArt.Prim(PrimitiveType.Cylinder, root.transform, new Vector3(0f, cy - LockHeight * 0.28f, 0f), new Vector3(LockWidth, LockDepth * 0.4f, LockWidth * 0.45f), iron);
         bottom.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         Material hole = GameArt.Lit("TrouSerrure", new Color(0.02f, 0.015f, 0.01f), null, 0f);
         float front = LockDepth * 0.5f + 0.001f;

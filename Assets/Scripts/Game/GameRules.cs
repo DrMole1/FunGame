@@ -4,7 +4,7 @@ using UnityEngine;
 public static class GameRules
 {
     // Version du jeu, affichée en bas à droite du lobby.
-    public const string Version = "V0.7.24";
+    public const string Version = "V0.7.25";
 
     // V0.7.11 (9.1) : les Hubs sont numérotés en chiffres romains (Hub I, Hub II...).
     public static string Roman(int n)
@@ -73,12 +73,18 @@ public static class GameRules
     public const int JetonNoirDamage = 50;
     public const float JetonNoirSpeedFactor = 3.2f;          // vitesse du joueur x 3,2
     public const float JetonNoirKnockback = 14f;             // joueur percuté : "projeté au loin"
+    // V0.7.25 (EE5) : téléphone piégé décroché par un joueur seul dans la partie (sinon il meurt).
+    public const int TrappedPhoneDamage = 20, TrappedPhoneSerenity = 20;
+    public const float TrappedPhoneKnockback = 14f;
+    // V0.7.25 (11.3) : Tour temporaire d'une Tour rouge (2 minutes) ; (11.4) horloge du Blockhaus qui se fige (50 %).
+    public const float TemporaryTourLifetime = 120f, ClockFreezeChance = 0.5f;
     public const float JetonNoirRespawnDelay = 90f;          // entité percutée : réapparaît 1 min 30 plus tard, ailleurs
-    // À partir de la Zone 2 : 40 pièces d'échecs décoratives par zone (hors salles uniques) ; 3 à 5 salles uniques (6 sans structure).
+    // À partir de la Zone 2 : 40 pièces d'échecs décoratives par zone (hors salles uniques) ; V0.7.25 (11.2) : 3 salles uniques (avant :
+    // 3 à 5 ; 6 sans structure).
     public const int ChessPiecesPerZone = 40;
     // V0.7.23 (11.2) : dans une zone qui contient une structure (Château ou Blockhaus), seulement 25.
     public const int ChessPiecesWithStructure = 25;
-    public const int MinUniqueRooms = 3, MaxUniqueRooms = 5, UniqueRoomsWithoutStructure = 6;
+    public const int UniqueRoomsWithStructure = 3, UniqueRoomsWithoutStructure = 6;
     public const float UniqueRoomHeight = 8f;
 
     // Course : multiplicateur de la vitesse de base selon le nombre d'objets portés (0 à 5).

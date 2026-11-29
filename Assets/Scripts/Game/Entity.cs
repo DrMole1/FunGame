@@ -39,6 +39,10 @@ public interface IEntityHost
 public abstract class Entity : MonoBehaviour
 {
     public static IEntityHost Host;
+    // V0.7.25 : entités présentes chez ce joueur (horloges du Blockhaus qui s'affolent à l'approche d'un Cauchemar).
+    public static readonly List<Entity> Live = new List<Entity>();
+    protected void OnEnable() => Live.Add(this);
+    protected void OnDisable() => Live.Remove(this);
 
     const float WaypointReach = 0.12f; // points de la grille tous les 0,5 m : on ne coupe pas les angles
 

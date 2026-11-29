@@ -127,3 +127,7 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: c851a9f6d19ccfe498b4116108a23863, type: 3}
   - key: cassette_en
     clip: {fileID: 8300000, guid: 49bc50169659ffd4a9982730242921ec, type: 3}
+  - key: phone_ring
+    clip: {fileID: 8300000, guid: 440a7351bce568d46b34d331deb0f8fa, type: 3}
+  - key: pendulum
+    clip: {fileID: 8300000, guid: 51921ce7fc25ba84daedb8ca4a98ebe3, type: 3}

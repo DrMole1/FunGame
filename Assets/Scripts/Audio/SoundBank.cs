@@ -50,6 +50,8 @@ public static class SoundBank
         "tv_bell", "jeton_break", "jeton_move", "jeton_hit",
         // V0.7.24 (17.4) : enregistrement de la Cassette lu par une Télévision (français, ou anglais pour les autres langues).
         "cassette_fr", "cassette_en",
+        // V0.7.25 : sonnerie du téléphone piégé (EE5), tic-tac du pendule des horloges du Blockhaus.
+        "phone_ring", "pendulum",
     };
 
     // Synthèse des sons étalée sur les premières images : le jeu ne se fige pas au lancement. Un son demandé avant son tour est

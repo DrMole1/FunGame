@@ -355,6 +355,11 @@ public static class Loc
         R("Le sujet {0} a acheté {1} pour {2}.", "Subject {0} bought {1} for {2}.", "El sujeto {0} ha comprado {1} por {2}.", "Субъект {0} купил «{1}» за {2}."),
         R("Le sujet {0} a été réanimé par {1}.", "Subject {0} was revived by {1}.", "El sujeto {0} ha sido reanimado por {1}.", "Субъект {0} оживлён. Спаситель: {1}."),
         R("Le sujet {0} est mort par {1}.", "Subject {0} was killed by {1}.", "El sujeto {0} ha muerto por {1}.", "Субъект {0} погиб. Причина: {1}."),
+        // V0.7.25 (EE5) : téléphone piégé ; (EE4) papier du Pogo Prototype.
+        R("Le joueur {0} est décédé de mort naturelle provoquée.", "Player {0} died of a provoked natural death.",
+            "El jugador {0} ha fallecido de muerte natural provocada.", "Игрок {0} скончался естественной смертью, вызванной извне."),
+        R("Prototype", "Prototype", "Prototipo", "Прототип"),
+        R("Coupe la tête", "Cut off the head", "Corta la cabeza", "Отруби голову"),
         R("Les trois glyphes sont actionnés : la porte de la Zone {0} s'ouvre !", "All three glyphs are activated: the Zone {0} door opens!",
             "Los tres glifos están activados: ¡la puerta de la Zona {0} se abre!", "Все три глифа активированы: дверь Зоны {0} открывается!"),
         R("Tous les glyphes de la Zone {0} sont actionnés : la porte du chapiteau s'ouvre !", "All the glyphs of Zone {0} are activated: the big top's door opens!",

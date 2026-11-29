@@ -15,7 +15,7 @@ using UnityEngine;
 // (couloir éclairé par 3 néons, penderie à cintres sur sa longueur), qui donne sur l'Ascenseur (vieil ascenseur des années
 // 1980, défectueux et saboté) et, en face, sur la porte entrouverte du Bureau L.I.V. (un néon).
 // V0.7.5 : sous l'enseigne, le grand écran (ControlScreen), relié au promontoire de la Cloche, et son tableau de bord.
-public static class ControlWing
+public static partial class ControlWing
 {
     // Tout le tunnel est surélevé : son ouverture reste cachée derrière l'Écran des Logs (de 0,7 m à 4,4 m de haut).
     // On y entre d'un saut (un saut atteint environ 1,08 m).
@@ -196,6 +196,8 @@ public static class ControlWing
         Lockers.Build(root, new Vector3(-hw + Lockers.Depth + 0.02f, 0f, ControlDecor.WestLockersZ(n)), Vector3.right, Box, 1);
         // V0.7.7 (Note 09) : tuyauteries, vannes, conduits d'aération et moteurs sur les murs.
         ControlDecor.Build(root, hw, n, s0, h, VestiaireZ, TunnelRadius, Box);
+        // V0.7.25 (Note 05) : deux groupes de 4 tuyaux, du sol au plafond.
+        ControlRoomPipes(root, hw, s0, n - s0, h, Box);
 
         BuildVestiaire(root, Box);
     }
@@ -225,7 +227,8 @@ public static class ControlWing
     // ---------- Le Vestiaire, l'Ascenseur et le Bureau L.I.V. (V0.7.4, chapitre 15.3) ----------
     // Vu depuis le Hub de départ (schéma du GDD) : le Vestiaire part vers la gauche de la Control Room (vers l'est), l'Ascenseur
     // s'ouvre sur son flanc nord (côté Hub), le Bureau L.I.V. est au bout, en face de la porte du Vestiaire.
-    const float VestLength = 12f, VestWidth = 3.6f, VestHeight = 3f;
+    // V0.7.25 (17.3) : 3,5 m de haut, 5 m de large, 12 m de long (avant : 3 m et 3,6 m).
+    const float VestLength = 12f, VestWidth = 5f, VestHeight = 3.5f;
     const float LiftOpening = 1.2f, LiftWidth = 2f, LiftDepth = 2f, LiftHeight = 2.4f, LiftDoorHeight = 2.2f;
     const float OfficeLength = 6f, OfficeWidth = 6f, OfficeDoorWidth = 1f, OfficeDoorHeight = 2.15f;
     static float VestiaireZ => (RoomNorth + RoomSouth) * 0.5f - 2f;
@@ -239,7 +242,9 @@ public static class ControlWing
         var wing = new GameObject("Vestiaire").transform;
         wing.SetParent(root, false);
         Material wallMat = GameArt.Lit("VestiaireMur", new Color(0.4f, 0.46f, 0.42f), GameArt.Noise("concrete", 128, 0.8f, 0.25f, 23), 0.15f);
-        Material floorMat = GameArt.Lit("VestiaireSol", new Color(0.3f, 0.3f, 0.29f), GameArt.Noise("concrete", 128, 0.75f, 0.2f, 11), 0.1f);
+        Material officeFloor = GameArt.Lit("VestiaireSol", new Color(0.3f, 0.3f, 0.29f), GameArt.Noise("concrete", 128, 0.75f, 0.2f, 11), 0.1f);
+        // V0.7.25 (Note 06) : sol de la même couleur que celui de la Control Room.
+        Material floorMat = GameArt.Lit("ControlNoir", new Color(0.018f, 0.018f, 0.02f), null, 0.25f);
         Material ceilMat = GameArt.Lit("VestiairePlafond", new Color(0.33f, 0.33f, 0.32f), GameArt.Noise("concrete", 128, 0.8f, 0.2f, 7), 0.05f);
         Material officeMat = GameArt.Lit("BureauMur", new Color(0.46f, 0.41f, 0.33f), GameArt.Noise("concrete", 128, 0.85f, 0.2f, 31), 0.12f);
         Material woodPanel = GameArt.Lit("AscenseurBois", new Color(0.36f, 0.22f, 0.13f), GameArt.Noise("wood", 128, 0.7f, 0.25f, 3), 0.35f);
@@ -287,11 +292,14 @@ public static class ControlWing
         // Trois néons au plafond, sur la longueur.
         for (int k = 0; k < 3; k++) Neon(wing, new Vector3(x0 + VestLength * (0.2f + 0.3f * k), h, z), 6.5f, 1.5f);
 
-        BuildWardrobe(wing, x0 + 0.8f, x1 - 0.8f, zs + 0.38f);
+        // V0.7.25 (Note 06) : penderies et cintres (Meshy) où pendent les costumes vides des skins (avant : tringle et blouses).
+        if (!BuildRacks(wing, x0, x1, zs, box)) BuildWardrobe(wing, x0 + 0.8f, x1 - 0.8f, zs + 0.38f);
         // V0.7.7 (Note 08) : casiers en métal contre le mur nord, entre la porte et l'Ascenseur.
         Lockers.Build(wing, new Vector3(x0 + 2.4f, 0f, zn - Lockers.Depth - 0.02f), Vector3.back, box);
         BuildLift(wing, box, zn, woodPanel);
-        BuildOffice(wing, box, officeMat, floorMat, ceilMat);
+        // V0.7.25 (Note 06) : plinthes, tuyaux au plafond, taches sur les murs, vieux bancs.
+        DressVestiaire(wing, x0, x1, z, hw, h, la, lb, box);
+        BuildOffice(wing, box, officeMat, officeFloor, ceilMat);
     }
 
     // Tube de néon blanc froid sous sa réglette, et sa lumière.
@@ -917,6 +925,8 @@ public class LivDoor : Interactable
         return door;
     }
 
+    const float LivDepth = 0.33f;
+
     // "L.I.V." : modèle Meshy s'il existe (Resources/Art/Decor/EnseigneLIV), sinon lettres en relief (couches de texte
     // superposées, la face blanche et lumineuse devant).
     static void Letters(Transform parent, Vector3 at)
@@ -931,8 +941,10 @@ public class LivDoor : Interactable
         {
             float scale = 0.7f / Mathf.Max(0.01f, shape.bounds.size.x);
             var go = GameArt.MeshObject("L.I.V.", holder, shape, GameArt.Emissive("NeonBlancVif", Color.white, new Color(1.6f, 1.6f, 1.7f)));
-            go.transform.localScale = Vector3.one * scale;
-            go.transform.localPosition = new Vector3(-shape.bounds.center.x * scale, -shape.bounds.center.y * scale, -shape.bounds.max.z * scale);
+            // V0.7.25 (Note 07) : libellé moins épais (relief divisé par trois).
+            float depth = scale * LivDepth;
+            go.transform.localScale = new Vector3(scale, scale, depth);
+            go.transform.localPosition = new Vector3(-shape.bounds.center.x * scale, -shape.bounds.center.y * scale, -shape.bounds.max.z * depth);
         }
         else
         {

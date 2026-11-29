@@ -774,8 +774,11 @@ public partial class GameSession
         if (!nav.Ready) nav.BuildAll();
         var rnd = new System.Random(seed + nextEntityId * 389 + Mathf.RoundToInt(Time.time * 10f));
         float d = GameRules.TeteSpawnDistance;
-        int node = nav.RandomNode(0, rnd, prey.Position, d - 4f, d + 4f);
-        if (node < 0 || WorldBuilder.IsInHub(nav.Position(node))) node = nav.RandomNode(0, rnd, prey.Position, 15f);
+        // V0.7.25 (chapitre 8, Note 03) : jamais dans un endroit interdit (Tours, appartements fermés, cages d'escalier, ponts, ravins).
+        var refsZ = zones[zone - 1];
+        System.Func<Vector3, bool> allowed = q => !refsZ.SpawnForbidden(q) && !WorldBuilder.IsInHub(q);
+        int node = nav.RandomNode(0, rnd, prey.Position, d - 4f, d + 4f, allowed);
+        if (node < 0) node = nav.RandomNode(0, rnd, prey.Position, 15f, float.MaxValue, allowed);
         if (node < 0) return false;
         var tete = WatchTete(Entity.Create<TeteDeCloche>(entitiesRoot, nextEntityId++, nav.Position(node), (float)rnd.NextDouble() * 360f, nav));
         tete.Zone = zone;

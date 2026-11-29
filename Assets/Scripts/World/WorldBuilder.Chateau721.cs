@@ -146,8 +146,15 @@ public static partial class WorldBuilder
             SecretCorpse.Build(root, floor, Rand(rnd, 0f, 360f), 2f);
             refs.secretCorpsePlaced = true;
         }
+        // V0.7.25 : Tour (ou Donjon) rouge : ni poupées, des bougies, des caisses, le mannequin et le piège de la Tour temporaire.
+        if (round.red)
+        {
+            DressRedTop(round, floor, wallIn, root, zone, rnd);
+            return;
+        }
         var holder = new GameObject(round.kind == 1 ? "PoupeesDonjon" : "PoupeesTour").transform;
         holder.SetParent(root, false);
+        var dolls = new List<(Vector3 p, Vector3 dir, float half)>();
         string model = round.dark ? "MatriochkaEffrayante" : "Matriochka";
         float angle = Rand(rnd, 0f, 360f), travelled = 0f;
         float circumference = 2f * Mathf.PI * wallIn;
@@ -167,6 +174,22 @@ public static partial class WorldBuilder
             var doll = SpawnDoll(holder, model, height, round.dark);
             if (doll == null) break;
             doll.transform.SetPositionAndRotation(p, Quaternion.LookRotation(-dir));
+            dolls.Add((p, dir, half));
+        }
+        // V0.7.25 : 15 bougies au sol près des poupées (aucune dans le noir).
+        if (!round.dark && dolls.Count > 0)
+        {
+            Physics.SyncTransforms();
+            for (int attempt = 0, put = 0; attempt < 120 && put < TopFloorCandles; attempt++)
+            {
+                var (dp, dd, dh) = dolls[rnd.Next(dolls.Count)];
+                Vector3 side = Vector3.Cross(Vector3.up, dd);
+                Vector3 cp = dp - dd * (dh + Rand(rnd, 0.2f, 0.7f)) + side * Rand(rnd, -dh * 1.3f, dh * 1.3f);
+                Vector3 rel = cp - floor;
+                float ang = Mathf.Atan2(rel.x, rel.z) * Mathf.Rad2Deg;
+                if (InSector(ang, round.arrivalFrom - 8f, round.arrivalTo + 8f) || Flat(rel) > wallIn - 0.25f || !CandleRoom(cp)) continue;
+                if (PlaceCandle(holder, cp, rnd) != null) put++;
+            }
         }
         if (circumference <= 0f) return;
         if (round.dark)
@@ -216,12 +239,25 @@ public static partial class WorldBuilder
 
     // ---------- Enclumes ----------
 
+    // V0.7.25 : caisses dont le dessus est pris (enclume, bougie, Pogo Prototype).
+    static readonly HashSet<GameObject> crateTopsUsed = new HashSet<GameObject>();
+
     // 10 % des caisses portent une enclume, posée sur leur dessus.
     static void AnvilOnCrate(GameObject crate, Transform props, System.Random rnd)
     {
-        if (crate == null || rnd.NextDouble() >= AnvilOnCrateChance) return;
+        if (crate == null) return;
+        // V0.7.25 : sans enclume, 40 % des caisses portent une bougie.
+        if (rnd.NextDouble() >= AnvilOnCrateChance)
+        {
+            if (crateTopsUsed.Contains(crate)) return;
+            int before = candleCount;
+            CandleOnCrate(crate, props, rnd);
+            if (candleCount > before) crateTopsUsed.Add(crate);
+            return;
+        }
         var anvil = GameArt.SpawnModelFloor("Enclume", props, ModelHeight("Enclume") * 0.8f);
         if (anvil == null) return;
+        crateTopsUsed.Add(crate);
         Bounds cb = WorldBounds(crate.transform);
         anvil.transform.SetPositionAndRotation(new Vector3(cb.center.x, cb.max.y, cb.center.z), Quaternion.Euler(0f, Rand(rnd, 0f, 360f), 0f));
         // Elle tient sur le dessus de la caisse.

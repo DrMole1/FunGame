@@ -381,8 +381,9 @@ public static partial class WorldBuilder
     const float GrandHallHeight = 8f, GrandHallSide = 9f, GrandChandelierScale = 3.5f, SmallChandelierScale = 2f;
     const float ChandelierDrop = 1.3f, ChandelierClearance = 2.4f;
 
+    // V0.7.25 : 'tint' : couleur de la lumière (rouge dans une Tour rouge ; sinon la lumière chaude des bougies).
     static void AddChandelier(Transform parent, Vector3 ceilingPos, float range, float intensity, System.Random rnd, float scale = SmallChandelierScale,
-        bool sway = false, float headroom = 0f)
+        bool sway = false, float headroom = 0f, Color? tint = null)
     {
         intensity *= LampDim;
         range *= LampReach;
@@ -401,7 +402,7 @@ public static partial class WorldBuilder
         }
         Renderer glow;
         var model = GameArt.SpawnModel("Lustre", go.transform, 1.1f);
-        var flame = GameArt.Unlit("FlammeBougie", new Color(1f, 0.82f, 0.5f));
+        var flame = tint.HasValue ? CandleArt.FlameMaterial(tint.Value) : GameArt.Unlit("FlammeBougie", new Color(1f, 0.82f, 0.5f));
         if (model == null)
         {
             Material iron = GameArt.Lit("LustreFer", new Color(0.12f, 0.12f, 0.12f), null, 0.4f);
@@ -438,7 +439,7 @@ public static partial class WorldBuilder
         if (scale != 1f) go.transform.localScale = Vector3.one * scale;
         if (pivot != null) go.transform.localPosition = Vector3.down * (ChandelierDrop * scale);
         else go.transform.localPosition = ceilingPos + Vector3.down * (ChandelierDrop * scale);
-        var l = AddLight(go.transform, Vector3.down * 0.3f, new Color(1f, 0.78f, 0.55f), intensity, range);
+        var l = AddLight(go.transform, Vector3.down * 0.3f, tint ?? new Color(1f, 0.78f, 0.55f), intensity, range);
         // V0.7.20 : lumière de bougies, vacillante.
         var flicker = go.AddComponent<FlickerLight>();
         flicker.Init(l, glow, false);

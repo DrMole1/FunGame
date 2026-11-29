@@ -118,7 +118,18 @@ public static partial class WorldBuilder
         public readonly List<(Vector3 pos, float yaw)> tvSpots = new List<(Vector3, float)>();
         // V0.7.19 (11.4) : pommeaux de douche interactifs des baignoires du Blockhaus.
         public readonly List<ShowerHead> showers = new List<ShowerHead>();
+        // V0.7.25 (chapitre 8, Note 03) : endroits où aucune entité n'apparaît (Tours et Donjons du Château, appartements fermés et
+        // cages d'escalier des Blockhaus) ; s'y ajoutent les ponts suspendus et les ravins (SpawnForbidden).
+        public System.Func<Vector3, bool> noSpawn;
         internal Maze maze;
+
+        public bool SpawnForbidden(Vector3 p)
+        {
+            if (noSpawn != null && noSpawn(p)) return true;
+            if (ravineAt != null && ravineAt(p)) return true;
+            foreach (var b in bridges) if (b != null && b.Covers(p)) return true;
+            return false;
+        }
 
         // Zone loin de la caméra : ni dessinée ni animée. Ses collisions restent, pour que les règles du jeu (lignes de vue des
         // Balises, entités...) ne dépendent pas de ce que voit ce joueur.
@@ -3439,7 +3450,9 @@ public static partial class WorldBuilder
         bool dark = rnd.NextDouble() < 0.5;
         Material shaft = dark ? GameArt.Lit("ColumnBlack", new Color(0.05f, 0.05f, 0.05f), null, 0.85f) : GameArt.Lit("ColumnWhite", new Color(0.88f, 0.88f, 0.86f), null, 0.8f);
         Material ring = dark ? GameArt.Lit("ColumnWhite", new Color(0.88f, 0.88f, 0.86f), null, 0.8f) : GameArt.Lit("ColumnBlack", new Color(0.05f, 0.05f, 0.05f), null, 0.85f);
-        GameArt.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0f, height * 0.5f, 0f), new Vector3(radius * 2f, height * 0.5f, radius * 2f), shaft, true);
+        // V0.7.25 (passe glitchs) : le fût s'arrête 1 cm dans chaque anneau (avant : ses bouts et ceux des anneaux, dans le même plan,
+        // scintillaient vus de dessous, au bord d'une fosse).
+        GameArt.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0f, height * 0.5f, 0f), new Vector3(radius * 2f, height * 0.5f - 0.01f, radius * 2f), shaft, true);
         GameArt.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0f, 0.15f, 0f), new Vector3(radius * 2.6f, 0.15f, radius * 2.6f), ring);
         GameArt.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0f, height - 0.15f, 0f), new Vector3(radius * 2.6f, 0.15f, radius * 2.6f), ring);
     }

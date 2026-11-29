@@ -1819,6 +1819,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             if (candidate < 0) continue;
             Vector3 p = nav.Position(candidate);
             bool blocked = WorldBuilder.IsInHub(p) || spawnSide >= 0 && zones[zone - 1].sideOf(p) != spawnSide;
+            // V0.7.25 (chapitre 8, Note 03) : ni dans les Tours et Donjons, ni dans les appartements fermés et les cages d'escalier des
+            // Blockhaus, ni sur les ponts et dans les ravins.
+            if (zones[zone - 1].SpawnForbidden(p)) blocked = true;
             foreach (var pl in PlayerPresence.All)
                 if (pl.Alive && Vector3.Distance(pl.Position, p) < playerClearance) blocked = true;
             if (!blocked) node = candidate;
@@ -3105,6 +3108,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         if (HandleControlMessage(from, f, host)) return;
         if (HandlePerfumeMessage(from, f, host)) return;
         if (HandleNewItemsMessage(from, f, host)) return;
+        if (HandleV725Message(from, f, host)) return;
         switch (f[0])
         {
             case "G" when !host && f.Length >= 10:
@@ -3291,7 +3295,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 if (f.Length >= 3) RecordNightmareKill(NetworkGame.I(f[2]));
                 StatsOf(from).deaths++;
                 net.ToAll(StatsMsg());
-                Log("Le sujet {0} est mort par {1}.", NameOf(from), Loc.Tr(f[1]));
+                // V0.7.25 (EE5) : tué par le téléphone piégé.
+                if (f[1] == TrappedPhoneCause) Log("Le joueur {0} est décédé de mort naturelle provoquée.", NameOf(from));
+                else Log("Le sujet {0} est mort par {1}.", NameOf(from), Loc.Tr(f[1]));
                 break;
             case "SC" when f.Length >= 3:
                 // L'hôte tient déjà ses statistiques à jour.

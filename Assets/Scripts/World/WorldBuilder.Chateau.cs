@@ -50,6 +50,8 @@ public static partial class WorldBuilder
         public float doorAngle, stairInner;
         public float arrivalFrom, arrivalTo;   // V0.7.21 : secteur (degrés) de l'arrivée de l'escalier au dernier étage
         public bool dark;                      // V0.7.21 : dernier étage dans le noir
+        public bool red;                       // V0.7.25 : Tour (ou Donjon) rouge (lumières rouges, mannequin, Tour temporaire)
+        public int index;                      // V0.7.25 : rang dans le Château (identifiant du piège de la Tour rouge)
         // V0.7.23 : étages intermédiaires (hauteur du sol, angle où l'escalier y arrive), garnis d'amas de stockage.
         public readonly List<(float y, float access)> midFloors = new List<(float, float)>();
     }
@@ -359,11 +361,17 @@ public static partial class WorldBuilder
         yield return null;
 
         // Tours et Donjon.
+        // V0.7.25 : bougies de la zone (une lumière tous les 3 m au plus).
+        CandleArt.BeginZone();
+        crateTopsUsed.Clear();
         foreach (var round in plan.rounds)
         {
             var kit = new Kit(root, colliders, "Z" + zone + (round.kind == 1 ? "_Donjon" : "_Tour"));
             // V0.7.21 : 5 % des Tours et Donjons ont leur dernier étage plongé dans le noir (poupées russes effrayantes).
             round.dark = rnd.NextDouble() < DarkTopChance;
+            // V0.7.25 : 5 % (des autres) sont rouges.
+            round.red = !round.dark && rnd.NextDouble() < RedTopChance;
+            round.index = plan.rounds.IndexOf(round);
             var (topFloor, roofAbove) = BuildTower(kit, round, rnd, root);
             DressTowerTop(m, round, topFloor, roofAbove, root, refs, zone, rnd);
             // Cloche Décorative au dernier étage (chapitre 7.6), suspendue sous le toit ; c'est l'endroit le plus haut atteignable.
@@ -395,6 +403,9 @@ public static partial class WorldBuilder
         // Dehors (luminosité ambiante relevée) : la douve seulement ; y tomber tue.
         refs.outdoors = p => m.CellAt(p, out int oi, out int oj) && plan.moat.Contains(new Vector2Int(oi, oj));
         refs.ravineAt = refs.outdoors;
+        // V0.7.25 (chapitre 8, Note 03) : aucune entité n'apparaît dans une Tour ni dans le Donjon (sauf la Tour temporaire).
+        var rounds = plan.rounds.ConvertAll(r => (new Vector2(r.center.x, r.center.z), r.radius));
+        refs.noSpawn = p => rounds.Exists(r => (new Vector2(p.x, p.z) - r.Item1).sqrMagnitude < r.Item2 * r.Item2);
     }
 
     // Plafond des halls (dessous gris, dessus en damier, dalle de 0,3 m), sur une grille de 0,5 m qui épargne l'intérieur des Tours :
@@ -669,10 +680,14 @@ public static partial class WorldBuilder
         KitRoundMerlons(kit, c, R, H + 0.5f, sides);
         // Lustres : sous le premier plafond, et sous le toit (aucun décor ne flotte).
         // V0.7.22 (Note 03) : le lustre du rez-de-chaussée est toujours un grand lustre (qui balance une fois sur deux).
-        AddChandelier(root, c + Vector3.up * lowestCeiling, 16f, 1.4f, rnd, GrandChandelierScale, rnd.NextDouble() < 0.5, lowestCeiling - ground);
+        // V0.7.25 : lumières rouges dans une Tour rouge.
+        Color? tint = plan.red ? RedLight : (Color?)null;
+        AddChandelier(root, c + Vector3.up * lowestCeiling, 16f, 1.4f, rnd, GrandChandelierScale, rnd.NextDouble() < 0.5, lowestCeiling - ground, tint);
         // V0.7.21 : le dernier étage a toujours son lustre (avant : seulement s'il y avait un étage intermédiaire), sauf s'il est
         // plongé dans le noir.
-        if (!plan.dark) AddChandelier(root, c + Vector3.up * H, 10f, 1.1f, rnd, headroom: TowerTopRoom);
+        if (!plan.dark) AddChandelier(root, c + Vector3.up * H, 10f, 1.1f, rnd, headroom: TowerTopRoom, tint: tint);
+        // V0.7.25 : rambardes au bord des étages et le long de l'ouverture du dernier étage.
+        TowerRails(plan, c, rIn, R, top, sides, root);
         return (c + Vector3.up * top, H - top);
     }
 
@@ -827,10 +842,16 @@ public static partial class WorldBuilder
         }
         foreach (var round in plan.rounds)
         {
+            // V0.7.25 : bougies à lumière rouge dans une Tour rouge.
+            candleTint = round.red ? RedLight : Color.white;
             FurnishTower(round, props, rnd);
             FurnishTowerFloors(round, props, rnd);
+            candleTint = Color.white;
         }
         DressCastle(m, root, plan, refs, props);
+        // V0.7.25 : bougies des autels, des puits, des chapelles et des cimetières ; cible humaine truquée (EE3).
+        DressCastleCandles(m, plan, props, rnd);
+        RigOneTarget(m, props, rnd);
     }
 
     // V0.7.20 : la grille des cachots entre dans le sol jusqu'à sa barre du bas : ses piques inférieurs (13,7 % de la hauteur du

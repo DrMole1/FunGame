@@ -75,8 +75,7 @@ public static partial class WorldBuilder
     static void PlanUniqueRooms(ZoneStyle style, TerrainKind kind, int zone, System.Random rnd)
     {
         if (zone < 2) return;
-        int count = kind == TerrainKind.Echiquier ? GameRules.UniqueRoomsWithoutStructure
-            : GameRules.MinUniqueRooms + rnd.Next(GameRules.MaxUniqueRooms - GameRules.MinUniqueRooms + 1);
+        int count = kind == TerrainKind.Echiquier ? GameRules.UniqueRoomsWithoutStructure : GameRules.UniqueRoomsWithStructure;
         count = Mathf.Min(count, UniqueTemplates.Length);
         style.bigShapes = new List<bool[,]>();
         for (int k = 0; k < count; k++)

@@ -85,6 +85,7 @@ public partial class GameSession
         unlockedDoors.Clear();
         showersOn.Clear();
         foreach (var sh in ShowerHead.All) if (sh != null) sh.SetOn(false);
+        ClearV725();
         ClearCollars();
         hubTwoItemsPlaced = false;
         OrbitCamera.MetronomeTilt = 0f;
@@ -116,6 +117,7 @@ public partial class GameSession
         foreach (int id in pulledLevers) net.ToPeer(to, "LO|" + id);
         foreach (int id in unlockedDoors) net.ToPeer(to, "DO|" + id);
         foreach (int id in showersOn) net.ToPeer(to, "SH|" + id + "|1");
+        SendV725Snapshot(to);
     }
 
     // ================= Chaque image =================
@@ -127,6 +129,7 @@ public partial class GameSession
         UpdatePeace();
         UpdateCollars();
         UpdateShowers();
+        UpdateDormantTours();
         if (net.IsHost) UpdateHostNewItems();
     }
 
@@ -170,9 +173,15 @@ public partial class GameSession
 
     void UpdateMetronomeTilt()
     {
-        bool watched = !status.Dead && net.InGame && MetronomeDevice.Watched(Camera.main);
-        metronomeWeight = Mathf.MoveTowards(metronomeWeight, watched ? 1f : 0f, Time.deltaTime * 2f);
-        OrbitCamera.MetronomeTilt = metronomeWeight * MetronomeDevice.HeadTilt * Mathf.Sin(MetronomeDevice.Beats * Mathf.PI);
+        MetronomeDevice metronome = !status.Dead && net.InGame ? MetronomeDevice.WatchedDevice(Camera.main) : null;
+        bool watched = metronome != null;
+        // V0.7.25 (11.4) : une horloge du Blockhaus regardée en vision directe à moins de 15 m balance la caméra au rythme de son
+        // balancier (même mécanisme que le Métronome) ; la caméra revient à la normale quand on ne la regarde plus.
+        BlockClock clock = !watched && !status.Dead && net.InGame ? BlockClock.Watched(Camera.main) : null;
+        if (clock != null) clockSwing = clock.Swing;
+        metronomeWeight = Mathf.MoveTowards(metronomeWeight, watched || clock != null ? 1f : 0f, Time.deltaTime * 2f);
+        float swing = watched ? metronome.Swing : clockSwing;
+        OrbitCamera.MetronomeTilt = metronomeWeight * MetronomeDevice.HeadTilt * swing;
     }
 
     // ---------- Ravin des Blockhaus (V0.7.12, Note 20) ----------

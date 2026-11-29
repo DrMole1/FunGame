@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 35a4589155bc0624aa1df543fc0e25de, type: 3}
+  m_Name: CostumeArt
+  m_EditorClassIdentifier: 
+  costumes:
+  - name: Perso1
+    mesh: {fileID: 4300000, guid: 2f111da3da92dd34e92ebbd53f415f7a, type: 2}
+    materials:
+    - {fileID: 4611759551533685079, guid: d6b733d7a7fbd6a44bd2a9db1358e948, type: 3}
+    shoulderWidth: 0.4094724
+  - name: Perso2
+    mesh: {fileID: 4300000, guid: 7ac02539392dfec48a3a1c91a8cd76ce, type: 2}
+    materials:
+    - {fileID: 4611759551533685079, guid: 636cfcf39d58e0f4494eb94280be0ca5, type: 3}
+    shoulderWidth: 0.38558477
+  - name: Perso3
+    mesh: {fileID: 4300000, guid: 273a8b667e486ae469007232afbe2623, type: 2}
+    materials:
+    - {fileID: 4611759551533685079, guid: 8bcd0fc4a0c69344c9e682af063fff47, type: 3}
+    shoulderWidth: 0.33759218
+  - name: Perso4
+    mesh: {fileID: 4300000, guid: e1caa5e304020784a802545be6d7599f, type: 2}
+    materials:
+    - {fileID: 4611759551533685079, guid: 58c4ca9e4d791154f95018f937f9a4f6, type: 3}
+    shoulderWidth: 0.3886735
+  - name: Perso5
+    mesh: {fileID: 4300000, guid: 71dabcaa9524a7e46b617e2e9a866c59, type: 2}
+    materials:
+    - {fileID: 4611759551533685079, guid: 74031179764a0824f82cd3a8c1528c0d, type: 3}
+    shoulderWidth: 0.35208198
+  - name: Perso6
+    mesh: {fileID: 4300000, guid: 769a653e3177d8a48aac9357ecfc5909, type: 2}
+    materials:
+    - {fileID: 4611759551533685079, guid: 8c404c5f2aa676d478ba18f1c3f16264, type: 3}
+    shoulderWidth: 0.3448346
+  - name: Perso7
+    mesh: {fileID: 4300000, guid: 71d93b01ea53ac44999542c341b17974, type: 2}
+    materials:
+    - {fileID: 4611759551533685079, guid: ec9091eac8111a34a94ede68f7ba9d8a, type: 3}
+    shoulderWidth: 0.37775594
+  - name: Perso8
+    mesh: {fileID: 4300000, guid: a94a58eadb64c6e4a8d909c6c9cb6509, type: 2}
+    materials:
+    - {fileID: 4611759551533685079, guid: df7cacb20c48a8945a389f7b513363e8, type: 3}
+    shoulderWidth: 0.30440354

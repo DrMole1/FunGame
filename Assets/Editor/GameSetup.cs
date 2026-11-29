@@ -159,6 +159,9 @@ public static class GameSetup
         // V0.7.24 (17.4) : enregistrement de la Cassette (S3).
         ("cassette_fr", "Assets/Sounds/Cassette_FR_UPD.wav"),
         ("cassette_en", "Assets/Sounds/Cassette_EN_UPD.wav"),
+        // V0.7.25 : téléphone piégé (EE5) qui sonne, pendule des horloges du Blockhaus (tic et tac).
+        ("phone_ring", "Assets/Sounds/Telephone_Sonne.wav"),
+        ("pendulum", "Assets/Sounds/Pendule_Sonne.wav"),
     };
 
     static void CreateSounds()
@@ -236,7 +239,9 @@ public static class GameSetup
 
     // Modèles statiques Meshy : pas d'animation, matériaux et textures extraits à côté du modèle.
     // Grands décors vus de près (entrée du chapiteau) : texture en 1024.
-    static readonly string[] ReadableArt = { "Tringle", "SuperMonticule1", "SuperMonticule2", "SuperMonticule3", "SuperMonticule4", "PogoCouvercle", "PorteChapiteau", "Trampoline", "MasseCavalier", "ToitKremlin" };
+    // V0.7.25 : bougies (flammes repérées sur le maillage), cible humaine (bras de la cible truquée, EE3).
+    static readonly string[] ReadableArt = { "Tringle", "SuperMonticule1", "SuperMonticule2", "SuperMonticule3", "SuperMonticule4", "PogoCouvercle", "PorteChapiteau", "Trampoline", "MasseCavalier", "ToitKremlin",
+        "Bougie01", "Bougie02", "Bougie03", "Bougie04", "Bougie05", "Bougie06", "Bougie07", "Bougie08", "Bougie09", "Bougie10", "CibleHumaine" };
     static readonly string[] LargeArt = { "EntreeChapiteau", "Rideau", "PorteBlindee", "PogoCouvercle", "PorteChapiteau", "ToitKremlin" };
 
     internal static void ImportArt()

@@ -242,7 +242,10 @@ public static partial class WorldBuilder
         }
         float sewing = model == "TableBlockhaus" ? SewingOnTable : model == "Commode" ? SewingOnCommode : model == "Armoire" ? SewingOnWardrobe : 0f;
         bool machine = sewing > 0f && rnd.NextDouble() < sewing && PutOnTop(f, go, "MachineCoudre", rnd);
-        if (model == "Commode" && !machine) f.plan.commodes.Add(go);
+        // V0.7.25 : vieux téléphone sur 10 % des tables et 15 % des commodes (sans machine à coudre).
+        double phoneChance = model == "TableBlockhaus" ? PhoneOnTable : model == "Commode" ? PhoneOnCommode : 0.0;
+        bool phone = !machine && phoneChance > 0.0 && rnd.NextDouble() < phoneChance && PutPhoneOnTop(f, go, rnd);
+        if (model == "Commode" && !machine && !phone) f.plan.commodes.Add(go);
     }
 
     // Petit objet posé sur le dessus d'un meuble, tourné comme lui.
@@ -654,6 +657,11 @@ public static partial class WorldBuilder
         }
 
         // V0.7.20 (Note 11) : plus de fuites d'eau ni de flaques.
+
+        // V0.7.25 (EE5) : 5 % des Blockhaus ont un téléphone piégé.
+        var phones = plan.phones.FindAll(p => p != null);
+        if (phones.Count > 0 && rnd.NextDouble() < TrappedPhoneChance)
+            TrappedPhone.Attach(phones[rnd.Next(phones.Count)], refs.index * 10);
     }
 
     // ---------- Moquette (Note 13) : damier noir et blanc, texture laineuse ----------

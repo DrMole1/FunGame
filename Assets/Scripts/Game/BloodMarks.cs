@@ -11,6 +11,8 @@ public class BloodMarks : MonoBehaviour
     const float Lifetime = 600f, FadeRefresh = 2f, Lift = 0.035f, GroundProbe = 4f;
     // Empreintes : rouge sombre uni. Gouttes : rouge très sombre, la texture l'ombre (bords séchés, centre épais).
     static readonly Color PawBlood = new Color(0.32f, 0.015f, 0.02f, 0.92f);
+    // V0.7.25 (EE4) : même rouge sang pour le message "Coupe la tête" du Pogo Prototype.
+    public static Color Ink => PawBlood;
     static readonly Color DropBlood = new Color(0.27f, 0.008f, 0.012f, 0.98f);
     const int Cells = 4, DropVariants = 3, Cell = 256;
 

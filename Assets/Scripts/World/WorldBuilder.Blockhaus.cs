@@ -69,6 +69,9 @@ public static partial class WorldBuilder
         public readonly List<Bounds> rugs = new List<Bounds>();
         public readonly HashSet<Room> carpeted = new HashSet<Room>();
         public int[] benchQuotas;
+        // V0.7.25 : vieux téléphones posés (l'un d'eux peut être piégé), horloges posées.
+        public readonly List<GameObject> phones = new List<GameObject>();
+        public int clocks;
     }
 
     // Avant l'Échiquier : structure, ravin, cages d'escalier, puis les 3 étages (celui du Hub dans la grille de la zone), les
@@ -323,6 +326,17 @@ public static partial class WorldBuilder
         // Dehors (luminosité ambiante relevée) : dans le ravin ; y tomber tue.
         refs.outdoors = p => main.CellAt(p, out int oi, out int oj) && plan.ravine.Contains(new Vector2Int(oi, oj));
         refs.ravineAt = refs.outdoors;
+        // V0.7.25 (chapitre 8, Note 03) : aucune entité n'apparaît dans un appartement fermé ni dans une cage d'escalier.
+        var lockedCells = new List<(Vector2Int cell, int storey)>();
+        foreach (var l in plan.locked) foreach (var c in l.room.cells) lockedCells.Add((c, l.storey));
+        refs.noSpawn = p =>
+        {
+            if (!main.CellAt(p, out int si, out int sj)) return false;
+            var c = new Vector2Int(si, sj);
+            if (plan.wellCells.Contains(c)) return true;
+            int s = Mathf.Clamp(Mathf.FloorToInt((p.y - StoreyLevels[0] + 0.5f) / StoreyHeight), 0, StoreyLevels.Length - 1);
+            return lockedCells.Exists(l => l.cell == c && l.storey == s);
+        };
 
         // Cloches Décoratives : au dernier étage, suspendues au plafond, s'il en manque encore à la zone.
         Maze top = storeys[storeys.Length - 1];
@@ -479,6 +493,44 @@ public static partial class WorldBuilder
     }
 
     // Fond du ravin (-80 m), plafond (+80 m) ; ses parois au-dessus et au-dessous de ce que l'Échiquier et les étages construisent ; la
+    // V0.7.25 (passe glitchs) : bouts de parois du ravin à raccourcir de l'épaisseur du mur, (cellule, direction, côté -1 / +1).
+    // Chaque paroi déborde de son bord de cellule d'une demi-épaisseur à chaque bout ; à un sommet de la grille où se rejoignent des
+    // parois des deux orientations, seule une orientation garde son débord : celle qui a une façade grise (Blockhaus), sinon celle
+    // orientée selon X. Les parois alignées (même orientation) gardent la règle de la V0.7.22.
+    static HashSet<(Vector2Int, int, int)> RavineCornerShrinks(Maze m, HashSet<Vector2Int> cells, List<Vector2Int> sorted)
+    {
+        var at = new Dictionary<Vector2Int, List<(Vector2Int c, int d, int sx, bool grey)>>();
+        foreach (var c in sorted)
+            for (int d = 0; d < 4; d++)
+            {
+                var nb = new Vector2Int(c.x + DI[d], c.y + DJ[d]);
+                if (cells.Contains(nb)) continue;
+                bool boundary = !m.InGrid(nb.x, nb.y);
+                bool grey = !boundary && m.InStructure(nb.x, nb.y);
+                foreach (int sx in new[] { -1, 1 })
+                {
+                    // Sommet de la grille au bout de la paroi (coordonnées entières des coins de cellules, x2).
+                    int vx = c.x * 2 + 1 + DI[d] + DJ[d] * sx, vy = c.y * 2 + 1 + DJ[d] + DI[d] * sx;   // le long de 'side' (DJ, DI)
+                    var v = new Vector2Int(vx, vy);
+                    if (!at.TryGetValue(v, out var list)) at[v] = list = new List<(Vector2Int, int, int, bool)>();
+                    list.Add((c, d, sx, grey));
+                }
+            }
+        var shrink = new HashSet<(Vector2Int, int, int)>();
+        foreach (var kv in at)
+        {
+            var list = kv.Value;
+            bool hasX = list.Exists(w => w.d < 2), hasZ = list.Exists(w => w.d >= 2);
+            if (!hasX || !hasZ) continue;
+            bool greyX = list.Exists(w => w.d < 2 && w.grey), greyZ = list.Exists(w => w.d >= 2 && w.grey);
+            // L'orientation qui s'arrête : sans façade grise si l'autre en a une ; sinon les parois en Z (orientées selon X restent).
+            bool cutX = greyZ && !greyX;
+            foreach (var w in list)
+                if ((w.d < 2) == cutX) shrink.Add((w.c, w.d, w.sx));
+        }
+        return shrink;
+    }
+
     // façade visible des étages (béton, V0.7.16) et du mur de l'Échiquier d'en face (damier, sans fenêtre).
     static void BuildRavine(Maze m, BlockhausPlan plan, Kit kit, System.Random rnd, Transform root)
     {
@@ -486,6 +538,7 @@ public static partial class WorldBuilder
         MeshBuilder visible = new MeshBuilder(), concrete = new MeshBuilder();
         var fake = new List<(Vector3 wall, Vector3 along, Vector3 normal, float y)>();
         var sorted = cells.OrderBy(c => c.x).ThenBy(c => c.y).ToList();
+        var cornerShrink = RavineCornerShrinks(m, cells, sorted);
         foreach (var c in sorted)
         {
             Vector3 center = m.Center(c.x, c.y);
@@ -511,6 +564,11 @@ public static partial class WorldBuilder
                 // en damier, scintillaient sur toute la hauteur du ravin.
                 bool grey = !boundary && !echiquier;
                 float endLo = Wall * 0.5f, endHi = Wall * 0.5f;
+                // V0.7.25 (passe glitchs) : à un angle où deux parois perpendiculaires se rejoignent, une seule couvre le coin (l'autre
+                // s'arrête contre elle) : avant, les deux le couvraient, la face de l'une et le bout de l'autre dans le même plan, une
+                // bande de 30 cm qui scintillait sur toute la hauteur du ravin (RavineCornerShrinks).
+                if (cornerShrink.Contains((c, d, -1))) endLo = -Wall * 0.5f;
+                if (cornerShrink.Contains((c, d, 1))) endHi = -Wall * 0.5f;
                 if (grey)
                 {
                     foreach (float sx in new[] { -1f, 1f })
@@ -682,8 +740,14 @@ public static partial class WorldBuilder
         StairRail(rails, kit.colliders, At(-voidHalf, run * 0.5f, mid), At(voidHalf, run * 0.5f, mid));
         StairRail(rails, kit.colliders, At(-halfA, -run * 0.5f, high), At(voidHalf, -run * 0.5f, high));
         if (!rails.IsEmpty) GameArt.MeshObject("RambardesCage", root, rails.Build("RambardesCage"), GameArt.Metal);
-        // Lampes : une au plafond de chaque étage, au-dessus du vide.
-        for (int s = 0; s < storeys.Length; s++) AddLamp(kit.root, At(0f, 0f, StoreyLevels[s] + StoreyHeight - 0.1f), 9f, 1.2f, rnd);
+        // Lampes : une au plafond de chaque étage, au-dessus du vide. V0.7.25 : tout en haut de la cage, une ampoule nue qui se balance.
+        for (int s = 0; s < storeys.Length; s++)
+        {
+            if (s == storeys.Length - 1) AddBulb(kit.root, At(0f, 0f, BlockhausTop), rnd);
+            else AddLamp(kit.root, At(0f, 0f, StoreyLevels[s] + StoreyHeight - 0.1f), 9f, 1.2f, rnd);
+        }
+        // V0.7.25 (Notes 03 et 04) : moquette sur les paliers, seuils sous les passages.
+        StairwellFinish(storeys, w, kit, root, new HashSet<Vector2Int>(w.Cells()), (a, l, y) => At(a, l, y), halfA, halfL, run);
         // Plafond de la cage.
         Vector3 t0 = At(-halfA - Wall * 0.5f, -halfL - Wall * 0.5f, BlockhausTop), t1 = At(halfA + Wall * 0.5f, halfL + Wall * 0.5f, BlockhausTop);
         Rect top = Rect.MinMaxRect(Mathf.Min(t0.x, t1.x), Mathf.Min(t0.z, t1.z), Mathf.Max(t0.x, t1.x), Mathf.Max(t0.z, t1.z));
@@ -946,7 +1010,9 @@ public static partial class WorldBuilder
         {
             if (room.cells.Count == 0 || !plan.building.Contains(room.cells[0]) || m.Fixed(room.cells[0].x, room.cells[0].y)) continue;
             // 25 % des appartements ne sont pas éclairés (V0.7.14 : tous les plafonds sont gris, comme le reste de la structure).
-            if (rnd.NextDouble() >= 0.25) AddLamp(props, RoomFloorCenter(m, room, y) + Vector3.up * room.ceil, 10f, 1.3f, rnd);
+            // V0.7.25 : une ampoule nue dans chaque pièce fermée et dans chaque pièce qui n'a qu'une seule entrée.
+            if (lockedHere.Exists(l => l.room == room) || RoomEntrances(m, room) == 1) AddBulb(props, RoomFloorCenter(m, room, y) + Vector3.up * room.ceil, rnd);
+            else if (rnd.NextDouble() >= 0.25) AddLamp(props, RoomFloorCenter(m, room, y) + Vector3.up * room.ceil, 10f, 1.3f, rnd);
             // V0.7.20 (Note 11) : moquette en damier dans toutes les pièces ; la moitié d'entre elles ont un tapis posé dessus.
             plan.carpeted.Add(room);
             LayCarpet(f, room);
@@ -955,6 +1021,8 @@ public static partial class WorldBuilder
             if (rnd.NextDouble() < RugChance) LayRug(f, room, rnd);
             if (plan.templated.TryGetValue(room, out var t)) FurnishBlockTemplate(f, room, t.layout, t.turns, rnd);
             else FurnishApartment(f, room, rnd);
+            // V0.7.25 : horloges (3 au plus par Blockhaus).
+            TryPlaceClock(f, room, rnd);
         }
         // V0.7.19 : bancs dans les couloirs (près d'un mur), le quota de l'étage ; ce qui n'a pas trouvé de place passe à l'étage suivant.
         int benches = plan.benchQuotas[storey];

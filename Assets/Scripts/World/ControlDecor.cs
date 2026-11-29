@@ -572,8 +572,16 @@ public static class Lockers
             // Fond des compartiments, plus sombre.
         }
         // Collisions : le bâti (les portes ont la leur).
-        box(holder.localPosition + holder.localRotation * new Vector3(0f, Height * 0.5f, -Depth * 0.5f),
-            Abs(holder.localRotation * new Vector3(Width, Height, Depth)));
+        // V0.7.25 (Note 02) : bâti creux (socle, dessus, fond, côtés, cloisons) : une seule boîte pleine couvrait les compartiments,
+        // et la visée s'y arrêtait avant d'atteindre la Cassette posée dedans (impossible à ramasser).
+        void Part(Vector3 c, Vector3 size) => box(holder.localPosition + holder.localRotation * c, Abs(holder.localRotation * size));
+        Part(new Vector3(0f, doorBottom * 0.5f, -Depth * 0.5f), new Vector3(Width, doorBottom, Depth));
+        Part(new Vector3(0f, (doorTop + Height) * 0.5f, -Depth * 0.5f), new Vector3(Width, Height - doorTop, Depth));
+        Part(new Vector3(0f, Height * 0.5f, -Depth + 0.03f), new Vector3(Width, Height, 0.06f));
+        foreach (float s in new[] { -1f, 1f })
+            Part(new Vector3(s * (Width * 0.5f - 0.03f), Height * 0.5f, -Depth * 0.5f), new Vector3(0.06f, Height, Depth));
+        for (int i = 1; i < Count; i++)
+            Part(new Vector3(-Width * 0.5f + i * w, Height * 0.5f, -Depth * 0.5f), new Vector3(0.04f, Height, Depth));
 
         for (int i = 0; i < Count; i++)
         {

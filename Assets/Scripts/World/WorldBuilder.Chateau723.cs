@@ -29,6 +29,8 @@ public static partial class WorldBuilder
         {
             Vector3 c = new Vector3(tower.center.x, y, tower.center.z);
             var placed = new List<(Vector3 p, float r)>();
+            int candlesBefore = candleCount;
+            floorCrates.Clear();
             // Les amas font le tour de l'étage (hors arrivée de l'escalier), à intervalles d'environ 1,6 m le long du bord.
             float step = Mathf.Clamp(1.6f / disc * Mathf.Rad2Deg, 18f, 60f);
             int piles = Mathf.Max(3, Mathf.FloorToInt((360f - 2f * StorageAccessClear) / step * 0.7f));
@@ -38,8 +40,24 @@ public static partial class WorldBuilder
                 if (Mathf.Abs(Mathf.DeltaAngle(angle, access)) < StorageAccessClear) continue;
                 if (StoragePile(c, disc, angle, placed, props, rnd)) piles--;
             }
+            // V0.7.25 (EE4) : 5 % des étages intermédiaires ont un Pogo Prototype sur une caisse libre.
+            if (rnd.NextDouble() < PogoPrototypeChance)
+            {
+                var free = floorCrates.FindAll(k => k != null && !crateTopsUsed.Contains(k));
+                if (free.Count > 0)
+                {
+                    var crate = free[rnd.Next(free.Count)];
+                    crateTopsUsed.Add(crate);
+                    PogoPrototype(crate, props, rnd);
+                }
+            }
+            // V0.7.25 : 10 bougies par étage (celles posées sur les caisses comprises).
+            TowerFloorCandlesAt(c, disc, access, candleCount - candlesBefore, placed, props, rnd);
         }
     }
+
+    // V0.7.25 : caisses du dessus des amas de l'étage en cours (Pogo Prototype).
+    static readonly List<GameObject> floorCrates = new List<GameObject>();
 
     // Un amas : 1 à 3 objets au sol, côte à côte contre le bord de l'étage, et sur chacun une pile de 0 à 2 objets.
     static bool StoragePile(Vector3 c, float disc, float angle, List<(Vector3 p, float r)> placed, Transform props, System.Random rnd)
@@ -57,9 +75,9 @@ public static partial class WorldBuilder
             if (go == null) continue;
             Bounds lb = GameArt.LocalBounds(go.transform);
             float r = Mathf.Max(lb.extents.x, lb.extents.z) * go.transform.lossyScale.x;
-            // Contre le bord de l'étage (le vide de l'escalier autour), à 10 cm.
-            Vector3 p = c + outward * (disc - r - 0.1f) + along * offset;
-            if (Flat(p - c) + r > disc - 0.05f || placed.Exists(q => Flat(q.p - p) < q.r + r + 0.05f)) { Object.Destroy(go); continue; }
+            // Contre le bord de l'étage (le vide de l'escalier autour). V0.7.25 : en retrait de la rambarde (0,45 m du bord).
+            Vector3 p = c + outward * (disc - r - 0.45f) + along * offset;
+            if (Flat(p - c) + r > disc - 0.4f || placed.Exists(q => Flat(q.p - p) < q.r + r + 0.05f)) { Object.Destroy(go); continue; }
             go.transform.SetPositionAndRotation(p, Quaternion.Euler(0f, angle + Rand(rnd, -15f, 15f), 0f));
             AddPropCollider(go);
             placed.Add((p, r));
@@ -84,7 +102,11 @@ public static partial class WorldBuilder
                 below = top;
                 belowModel = up;
             }
-            if (belowModel.StartsWith("Caisse")) AnvilOnCrate(below, props, rnd);
+            if (belowModel.StartsWith("Caisse"))
+            {
+                floorCrates.Add(below);
+                AnvilOnCrate(below, props, rnd);
+            }
         }
         return any;
     }

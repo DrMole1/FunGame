@@ -5,6 +5,8 @@ using UnityEngine;
 // spatialisé, entendu à moins de 25 m. Un joueur qui le regarde (dans son champ de vision, sans mur entre eux) à moins de 20 m
 // penche la tête au rythme des battements, à droite puis à gauche (roulis de la caméra, OrbitCamera.MetronomeTilt).
 // Le tempo suit l'horloge de chaque joueur.
+// V0.7.25 : quand une entité Cauchemar approche (moins de 25 m), il s'affole comme les horloges du Blockhaus : jusqu'à 2,5 fois plus
+// vite (BlockClock.PanicPace), son tic un peu plus aigu ; la tête de qui le regarde suit ce rythme. Purement local.
 public class MetronomeDevice : MonoBehaviour
 {
     public const float Bpm = 120f, SoundRange = 25f, LookRange = 20f, SwingAngle = 28f, HeadTilt = 6f;
@@ -13,6 +15,9 @@ public class MetronomeDevice : MonoBehaviour
     Transform arm;
     int lastBeat = -1;
     float height;
+    // Battements de ce Métronome (partis de l'horloge commune, puis avancés à son propre rythme) et ce rythme (1 : 120 BPM).
+    double beats = -1.0;
+    float pace = 1f;
 
     public static MetronomeDevice Build(GameObject device, Transform visual, float height)
     {
@@ -42,24 +47,32 @@ public class MetronomeDevice : MonoBehaviour
     // Battements depuis l'origine de l'horloge commune : un toutes les 0,5 s, le balancier change de côté à chaque battement.
     public static float Beats => (float)(Time.timeAsDouble * Bpm / 60.0);
 
+    // Position du balancier, de -1 à 1 (roulis de la caméra de qui le regarde).
+    public float Swing => Mathf.Sin((float)(beats < 0.0 ? Beats : beats) * Mathf.PI);
+
     void Update()
     {
-        float beats = Beats;
-        int beat = Mathf.FloorToInt(beats);
+        if (beats < 0.0) beats = Beats;
+        pace = Mathf.MoveTowards(pace, BlockClock.PanicPace(transform.position), Time.deltaTime * 0.8f);
+        beats += Time.deltaTime * Bpm / 60.0 * pace;
+        int beat = (int)System.Math.Floor(beats);
         // Aller-retour : un battement par extrémité.
-        float phase = Mathf.Sin(beats * Mathf.PI);
-        if (arm != null) arm.localRotation = Quaternion.Euler(0f, 0f, SwingAngle * phase * (beat % 2 == 0 ? 1f : 1f));
+        if (arm != null) arm.localRotation = Quaternion.Euler(0f, 0f, SwingAngle * Swing);
         if (beat != lastBeat)
         {
-            if (lastBeat >= 0) GameAudio.Play3D("metronome", transform.position + Vector3.up * height * 0.6f, 0.8f, SoundRange, 0f, beat % 4 == 0 ? 1.12f : 1f);
+            float panic = (pace - 1f) / (BlockClock.PanicMax - 1f);
+            if (lastBeat >= 0) GameAudio.Play3D("metronome", transform.position + Vector3.up * height * 0.6f, 0.8f, SoundRange, 0f, (beat % 4 == 0 ? 1.12f : 1f) * Mathf.Lerp(1f, 1.2f, panic));
             lastBeat = beat;
         }
     }
 
     // Le joueur local regarde-t-il un Métronome à moins de 20 m ? (caméra principale, sans mur entre eux)
-    public static bool Watched(Camera cam)
+    public static bool Watched(Camera cam) => WatchedDevice(cam) != null;
+
+    // V0.7.25 : le Métronome regardé (sa tête suit son rythme, qui peut s'affoler), ou null.
+    public static MetronomeDevice WatchedDevice(Camera cam)
     {
-        if (cam == null) return false;
+        if (cam == null) return null;
         foreach (var m in All)
         {
             if (m == null) continue;
@@ -70,9 +83,9 @@ public class MetronomeDevice : MonoBehaviour
             if (v.z <= 0f || v.x < 0f || v.x > 1f || v.y < 0f || v.y > 1f) continue;
             if (Physics.Linecast(cam.transform.position, p, out RaycastHit hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 && !hit.collider.transform.IsChildOf(m.transform) && hit.collider.GetComponentInParent<PlayerController>() == null) continue;
-            return true;
+            return m;
         }
-        return false;
+        return null;
     }
 }
 

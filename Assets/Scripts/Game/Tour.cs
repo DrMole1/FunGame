@@ -32,6 +32,22 @@ public class Tour : Entity
 
     protected override void Init() => surveyTimer = Range(GameRules.TourSurveyMin, GameRules.TourSurveyMax);
 
+    // V0.7.25 (11.3) : Tour temporaire (dernier étage d'une Tour rouge) : inactive (immobile, aveugle) tant qu'aucun joueur ne l'a
+    // regardée, puis elle chasse comme les autres ; elle disparaît au bout de 'lifetime' secondes.
+    public bool Dormant { get; private set; }
+    float lifeLeft = -1f;
+
+    public void MakeTemporary(float lifetime)
+    {
+        Dormant = true;
+        lifeLeft = lifetime;
+    }
+
+    public void Wake() => Dormant = false;
+
+    public override string Extra => Dormant ? "D" : "";
+    protected override void ApplyExtra(string extra) => Dormant = extra == "D";
+
     protected override void BuildVisual()
     {
         if (LoadCreature("TourArt"))
@@ -78,6 +94,12 @@ public class Tour : Entity
 
     public override void Simulate(float dt, IReadOnlyList<PlayerPresence> players)
     {
+        if (lifeLeft >= 0f)
+        {
+            lifeLeft -= dt;
+            if (lifeLeft <= 0f) { Expired = true; Speed = 0f; return; }
+        }
+        if (Dormant) { Speed = 0f; return; }
         stateTimer += dt;
         switch (Current)
         {
