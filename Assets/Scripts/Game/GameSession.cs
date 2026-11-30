@@ -1451,6 +1451,10 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             case ItemType.Metronome:
             case ItemType.SuperBalle:
             case ItemType.Notice:
+            // V0.7.27 (17.4, S4) : la Liste des Sujets se remet au sol.
+            case ItemType.ListeSujets:
+            // V0.7.27 : la Cassette aussi se pose au sol en visant le sol (17.4).
+            case ItemType.Cassette:
                 TryPlaceBeacon(slot, Beacon.KindOf(status[slot]));
                 break;
             case ItemType.PostIt:

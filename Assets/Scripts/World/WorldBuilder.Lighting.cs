@@ -20,23 +20,71 @@ public static partial class WorldBuilder
         var renderers = new List<MeshRenderer>(root.GetComponentsInChildren<MeshRenderer>(true));
         foreach (var mr in renderers)
         {
-            if (mr == null || mr.transform.childCount > 0) continue;
-            // V0.7.24 (Note 05) : jamais les câbles des glyphes et des leviers (non éclairés) : redécoupé, l'original était détruit, et
-            // le glyphe (ou le levier) qui le tenait ne pouvait plus le rendre blanc lumineux une fois actionné.
-            if (mr.name == "Cable") continue;
-            var mf = mr.GetComponent<MeshFilter>();
-            // Maillages construits pendant la partie seulement (identifiant négatif), pas les modèles importés.
-            if (mf == null || mf.sharedMesh == null || mf.sharedMesh.GetInstanceID() >= 0 || !mf.sharedMesh.isReadable || mf.sharedMesh.subMeshCount != 1) continue;
-            // Seulement les maillages de décor (aucun script dessus ; une collision reste sur l'objet d'origine, qui n'est plus affiché).
-            bool onlyDecor = true;
-            foreach (var c in mr.GetComponents<Component>())
-                if (!(c is Transform || c is MeshFilter || c is MeshRenderer || c is Collider)) onlyDecor = false;
-            if (!onlyDecor) continue;
+            if (!Splittable(mr, out var mf)) continue;
             Bounds b = mr.bounds;
             bool tall = storey > 0f && b.size.y > storey * 1.2f;
             if (Mathf.Max(b.size.x, b.size.z) <= LightChunk * 1.5f && !tall) continue;
             SplitMesh(mr, mf, storey, floor0);
         }
+    }
+
+    // Maillage de décor qu'on peut redécouper.
+    static bool Splittable(MeshRenderer mr, out MeshFilter mf)
+    {
+        mf = null;
+        if (mr == null || mr.transform.childCount > 0) return false;
+        // V0.7.24 (Note 05) : jamais les câbles des glyphes et des leviers (non éclairés) : redécoupé, l'original était détruit, et
+        // le glyphe (ou le levier) qui le tenait ne pouvait plus le rendre blanc lumineux une fois actionné.
+        if (mr.name == "Cable") return false;
+        mf = mr.GetComponent<MeshFilter>();
+        // Maillages construits pendant la partie seulement (identifiant négatif), pas les modèles importés.
+        if (mf == null || mf.sharedMesh == null || mf.sharedMesh.GetInstanceID() >= 0 || !mf.sharedMesh.isReadable || mf.sharedMesh.subMeshCount != 1) return false;
+        // Seulement les maillages de décor (aucun script dessus ; une collision reste sur l'objet d'origine, qui n'est plus affiché).
+        foreach (var c in mr.GetComponents<Component>())
+            if (!(c is Transform || c is MeshFilter || c is MeshRenderer || c is Collider)) return false;
+        return true;
+    }
+
+    // L'original découpé : caché tout de suite (s'il garde sa collision), sinon détruit (Destroy n'agit qu'en fin d'image : désactivé
+    // d'abord, pour que les passes suivantes de la même image ne le comptent plus, ni ne le redécoupent).
+    static void RetireSplit(MeshRenderer mr, Mesh mesh)
+    {
+        if (mr.GetComponent<Collider>() != null) mr.enabled = false;
+        else
+        {
+            mr.gameObject.SetActive(false);
+            Object.Destroy(mr.gameObject);
+            Object.Destroy(mesh);
+        }
+    }
+
+    // Nouveau morceau d'un maillage découpé, à la place de l'original (même calque, matériaux et réglages).
+    static MeshRenderer MakePiece(MeshRenderer mr, Mesh source, Part part, string suffix, bool hasN, bool hasU)
+    {
+        Transform tr = mr.transform;
+        var m = new Mesh { name = source.name + "_" + suffix };
+        if (part.verts.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        m.SetVertices(part.verts);
+        if (hasN) m.SetNormals(part.normals);
+        if (hasU) m.SetUVs(0, part.uvs);
+        m.SetTriangles(part.tris, 0);
+        m.RecalculateBounds();
+        var go = new GameObject(mr.name + "_" + suffix);
+        go.layer = mr.gameObject.layer;
+        go.transform.SetParent(tr.parent, false);
+        go.transform.localPosition = tr.localPosition;
+        go.transform.localRotation = tr.localRotation;
+        go.transform.localScale = tr.localScale;
+        go.AddComponent<MeshFilter>().sharedMesh = m;
+        var r = go.AddComponent<MeshRenderer>();
+        r.sharedMaterials = mr.sharedMaterials;
+        r.shadowCastingMode = mr.shadowCastingMode;
+        r.receiveShadows = mr.receiveShadows;
+        r.lightProbeUsage = mr.lightProbeUsage;
+        r.reflectionProbeUsage = mr.reflectionProbeUsage;
+        r.enabled = mr.enabled;
+        go.SetActive(mr.gameObject.activeSelf);
+        return r;
     }
 
     static void SplitMesh(MeshRenderer mr, MeshFilter mf, float storey, float floor0)
@@ -101,37 +149,107 @@ public static partial class WorldBuilder
         }
         if (parts.Count <= 1) return;
         foreach (var kv in parts)
+            MakePiece(mr, mesh, kv.Value, kv.Key.Item1 + "_" + kv.Key.Item2 + "_" + kv.Key.Item3, hasN, hasU);
+        RetireSplit(mr, mesh);
+    }
+
+    // V0.7.27 (passe éclairage) : un pan de 10 m reste touché par trop de lampes dans les salles bien éclairées (lustres, torches,
+    // néons, ampoules : jusqu'à 19). Le rendu n'en calcule que 8 au pixel, en comptant la lampe du joueur et une Balise posée ; les
+    // autres sont approchées par sommet, presque éteintes sur un grand pan : la lumière se coupait net à sa jonction avec le pan voisin,
+    // qui avait retenu d'autres lampes. Un pan touché par plus de MaxLightsPerSurface lampes est recoupé en deux dans sa plus grande
+    // dimension, puis chaque moitié à son tour, jusqu'à repasser sous la limite (ou jusqu'à des morceaux de 1,25 m) : chaque morceau est
+    // alors éclairé au pixel par toutes ses lampes, et deux morceaux voisins se raccordent sans coupure.
+    // Seulement les pans des Châteaux et des Blockhaus (murs, sols, plafonds, finitions, moquettes, tuyaux, fenêtres, rambardes : objets
+    // "Z<zone>_...", "Tuyaux", "Fenetres_", "Rambardes"), jamais un néon, une ampoule ou un objet tenu par un script.
+    // Les lampes comptées sont toutes celles du monde autour de la zone, pas seulement les siennes : au bord d'une zone, un pan recevait
+    // aussi les bougies et les lustres de la zone voisine (construite avant ou après lui), et la lumière s'y coupait net. La passe est
+    // donc lancée pour chaque zone construite (même un Échiquier, dont les lampes peuvent atteindre un Château voisin), et recoupe aussi
+    // les pans des structures voisines déjà construites que ses lampes atteignent.
+    const float CrowdedMinPiece = 1.25f, CrowdedReach = 30f;
+
+    static bool StructureSurface(string name) =>
+        name.StartsWith("Tuyaux") || name.StartsWith("Fenetres_") || name.StartsWith("Rambardes")
+        || name.Length > 2 && name[0] == 'Z' && char.IsDigit(name[1]) && name.IndexOf('_') > 1;
+
+    static void SplitCrowdedMeshes(Transform root, int seed)
+    {
+        Transform world = root.parent != null ? root.parent : root;
+        // Étendue de la zone, élargie de la portée des plus grandes lampes.
+        bool any = false;
+        var area = new Bounds();
+        foreach (var r in root.GetComponentsInChildren<MeshRenderer>(false))
         {
-            var part = kv.Value;
-            var m = new Mesh { name = mesh.name + "_" + kv.Key.Item1 + "_" + kv.Key.Item2 + "_" + kv.Key.Item3 };
-            if (part.verts.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            m.SetVertices(part.verts);
-            if (hasN) m.SetNormals(part.normals);
-            if (hasU) m.SetUVs(0, part.uvs);
-            m.SetTriangles(part.tris, 0);
-            m.RecalculateBounds();
-            var go = new GameObject(mr.name + "_" + kv.Key.Item1 + "_" + kv.Key.Item2 + "_" + kv.Key.Item3);
-            go.layer = mr.gameObject.layer;
-            go.transform.SetParent(tr.parent, false);
-            go.transform.localPosition = tr.localPosition;
-            go.transform.localRotation = tr.localRotation;
-            go.transform.localScale = tr.localScale;
-            go.AddComponent<MeshFilter>().sharedMesh = m;
-            var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterials = mr.sharedMaterials;
-            r.shadowCastingMode = mr.shadowCastingMode;
-            r.receiveShadows = mr.receiveShadows;
-            r.lightProbeUsage = mr.lightProbeUsage;
-            r.reflectionProbeUsage = mr.reflectionProbeUsage;
-            r.enabled = mr.enabled;
-            go.SetActive(mr.gameObject.activeSelf);
+            if (!any) { area = r.bounds; any = true; }
+            else area.Encapsulate(r.bounds);
         }
-        if (mr.GetComponent<Collider>() != null) mr.enabled = false;
-        else
+        if (!any) return;
+        area.Expand(CrowdedReach * 2f);
+        var lights = new List<Light>();
+        foreach (var l in Object.FindObjectsOfType<Light>())
+            if (l.type == LightType.Point && l.renderMode == LightRenderMode.Auto && l.intensity > 0.01f && l.range > 0.01f && area.Contains(l.transform.position))
+                lights.Add(l);
+        if (lights.Count <= MaxLightsPerSurface) return;
+        int Count(Bounds b, int layer)
         {
-            Object.Destroy(mr.gameObject);
-            Object.Destroy(mesh);
+            int n = 0;
+            foreach (var l in lights)
+                if ((l.cullingMask & (1 << layer)) != 0 && b.SqrDistance(l.transform.position) < l.range * l.range) n++;
+            return n;
         }
+        // Pans de la zone et des zones voisines déjà construites, seulement dans un Château ou un Blockhaus.
+        var queue = new Queue<MeshRenderer>();
+        foreach (var r in world.GetComponentsInChildren<MeshRenderer>(false))
+            if (r.enabled && StructureSurface(r.name) && area.Intersects(r.bounds)
+                && Terrains.StructureOf(seed, ZoneAt(r.bounds.center)) != TerrainKind.Echiquier)
+                queue.Enqueue(r);
+        for (int guard = 0; queue.Count > 0 && guard < 50000; guard++)
+        {
+            var mr = queue.Dequeue();
+            if (mr == null || !mr.enabled || !StructureSurface(mr.name) || mr.GetComponentInParent<FlickerLight>() != null) continue;
+            if (!Splittable(mr, out var mf)) continue;
+            Bounds b = mr.bounds;
+            int axis = b.size.x >= b.size.y && b.size.x >= b.size.z ? 0 : b.size.z >= b.size.y ? 2 : 1;
+            if (b.size[axis] < CrowdedMinPiece * 2f || Count(b, mr.gameObject.layer) <= MaxLightsPerSurface) continue;
+            foreach (var piece in SplitInTwo(mr, mf, axis, b.center[axis])) queue.Enqueue(piece);
+        }
+    }
+
+    // Coupe le maillage en deux par le plan axe = 'plane' (repère du monde) : deux nouveaux objets à la place de l'original.
+    static List<MeshRenderer> SplitInTwo(MeshRenderer mr, MeshFilter mf, int axis, float plane)
+    {
+        var result = new List<MeshRenderer>();
+        Mesh mesh = mf.sharedMesh;
+        Transform tr = mr.transform;
+        var srcV = mesh.vertices;
+        var srcN = mesh.normals;
+        var srcU = mesh.uv;
+        bool hasN = srcN != null && srcN.Length == srcV.Length, hasU = srcU != null && srcU.Length == srcV.Length;
+        int[] srcT = mesh.triangles;
+        var world = new Vector3[srcV.Length];
+        for (int i = 0; i < srcV.Length; i++) world[i] = tr.TransformPoint(srcV[i]);
+        V Vert(int i) => new V { p = srcV[i], n = hasN ? srcN[i] : Vector3.up, u = hasU ? srcU[i] : Vector2.zero };
+        var low = new Part();
+        var high = new Part();
+        for (int k = 0; k + 2 < srcT.Length; k += 3)
+        {
+            int i0 = srcT[k], i1 = srcT[k + 1], i2 = srcT[k + 2];
+            float a = world[i0][axis], b = world[i1][axis], c = world[i2][axis];
+            if (Mathf.Max(a, Mathf.Max(b, c)) <= plane + 1e-4f || Mathf.Min(a, Mathf.Min(b, c)) >= plane - 1e-4f)
+            {
+                var whole = (a + b + c) / 3f < plane ? low : high;
+                whole.Add(Vert(i0)); whole.Add(Vert(i1)); whole.Add(Vert(i2));
+                continue;
+            }
+            var poly = new List<W> { new W { w = world[i0], v = Vert(i0) }, new W { w = world[i1], v = Vert(i1) }, new W { w = world[i2], v = Vert(i2) } };
+            Split(poly, axis, plane, out var below, out var above);
+            foreach (var (piece, part) in new[] { (below, low), (above, high) })
+                for (int f = 1; f + 1 < piece.Count; f++) { part.Add(piece[0].v); part.Add(piece[f].v); part.Add(piece[f + 1].v); }
+        }
+        if (low.tris.Count == 0 || high.tris.Count == 0) return result;
+        result.Add(MakePiece(mr, mesh, low, "a", hasN, hasU));
+        result.Add(MakePiece(mr, mesh, high, "b", hasN, hasU));
+        RetireSplit(mr, mesh);
+        return result;
     }
 
     // V0.7.22 : nombre de lampes calculées au pixel par objet au réglage "Haut" (LightQuality). Au-delà, le rendu éclaire les lampes en

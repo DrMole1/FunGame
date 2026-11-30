@@ -36,6 +36,7 @@ public static partial class WorldBuilder
     const float PlinthHeight = 0.3f, PlinthRelief = 0.12f, FrameWidth = 0.16f, FrameRelief = 0.12f, WindowLow = 1f, WindowHigh = 3.8f;
     // V0.7.14 : néons des façades sur le ravin, 80 % de volume en plus (chaque dimension x 1,8^(1/3)).
     static readonly float RavineNeonScale = Mathf.Pow(1.8f, 1f / 3f);
+    const float RavineCheckerLift = 0.05f;
 
     // V0.7.21 : cage d'escalier de 2 x 4 cellules (sa cellule de coin, le sens de sa longueur).
     internal struct Well
@@ -111,6 +112,35 @@ public static partial class WorldBuilder
                 plan.wells.Add(w);
                 foreach (var c in w.Cells()) plan.wellCells.Add(c);
             }
+        // V0.7.27 (Note 06) : toujours 2 cages d'escalier par Blockhaus. Si le tirage n'en a pas placé assez, on essaie toutes les
+        // cellules du bâtiment dans les deux sens (le plus loin possible de la première cage), d'abord avec une rangée de bâtiment
+        // tout autour de la cage, puis sans.
+        for (int margin = 1; margin >= 0 && plan.wells.Count < StairwellCount; margin--)
+        {
+            Well? best = null;
+            float bestDist = -1f;
+            foreach (var origin in buildingList)
+                foreach (bool alongZ in new[] { false, true })
+                {
+                    var w = new Well { origin = origin, alongZ = alongZ };
+                    bool ok = true;
+                    for (int a = -margin; a < WellCellsAcross + margin && ok; a++)
+                        for (int b = -margin; b < WellCellsAlong + margin && ok; b++)
+                        {
+                            var q = w.At(a, b);
+                            if (!plan.building.Contains(q) || main.Fixed(q.x, q.y) || main.neutralRoom.Contains(q) || Mathf.Abs(q.x - main.doorCol) <= 2 && q.y >= n - 5
+                                || plan.wellCells.Contains(q)) ok = false;
+                        }
+                    if (!ok) continue;
+                    float d = plan.wells.Count == 0 ? (float)rnd.NextDouble() : float.MaxValue;
+                    foreach (var o in plan.wells) d = Mathf.Min(d, Flat(WellCenter(o) - WellCenter(w)));
+                    if (d > bestDist) { bestDist = d; best = w; }
+                }
+            if (best == null) continue;
+            plan.wells.Add(best.Value);
+            foreach (var c in best.Value.Cells()) plan.wellCells.Add(c);
+            margin++;   // la suivante, avec la même exigence
+        }
 
         // ---------- Les 3 étages ----------
         plan.storeys = new Maze[StoreyLevels.Length];
@@ -619,7 +649,11 @@ public static partial class WorldBuilder
                     }
                 // V0.7.16 : sur toute la hauteur du ravin (du fond à son plafond), pas seulement là où sont les étages ou l'Échiquier :
                 // toute la façade du Blockhaus est grise, et le mur de l'Échiquier est éclairé de manière uniforme.
-                Vector3 face = edge - dir * (Wall * 0.5f + 0.015f);
+                // Côté Échiquier, le damier lumineux est décollé de 5 cm du mur (avant : 1,5 cm). Juste devant le damier éclairé
+                // du mur (pan du ravin ou mur de l'Échiquier), de loin et en vue rasante, la profondeur ne départageait plus les deux :
+                // ils se mélangeaient par taches (surtout en WebGL, à la profondeur moins précise). Rien d'autre n'est posé sur cette
+                // paroi (les encadrements des départs des ponts ressortent de 12 cm) ; côté Blockhaus, les néons sont à 6 cm du mur.
+                Vector3 face = edge - dir * (Wall * 0.5f + (echiquier ? RavineCheckerLift : 0.015f));
                 foreach (Rect p in Subtract(new List<Rect> { Rect.MinMaxRect(-Cell * 0.5f - Wall * 0.5f, -RavineReach, Cell * 0.5f + Wall * 0.5f, RavineReach) }, holes))
                     (echiquier ? visible : concrete).WorldQuad(face + side * p.xMin + Vector3.up * p.yMin, face + side * p.xMax + Vector3.up * p.yMin,
                         face + side * p.xMax + Vector3.up * p.yMax, face + side * p.xMin + Vector3.up * p.yMax, -dir, 0.5f);
@@ -913,7 +947,7 @@ public static partial class WorldBuilder
                     foreach (float sgn in new[] { -1f, 1f })
                     {
                         Vector3 cap = c + dir * (Cell * 0.5f - across * 0.5f) + side * (sgn * (opening * 0.5f - PlinthRelief * 0.5f)) + Vector3.up * (PlinthHeight * 0.5f);
-                        finish.grey.Box(cap, Mathf.Abs(dir.x) > 0.5f ? new Vector3(across, PlinthHeight, PlinthRelief) : new Vector3(PlinthRelief, PlinthHeight, across), 1f);
+                        GreyBox(finish, cap, Mathf.Abs(dir.x) > 0.5f ? new Vector3(across, PlinthHeight, PlinthRelief) : new Vector3(PlinthRelief, PlinthHeight, across));
                     }
                 }
                 // V0.7.14 : encadrements gris des portes et des fenêtres (des deux côtés du mur s'il donne sur le ravin).
@@ -1175,18 +1209,27 @@ public static partial class WorldBuilder
                 for (int sx = 0; sx < 2; sx++)
                     for (int sz = 0; sz < 2; sz++)
                         if (Walkable(a - 1 + sx, b - 1 + sz))
-                            finish.grey.Box(corner + new Vector3((sx - 0.5f) * e, 0f, (sz - 0.5f) * e), new Vector3(e, PlinthHeight, e), 1f);
+                            GreyBox(finish, corner + new Vector3((sx - 0.5f) * e, 0f, (sz - 0.5f) * e), new Vector3(e, PlinthHeight, e));
             }
     }
 
     // Plinthe grise (béton) de 0,3 m, en relief de 0,12 m, au pied d'un mur ('face' : milieu de la face du mur, 'dir' : vers le mur),
     // sur 'length'.
+    // V0.7.27 (passe glitchs) : les boîtes grises des finitions (plinthes, retours de plinthe autour des bouts de mur et des tableaux
+    // des portes, encadrements) sont gonflées de 2 mm de chaque côté. Leurs bouts tombaient pile dans le plan d'un mur (chant d'un bout
+    // de mur, tableau d'une porte, mur des finitions) : le gris et le damier scintillaient l'un contre l'autre (11 x 30 cm à chaque
+    // passage). 2 mm suffisent au tampon de profondeur du navigateur jusqu'au bout de la vue. Deux boîtes grises qui se touchent se
+    // recouvrent de 4 mm (même texture, calée sur le monde : sans effet visible).
+    const float GreyInflate = 0.004f;
+
+    static void GreyBox(Kit kit, Vector3 center, Vector3 size) => kit.grey.Box(center, size + Vector3.one * GreyInflate, 1f);
+
     static void Plinth(Kit kit, Vector3 face, Vector3 dir, float length, float floorY)
     {
         if (length < 0.05f) return;
         Vector3 c = new Vector3(face.x, floorY + PlinthHeight * 0.5f, face.z) - dir * (PlinthRelief * 0.5f - 0.01f);
         Vector3 size = Mathf.Abs(dir.x) > 0.5f ? new Vector3(PlinthRelief, PlinthHeight, length) : new Vector3(length, PlinthHeight, PlinthRelief);
-        kit.grey.Box(c, size, 1f);
+        GreyBox(kit, c, size);
     }
 
     // Encadrement gris (béton) d'une ouverture de 'width', de 'low' à 'high' au-dessus du sol de l'étage, sur la face 'face' d'un mur
@@ -1197,8 +1240,8 @@ public static partial class WorldBuilder
         Vector3 at = face - dir * (FrameRelief * 0.5f - 0.005f) + Vector3.up * floorY;
         float bottom = low < 0.01f ? 0f : low - FrameWidth;
         foreach (float s in new[] { -1f, 1f })
-            kit.grey.Box(at + side * (s * (width * 0.5f + FrameWidth * 0.5f)) + Vector3.up * ((bottom + high + FrameWidth) * 0.5f), Size(FrameWidth, high + FrameWidth - bottom), 1f);
-        kit.grey.Box(at + Vector3.up * (high + FrameWidth * 0.5f), Size(width, FrameWidth), 1f);
-        if (low > 0.01f) kit.grey.Box(at + Vector3.up * (low - FrameWidth * 0.5f), Size(width, FrameWidth), 1f);
+            GreyBox(kit, at + side * (s * (width * 0.5f + FrameWidth * 0.5f)) + Vector3.up * ((bottom + high + FrameWidth) * 0.5f), Size(FrameWidth, high + FrameWidth - bottom));
+        GreyBox(kit, at + Vector3.up * (high + FrameWidth * 0.5f), Size(width, FrameWidth));
+        if (low > 0.01f) GreyBox(kit, at + Vector3.up * (low - FrameWidth * 0.5f), Size(width, FrameWidth));
     }
 }

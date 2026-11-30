@@ -826,7 +826,7 @@ public static partial class WorldBuilder
                 var go = GameArt.SpawnModelFloor(model, props, ModelHeight(model));
                 if (go == null) continue;
                 DressProp(go, model, rnd);
-                Texture2D painting = model == "Cadre" ? PreparePainting(go, rnd, paintings) : null;
+                Texture2D painting = model == "Cadre" ? PreparePainting(ref go, props, rnd, paintings) : null;
                 bool ok = spot == Spot.Floor
                     ? PlaceOnFloor(m, room, go, cell, 0f, Rand(rnd, 0f, 360f), placed, rnd) && FitInCell(m, room, go, cell)
                     : PlaceAgainstWall(m, go, cell, rnd.Next(4), spot == Spot.Hung ? Rand(rnd, 1.5f, 2.1f) : 0f, spot == Spot.Near ? 0.25f : 0.02f, placed, rnd);
@@ -861,6 +861,49 @@ public static partial class WorldBuilder
         // V0.7.25 : bougies des autels, des puits, des chapelles et des cimetières ; cible humaine truquée (EE3).
         DressCastleCandles(m, plan, props, rnd);
         RigOneTarget(m, props, rnd);
+        KeepPaintingsClearOfWalls(props, refs.structure);
+    }
+
+    // Aucun mur ne doit couper un tableau : un tableau large (image en paysage, cadre étiré) peut déborder de sa case jusque dans un
+    // mur perpendiculaire ou un pan de mur de schéma. Il glisse alors le long de son mur jusqu'à une place libre (toujours adossé à
+    // un mur sur toute sa largeur) ; faute de place, il est retiré. Vérifié une fois tout posé (les pans de mur des schémas compris).
+    const float PaintingSlideStep = 0.25f, PaintingSlideMax = 2.5f;
+
+    static void KeepPaintingsClearOfWalls(Transform props, Transform structure)
+    {
+        Physics.SyncTransforms();
+        var paintings = new List<Transform>();
+        foreach (Transform t in props) if (t.name == "Cadre") paintings.Add(t);
+        foreach (Transform frame in paintings)
+        {
+            Bounds lb = GameArt.LocalBounds(frame);
+            Vector3 scale = frame.lossyScale;
+            float halfW = Mathf.Abs(lb.extents.x * scale.x), halfH = Mathf.Abs(lb.extents.y * scale.y);
+            Vector3 center = frame.TransformPoint(lb.center);
+            Vector3 right = frame.right, forward = frame.forward;
+            // Tranche mince au milieu de l'épaisseur du cadre : elle ne touche pas le mur du dos, seulement ce qui traverse le tableau.
+            var half = new Vector3(halfW, halfH, 0.02f);
+            bool Fits(Vector3 c)
+            {
+                foreach (var col in Physics.OverlapBox(c, half, frame.rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    if (col.transform.IsChildOf(structure)) return false;
+                // Adossé à un mur sur toute sa largeur (pas au-dessus d'une ouverture).
+                foreach (float u in new[] { -0.95f, 0f, 0.95f })
+                    if (!Physics.Raycast(c + right * (halfW * u), -forward, 0.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+                return true;
+            }
+            if (Fits(center)) continue;
+            bool moved = false;
+            for (float off = PaintingSlideStep; off <= PaintingSlideMax && !moved; off += PaintingSlideStep)
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    if (!Fits(center + right * (off * s))) continue;
+                    frame.position += right * (off * s);
+                    moved = true;
+                    break;
+                }
+            if (!moved) Object.Destroy(frame.gameObject);
+        }
     }
 
     // V0.7.20 : la grille des cachots entre dans le sol jusqu'à sa barre du bas : ses piques inférieurs (13,7 % de la hauteur du
@@ -1349,7 +1392,7 @@ public static partial class WorldBuilder
                     go = GameArt.SpawnModelFloor(model, props, size);
                     if (go == null) continue;
                     DressProp(go, model, rnd);
-                    if (model == "Cadre") painting = PreparePainting(go, rnd, paintings);
+                    if (model == "Cadre") painting = PreparePainting(ref go, props, rnd, paintings);
                     if (sym == "C")
                     {
                         // Chaise tournée vers la table voisine.
@@ -1584,6 +1627,32 @@ public static partial class WorldBuilder
     // proportions : c'est le cadre qui s'adapte (étiré en largeur). Volume du tableau doublé (x 2^(1/3) en hauteur et en largeur).
     // À appeler avant de placer le cadre (sa taille change). Retourne l'image (null : ancien portrait de chien).
     const float PaintingGrow = 1.26f, PaintingInner = 0.7f;
+    // Cadre large (Meshy, Resources/Art/CadreLarge) des images en paysage (2:1) : bordure d'épaisseur égale sur les quatre côtés, au
+    // lieu de l'ancien cadre étiré en largeur (ses montants latéraux s'élargissaient). Ouverture mesurée sur le modèle : 83,7 % de sa
+    // largeur, 72,2 % de sa hauteur (rapport 2,04:1) ; même hauteur que les autres tableaux.
+    const string WideFrameModel = "CadreLarge";
+    const float WideImageRatio = 1.5f, WideFrameInnerW = 0.837f, WideFrameInnerH = 0.722f;
+
+    static bool IsWideFrame(Transform frame) => frame.childCount > 0 && frame.GetChild(0).name.StartsWith(WideFrameModel);
+
+    static Texture2D PreparePainting(ref GameObject frame, Transform props, System.Random rnd, List<int> used)
+    {
+        Texture2D tex = PreparePainting(frame, rnd, used);
+        if (tex == null || tex.height <= 0 || (float)tex.width / tex.height < WideImageRatio) return tex;
+        var wide = GameArt.SpawnModelFloor(WideFrameModel, props, 1f);
+        if (wide == null) return tex;
+        // Même hauteur que le cadre d'origine (agrandi), la largeur suit le modèle : la bordure n'est pas déformée.
+        float height = GameArt.LocalBounds(frame.transform).size.y * frame.transform.localScale.y;
+        float wideHeight = GameArt.LocalBounds(wide.transform).size.y;
+        if (wideHeight > 0.0001f) wide.transform.localScale = Vector3.one * (height / wideHeight);
+        wide.name = "Cadre";
+        // L'ancien cadre (détruit en fin d'image) ne doit plus compter parmi les tableaux de la salle.
+        frame.name = "CadreRemplace";
+        frame.SetActive(false);
+        Object.Destroy(frame);
+        frame = wide;
+        return tex;
+    }
 
     static Texture2D PreparePainting(GameObject frame, System.Random rnd, List<int> used)
     {
@@ -1617,7 +1686,14 @@ public static partial class WorldBuilder
         Bounds b = GameArt.LocalBounds(frame);
         var tex = image != null ? image : Resources.Load<Texture2D>("Art/Portraits/Portrait" + (rnd.Next(8) + 1));
         Material mat = tex != null ? GameArt.Lit((image != null ? "Tableau" : "Portrait") + tex.name, Color.white, tex, 0.2f) : GameArt.Lit("PortraitSombre", new Color(0.12f, 0.1f, 0.1f), null, 0.2f);
-        var quad = GameArt.Prim(PrimitiveType.Quad, frame, new Vector3(b.center.x, b.center.y, b.max.z - 0.02f), new Vector3(b.size.x * PaintingInner, b.size.y * PaintingInner, 1f), mat);
+        Vector3 size = new Vector3(b.size.x * PaintingInner, b.size.y * PaintingInner, 1f);
+        if (IsWideFrame(frame) && tex != null && tex.height > 0)
+        {
+            // Cadre large : l'image garde ses proportions et tient dans l'ouverture du modèle.
+            float h = b.size.y * WideFrameInnerH, w = Mathf.Min(b.size.x * WideFrameInnerW, h * tex.width / tex.height);
+            size = new Vector3(w, w * tex.height / tex.width, 1f);
+        }
+        var quad = GameArt.Prim(PrimitiveType.Quad, frame, new Vector3(b.center.x, b.center.y, b.max.z - 0.02f), size, mat);
         quad.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         foreach (var c in quad.GetComponentsInChildren<Collider>()) Object.Destroy(c);
     }

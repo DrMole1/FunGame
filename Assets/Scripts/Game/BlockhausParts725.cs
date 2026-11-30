@@ -9,7 +9,8 @@ using UnityEngine;
 //   et prévient tout le monde : GameSession, WC -> WF ; un message par séjour : négligeable).
 //   Quand une entité Cauchemar approche (moins de 25 m), le balancier s'affole : il bat jusqu'à 2,5 fois plus vite (tic-tac compris).
 //   Purement local : chaque joueur voit les entités que l'hôte lui envoie, rien de plus sur le réseau.
-// - TrappedPhone (EE5) : téléphone piégé. Il vibre et sonne (Telephone_Sonne) dès qu'un joueur passe à moins de 15 m ; on peut alors
+// - TrappedPhone (EE5) : téléphone piégé. Il vibre et sonne (Telephone_Sonne, rejouée 2 s après la fin de chaque sonnerie) dès qu'un
+//   joueur passe à moins de 15 m ; on peut alors
 //   cliquer dessus : il se tait et explose (GameSession, WP -> WQ).
 public class SwingingBulb : MonoBehaviour
 {
@@ -148,6 +149,9 @@ public class TrappedPhone : Interactable
     Vector3 rest;
     AudioSource ring;
     bool ringing, gone;
+    // Silence entre deux sonneries ; heure de la prochaine (-1 : la sonnerie joue, ou la pause n'a pas commencé).
+    const float RingPause = 2f;
+    float nextRing = -1f;
 
     public static TrappedPhone Attach(GameObject phone, int id)
     {
@@ -180,9 +184,29 @@ public class TrappedPhone : Interactable
         if (anyone != ringing)
         {
             ringing = anyone;
-            if (ringing) ring = GameAudio.Loop3D("phone_ring", transform, Vector3.up * 0.1f, 1f, 20f);
+            if (ringing)
+            {
+                // Sonnerie jouée en entier, puis rejouée 2 s après sa fin, tant qu'il sonne. (Avant, la source était créée sans être
+                // lancée : le téléphone vibrait sans bruit.)
+                ring = GameAudio.Loop3D("phone_ring", transform, Vector3.up * 0.1f, 1f, 20f);
+                if (ring != null)
+                {
+                    ring.loop = false;
+                    ring.Play();
+                }
+                nextRing = -1f;
+            }
             else StopRing();
             UpdateOutline();
+        }
+        if (ringing && ring != null && ring.clip != null && !ring.isPlaying)
+        {
+            if (nextRing < 0f) nextRing = Time.time + RingPause;
+            else if (Time.time >= nextRing)
+            {
+                ring.Play();
+                nextRing = -1f;
+            }
         }
         // Vibration : le combiné et le socle tremblent par saccades.
         if (body != null)

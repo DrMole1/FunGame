@@ -20,6 +20,18 @@ public partial class GameSession
         PlaceDevice(DeviceKind.Cassette, point, yaw + Random.Range(-12f, 12f), "");
     }
 
+    // V0.7.27 (17.4, S4) : hôte, début de partie : la Liste des Sujets dans un casier du Vestiaire tiré au hasard (porte fermée).
+    void PlaceSubjectList()
+    {
+        int door = Random.Range(0, Lockers.Count);
+        if (!Lockers.CompartmentPoint(door, out Vector3 point, out float yaw))
+        {
+            Debug.LogWarning("Liste des Sujets : casiers du Vestiaire introuvables.");
+            return;
+        }
+        PlaceDevice(DeviceKind.ListeSujets, point, yaw + Random.Range(-8f, 8f), "");
+    }
+
     void UseCassette(Beacon tv)
     {
         int slot = status.Selected;

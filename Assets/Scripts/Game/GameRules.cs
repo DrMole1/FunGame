@@ -4,7 +4,7 @@ using UnityEngine;
 public static class GameRules
 {
     // Version du jeu, affichée en bas à droite du lobby.
-    public const string Version = "V0.7.26";
+    public const string Version = "V0.7.27";
 
     // V0.7.11 (9.1) : les Hubs sont numérotés en chiffres romains (Hub I, Hub II...).
     public static string Roman(int n)
@@ -70,7 +70,7 @@ public static class GameRules
     public const int LaserDamage = 20;
 
     // ---------- Jeton Noir (GDD 8.11, V0.7.22 ; ID 11, type Piège) ----------
-    public const int JetonNoirDamage = 50;
+    public const int JetonNoirDamage = 60;   // V0.7.27 : 60 (avant : 50)
     public const float JetonNoirSpeedFactor = 3.2f;          // vitesse du joueur x 3,2
     public const float JetonNoirKnockback = 14f;             // joueur percuté : "projeté au loin"
     // V0.7.25 (EE5) : téléphone piégé décroché par un joueur seul dans la partie (sinon il meurt).
@@ -324,7 +324,7 @@ public static class GameRules
     public const float LargePlatformChance = 0.5f;
     // Chapitre 9.2 (V0.6.6) : les 8 premières zones sont générées à la création de la partie, derrière un écran de chargement.
     public const int InitialZones = 8;
-    // Chapitre 11.2 (V0.7.11) : au moins 4 ponts suspendus par zone d'Échiquier (hors Zone 1), au moins 3 toboggans à partir
+    // Chapitre 11.2 (V0.7.11) : au moins 4 ponts suspendus par zone d'Échiquier (hors Zone 1), au moins 2 toboggans (V0.7.27) à partir
     // de la Zone 3.
     public static int BridgesInZone(int zone) => zone < 2 ? 0 : 4;
     public const int BridgeBreakPlayers = 3;
@@ -334,6 +334,7 @@ public static class GameRules
     // 70 % de chance (V0.7.17 ; avant : 60 %) par zone à partir de la Zone 3 ; Château une fois sur deux. 3 entrées par rempart, 3 ponts par ravin, espacés
     // d'au moins 30 m.
     public const float StructureChance = 0.7f, ChateauChance = 0.5f;
+    public const int BothStructuresZones = 8;   // V0.7.27 : au moins 1 Château et 1 Blockhaus dans les 8 premières zones
     public const int StructureCrossings = 3;
     public const float CrossingSpacing = 30f;
     // Chapitre 10.3 (V0.6.8) : renfoncements en biseau des couloirs, rambardes des très hautes salles, fenêtres brutalistes, statue.
@@ -342,10 +343,6 @@ public static class GameRules
     public const float WindowRoomHeight = 30f, WindowMinLevel = 20f, LitWindowChance = 0.1f;
 
     // ---------- Scénarisation (chapitre 15, V0.6.14) ----------
-    // EE1 : à partir de la Zone 3, une zone sur dix a une fenêtre allumée où se tient une silhouette noire, qui s'efface en
-    // 1 seconde dès qu'on la regarde.
-    public const int SilhouetteMinZone = 3;
-    public const float SilhouetteChance = 0.1f, SilhouetteFade = 1f;
     // EE2 : à chaque nouvelle partie, 2 % de chance que le premier œil vu par le joueur se change en caméra (1,5 s).
     public const float EyeCameraChance = 0.02f, EyeCameraDuration = 1.5f;
     // 15.3 (V0.7) : le cadavre de Tête de Cloche (Carte Magnétique 1) est sur le plus haut terrain de la Zone 3 atteignable
@@ -365,7 +362,7 @@ public static class GameRules
     public const float StatueFilledRoomChance = 0.5f, StatueDogHeadChance = 0.05f;
     // Tête de chien de la statue : base du cou (fractions de l'emprise de la statue) et taille (fraction de sa hauteur).
     public const float StatueNeckHeight = 0.85f, StatueHeadBase = 0.805f, StatueNeckX = 0.5f, StatueNeckZ = 0.6f, StatueDogHeadSize = 0.18f;
-    public static int SlidesInZone(int zone) => zone < 3 ? 0 : 3;
+    public static int SlidesInZone(int zone) => zone < 3 ? 0 : 2;   // V0.7.27 : au moins 2 toboggans (avant : 3)
     // Chapitre 9.2 : à partir de cette zone débloquée, les zones trop en arrière sont fermées puis désactivées.
     public const int FirstSealingZone = 7;
 
@@ -465,6 +462,8 @@ public enum ItemType
     CarteMagnetique2 = 31,
     // V0.7.24 (17.4, S3) : Cassette VHS, dans un casier de la Control Room ; jouée par une Télévision (TvScreen.PlayCassette).
     Cassette = 46,
+    // V0.7.27 (17.4, S4) : Liste des Sujets, dans un casier du Vestiaire ; se lit en main comme le Protocole.
+    ListeSujets = 47,
     // V0.7.11 (7.9) : Parfum Odorant, acheté au Terminal : il parfume l'acheteur (pas d'objet dans l'inventaire).
     ParfumOdorant = 32,
     // V0.7.11 (7.11 à 7.17) : objets des Super Monticules (O13 à O17), Sac à Os et Notice du Hub II (O18, O19).
@@ -596,6 +595,7 @@ public static class Items
         new ItemDef { type = ItemType.CarteMagnetique1, otherId = "S1", name = "Carte Magnétique 1", shortName = "Carte 1", buyPrice = 0, sellPrice = 0, color = new Color(0.85f, 0.88f, 0.9f) },
         new ItemDef { type = ItemType.CarteMagnetique2, otherId = "S2", name = "Carte Magnétique 2", shortName = "Carte 2", buyPrice = 0, sellPrice = 0, color = new Color(0.75f, 0.82f, 0.95f) },
         new ItemDef { type = ItemType.Cassette, otherId = "S3", name = "Cassette", shortName = "Cassette", buyPrice = 0, sellPrice = 0, color = new Color(0.12f, 0.12f, 0.13f) },
+        new ItemDef { type = ItemType.ListeSujets, otherId = "S4", name = "Liste des Sujets", shortName = "Liste", buyPrice = 0, sellPrice = 0, color = new Color(0.4f, 0.24f, 0.16f) },
     };
 
     // Note 06 du chapitre 7 : une peluche vaut une part du quota de la manche en cours au moment où elle est vendue :
@@ -647,7 +647,8 @@ public static class Items
     public static bool IsJournal(ItemType type) => type >= ItemType.Journal1 && type <= ItemType.Journal5;
     public static ItemType JournalOf(int index) => ItemType.Journal1 + Mathf.Clamp(index, 0, 4);
     // V0.7.11 : objets qu'on tient entre ses mains pour les lire (Notice, Journaux).
-    public static bool IsReadable(ItemType type) => type == ItemType.Notice || IsJournal(type);
+    // V0.7.27 : la Liste des Sujets aussi.
+    public static bool IsReadable(ItemType type) => type == ItemType.Notice || IsJournal(type) || type == ItemType.ListeSujets;
     public static bool IsDiscoBall(ItemType type) => type == ItemType.BouleDisco;
     // Objet précieux (peluches, Boule de Disco) : à terre, il scintille de petites particules.
     public static bool IsPrize(ItemType type) => IsPlush(type) || IsDiscoBall(type);
@@ -726,7 +727,8 @@ public static class Items
     public static bool Stealable(ItemType type) => type == ItemType.Os || IsDuck(type);
 
     public static bool LeftOnDeath(ItemType type) => type != ItemType.None && Get(type) != null && !DestroyedOnDeath(type) && !IsPlaceable(type);
-    public static bool IsSecret(ItemType type) => type == ItemType.CarteMagnetique1 || type == ItemType.CarteMagnetique2 || type == ItemType.Cassette;
+    public static bool IsSecret(ItemType type) => type == ItemType.CarteMagnetique1 || type == ItemType.CarteMagnetique2 || type == ItemType.Cassette
+        || type == ItemType.ListeSujets;
 
     public static ItemDef Get(ItemType type)
     {

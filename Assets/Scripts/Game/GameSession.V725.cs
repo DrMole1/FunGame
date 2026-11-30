@@ -83,10 +83,12 @@ public partial class GameSession
 
     // ---------- Tour rouge : Tour temporaire ----------
 
-    public void TriggerRedTower(RedTowerTrap trap)
+    // Faux si le passage ne compte pas (la Tour temporaire n'apparaît que pendant une manche lancée par le Bouton Rouge).
+    public bool TriggerRedTower(RedTowerTrap trap)
     {
-        if (trap == null || status.Dead || !net.InGame || phase != Phase.Running) return;
+        if (trap == null || status.Dead || !net.InGame || phase != Phase.Running) return false;
         net.ToHost("WT|" + trap.Id);
+        return true;
     }
 
     void SpawnTemporaryTour(int trapId)

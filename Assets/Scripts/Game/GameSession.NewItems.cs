@@ -18,7 +18,7 @@ using UnityEngine;
 // - Journaux (17.5) : durant les 5 premières manches, un monticule de plus dans la Zone 1, avec un Journal (un autre à chaque manche).
 // Messages : CL|joueur -> CC|soumis|maître (maître vide : collier retiré)   Collier à Laisse
 //            SB|joueur -> SG|donneur                                     Os glissé dans le Sac à Os d'un autre joueur
-//            UB|balle|x|y|z|vx|vz -> UL|joueur|balle|x|y|z|vx|vz           Super Balle poussée
+//            UB|balle|x|y|z|vx|vz -> UZ|joueur|balle|x|y|z|vx|vz           Super Balle poussée
 //            OR                                                          joueur libéré d'une cloche (Note 01)
 public partial class GameSession
 {
@@ -598,9 +598,9 @@ public partial class GameSession
                 return true;
             // Super Balle poussée par un joueur : chacun rejoue la même trajectoire.
             case "UB" when host && f.Length >= 7:
-                net.ToAll("UL|" + from + "|" + string.Join("|", f, 1, 6));
+                net.ToAll("UZ|" + from + "|" + string.Join("|", f, 1, 6));   // V0.7.27 : UZ (UL était intercepté par les Super Monticules)
                 return true;
-            case "UL" when f.Length >= 8:
+            case "UZ" when f.Length >= 8:
                 if (f[1] == net.MyId) return true;
                 foreach (var ball in SuperBall.All)
                     if (ball != null && ball.Id == NetworkGame.I(f[2]))

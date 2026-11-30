@@ -400,7 +400,8 @@ public static partial class WorldBuilder
             go.transform.SetParent(pivot, true);
             pivot.gameObject.AddComponent<ChandelierSwing>().Init(rnd);
         }
-        Renderer glow;
+        Renderer glow = null;
+        Vector3 lightAt = Vector3.down * 0.3f;
         var model = GameArt.SpawnModel("Lustre", go.transform, 1.1f);
         var flame = tint.HasValue ? CandleArt.FlameMaterial(tint.Value) : GameArt.Unlit("FlammeBougie", new Color(1f, 0.82f, 0.5f));
         if (model == null)
@@ -425,11 +426,17 @@ public static partial class WorldBuilder
                 Bounds nb = GameArt.LocalBounds(model.transform);
                 mesh.localPosition -= new Vector3(nb.center.x, 0f, nb.center.z);
             }
+            // Plus de lumière au centre : une flamme blanche (rouge dans une Tour rouge) qui vacille sur chacune des bougies du lustre.
+            glow = AddChandelierFlames(go.transform, mesh, CandleArt.FlameMaterial(tint ?? Color.white), out lightAt);
         }
         GameArt.Prim(PrimitiveType.Cylinder, go.transform, Vector3.up * 0.65f, new Vector3(0.02f, 0.65f, 0.02f), GameArt.Metal);
-        var bulb = GameArt.Prim(PrimitiveType.Sphere, go.transform, Vector3.zero, Vector3.one * 0.16f, flame);
+        if (glow == null)
+        {
+            // Lustre de secours (sans modèle) : une boule lumineuse au centre.
+            var bulb = GameArt.Prim(PrimitiveType.Sphere, go.transform, Vector3.zero, Vector3.one * 0.16f, flame);
+            glow = bulb.GetComponent<Renderer>();
+        }
         foreach (var c in go.GetComponentsInChildren<Collider>()) Object.Destroy(c);
-        glow = bulb.GetComponent<Renderer>();
         if (headroom > 0f)
         {
             // Du plafond au bas du lustre, à sa taille d'origine : la tige, puis le modèle sous le point d'accroche.
@@ -439,11 +446,59 @@ public static partial class WorldBuilder
         if (scale != 1f) go.transform.localScale = Vector3.one * scale;
         if (pivot != null) go.transform.localPosition = Vector3.down * (ChandelierDrop * scale);
         else go.transform.localPosition = ceilingPos + Vector3.down * (ChandelierDrop * scale);
-        var l = AddLight(go.transform, Vector3.down * 0.3f, tint ?? new Color(1f, 0.78f, 0.55f), intensity, range);
+        // Lumière au milieu de l'anneau, à hauteur des flammes ; blanche comme celle des bougies (rouge dans une Tour rouge).
+        var l = AddLight(go.transform, lightAt, tint ?? CandleLightColor, intensity, range);
         // V0.7.20 : lumière de bougies, vacillante.
         var flicker = go.AddComponent<FlickerLight>();
         flicker.Init(l, glow, false);
         flicker.Candle();
+    }
+
+    static readonly Color CandleLightColor = new Color(1f, 0.95f, 0.85f);
+
+    // Sommets des 17 bougies du modèle Meshy "Lustre", dans son repère d'import (debout, en mètres, à sa taille d'origine), relevés
+    // sur le maillage (cire claire de la texture, autour de l'anneau). Deux bougeoirs de l'anneau sont vides.
+    static readonly Vector3[] ChandelierCandles =
+    {
+        new Vector3(-0.772f, -0.165f, -0.176f), new Vector3(-0.629f, -0.157f, -0.449f), new Vector3(-0.439f, -0.162f, -0.654f),
+        new Vector3(-0.197f, -0.156f, -0.778f), new Vector3(0.042f, -0.162f, -0.797f), new Vector3(0.292f, -0.157f, -0.738f),
+        new Vector3(0.540f, -0.156f, -0.574f), new Vector3(0.707f, -0.166f, -0.389f), new Vector3(0.792f, -0.155f, 0.008f),
+        new Vector3(0.709f, -0.168f, 0.370f), new Vector3(0.535f, -0.168f, 0.606f), new Vector3(0.249f, -0.169f, 0.759f),
+        new Vector3(-0.032f, -0.167f, 0.794f), new Vector3(-0.292f, -0.169f, 0.745f), new Vector3(-0.522f, -0.168f, 0.602f),
+        new Vector3(-0.685f, -0.172f, 0.383f), new Vector3(-0.777f, -0.171f, 0.187f),
+    };
+    // Rotation et échelle d'import du FBX (tourné de -90° en X, en centimètres).
+    static readonly Quaternion ChandelierImportRotation = Quaternion.Euler(270f, 0f, 0f);
+    const float ChandelierImportScale = 100f;
+    // Flamme d'une bougie du lustre (repère d'import) : largeur, hauteur, et centre sous le sommet de la bougie (elle le recouvre).
+    const float ChandelierFlameWidth = 0.06f, ChandelierFlameHeight = 0.11f, ChandelierFlameDrop = 0.03f;
+
+    // Une flamme qui vacille (avec sa pointe qui danse) sur chaque bougie du lustre ; 'lightAt' : centre de l'anneau, à hauteur des
+    // flammes (repère du lustre). Toutes s'éteignent avec la première (Couvre Feu : FlickerLight), qui est retournée.
+    static Renderer AddChandelierFlames(Transform chandelier, Transform mesh, Material mat, out Vector3 lightAt)
+    {
+        Renderer first = null;
+        Vector3 sum = Vector3.zero;
+        foreach (Vector3 top in ChandelierCandles)
+        {
+            Vector3 Raw(Vector3 p) => Quaternion.Inverse(ChandelierImportRotation) * p / ChandelierImportScale;
+            Vector3 center = mesh.TransformPoint(Raw(top + Vector3.down * ChandelierFlameDrop));
+            // Mètres (monde) par mètre du modèle d'origine, ramenés au repère du lustre.
+            float k = (mesh.TransformPoint(Raw(top)) - mesh.TransformPoint(Raw(top + Vector3.down * 0.1f))).magnitude / 0.1f
+                / Mathf.Max(0.0001f, chandelier.lossyScale.y);
+            // V0.7.27 : une flamme en goutte (avant : une sphère).
+            var f = GameArt.MeshObject("Flamme", chandelier, CandleFlameDance.FlameMesh, mat);
+            f.transform.localPosition = chandelier.InverseTransformPoint(center);
+            f.transform.localScale = new Vector3(ChandelierFlameWidth, ChandelierFlameHeight, ChandelierFlameWidth) * k;
+            var r = f.GetComponent<Renderer>();
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            CandleFlameDance.Add(f, mat, leader: first);
+            if (first == null) first = r;
+            sum += f.transform.localPosition;
+        }
+        // Au centre de l'anneau (pas sur une bougie), un peu au-dessus des flammes.
+        lightAt = sum / ChandelierCandles.Length + Vector3.up * 0.1f;
+        return first;
     }
 
     // ---------- Torches (V0.7.13, Château) ----------
@@ -453,6 +508,11 @@ public static partial class WorldBuilder
     // V0.7.20 (Note 03) : plus de flamme en boule lumineuse au-dessus de la torche : le bout du modèle (sa flamme sculptée,
     // Resources/Art/Decor/TorcheBout, découpée dans le modèle Meshy) devient blanc lumineux, comme un néon, et éclaire autour.
     // (Note 08) : volume doublé.
+    const float TorchTipBase = 0.28f, TorchTipWidth = 0.45f, TorchTipLength = 0.6f;
+    // Descente de la flamme dans la coupe (repère du maillage Meshy, axe Z vers le haut) : sa base (0,00462) passe juste sous le bord
+    // de la coupe (0,00423).
+    const float TorchFlameDrop = 0.00045f;
+
     static void AddTorch(Transform parent, Vector3 pos, Vector3 facing, bool onWall, System.Random rnd)
     {
         var go = new GameObject("Torche");
@@ -475,14 +535,28 @@ public static partial class WorldBuilder
             Mesh tipMesh = Resources.Load<Mesh>("Art/Decor/TorcheBout");
             if (mf != null && tipMesh != null)
             {
+                // La torche sans sa flamme sculptée (grise, elle scintillait au travers de la flamme blanche qui vacille) : seule
+                // la coupe reste, la flamme blanche s'y pose (Resources/Art/Decor/TorcheSansFlamme, découpée dans le modèle Meshy).
+                Mesh bare = Resources.Load<Mesh>("Art/Decor/TorcheSansFlamme");
+                if (bare != null) mf.sharedMesh = bare;
+                // La flamme est portée par un pivot en son centre (le maillage a son origine au pied de la torche : sans pivot, elle
+                // se déplaçait en vacillant, et sa pointe avec elle). Elle est descendue dans la coupe, sa base juste sous le bord.
+                Vector3 flameCenter = tipMesh.bounds.center;
                 var tip = new GameObject("BoutLumineux");
                 tip.transform.SetParent(mf.transform, false);
-                tip.AddComponent<MeshFilter>().sharedMesh = tipMesh;
-                bulb = tip.AddComponent<MeshRenderer>();
+                tip.transform.localPosition = flameCenter + Vector3.back * TorchFlameDrop;
+                var flameMesh = new GameObject("Flamme");
+                flameMesh.transform.SetParent(tip.transform, false);
+                flameMesh.transform.localPosition = -flameCenter;
+                flameMesh.AddComponent<MeshFilter>().sharedMesh = tipMesh;
+                bulb = flameMesh.AddComponent<MeshRenderer>();
                 bulb.sharedMaterial = glow;
                 bulb.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 Bounds tb = bulb.bounds;
                 lightAt = go.transform.InverseTransformPoint(tb.center) + new Vector3(0f, 0.1f, onWall ? 0.25f : 0f);
+                // Flamme qui vacille, avec une petite pointe qui danse (comme les bougies) ; la flamme blanche est déjà effilée :
+                // la pointe, plus fine, la prolonge par son sommet.
+                CandleFlameDance.Add(tip, glow, TorchTipBase, TorchTipWidth, TorchTipLength);
             }
             else lightAt = new Vector3(0f, top + 0.2f, onWall ? 0.5f : 0f);
             if (!onWall)

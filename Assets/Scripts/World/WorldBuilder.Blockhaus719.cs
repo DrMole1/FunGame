@@ -530,7 +530,7 @@ public static partial class WorldBuilder
                 if (!m.InGrid(pc.x, pc.y) || m.RoomAt(pc.x, pc.y) != room) continue;
                 Vector3 at = mid + n * (PlinthRelief * 0.5f) + Vector3.up * (PlinthHeight * 0.5f);
                 float full = len + PlinthRelief * 2f;
-                f.finish.grey.Box(at, alongZ ? new Vector3(PlinthRelief, PlinthHeight, full) : new Vector3(full, PlinthHeight, PlinthRelief), 1f);
+                GreyBox(f.finish, at, alongZ ? new Vector3(PlinthRelief, PlinthHeight, full) : new Vector3(full, PlinthHeight, PlinthRelief));
             }
 
         for (int r = 0; r < H; r++)

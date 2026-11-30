@@ -535,8 +535,9 @@ public static class Lockers
     }
 
     // 'front' : milieu du bas de la face avant ; les portes regardent vers 'facing'.
-    // 'set' : 0 (Vestiaire) ou 1 (Control Room) ; ses portes portent les numéros set * 3 à set * 3 + 2.
-    public static void Build(Transform parent, Vector3 front, Vector3 facing, System.Action<Vector3, Vector3> box, int set = 0)
+    // 'set' : 0 (Vestiaire) ou 1 (Control Room) ; ses portes portent les numéros set * 3 à set * 3 + 2. 'set' < 0 : casier de décor
+    // (Bureau L.I.V.), aux portes fixes, ouvertes de 'ajar' degrés (une valeur par porte, de gauche à droite vue de face).
+    public static void Build(Transform parent, Vector3 front, Vector3 facing, System.Action<Vector3, Vector3> box, int set = 0, float[] ajar = null)
     {
         var holder = new GameObject("Casiers").transform;
         holder.SetParent(parent, false);
@@ -587,6 +588,16 @@ public static class Lockers
         {
             // Charnière à gauche de chaque compartiment (vu de face).
             Vector3 hinge = new Vector3(-Width * 0.5f + i * w + Post, doorBottom, 0.015f);
+            if (set < 0)
+            {
+                // Casier de décor : portes fixes (fermées ou entrouvertes de 'ajar' degrés), sans état ni Cassette.
+                var still = new GameObject("PorteCasierDecor" + (i + 1)).transform;
+                still.SetParent(holder, false);
+                still.localPosition = hinge;
+                still.localRotation = Quaternion.Euler(0f, -(ajar != null && i < ajar.Length ? ajar[i] : 0f), 0f);
+                LockerDoor.BuildLeaf(still, w - Post * 2f, doorTop - doorBottom, paint);
+                continue;
+            }
             LockerDoor.Create(holder, set * Count + i, hinge, w - Post * 2f, doorTop - doorBottom, paint);
             int door = set * Count + i;
             compartments[door] = holder.TransformPoint(new Vector3(-Width * 0.5f + (i + 0.5f) * w, doorBottom + 0.005f, -Depth * 0.45f));
@@ -621,8 +632,17 @@ public class LockerDoor : Interactable
         go.transform.localPosition = hinge;
         var door = go.AddComponent<LockerDoor>();
         door.Index = index;
+        BuildLeaf(go.transform, width, height, paint);
+        doors[index] = door;
+        door.SetOpen(GameSession.LockerOpen(index), false);
+        return door;
+    }
+
+    // Battant d'une porte de casier (modèle PorteCasier, sinon en tôle), sa charnière à l'origine de 'hinge', avec sa collision.
+    public static Transform BuildLeaf(Transform hinge, float width, float height, Material paint)
+    {
         var leaf = new GameObject("Battant").transform;
-        leaf.SetParent(go.transform, false);
+        leaf.SetParent(hinge, false);
         leaf.localPosition = new Vector3(width * 0.5f, height * 0.5f, 0f);
         var model = GameArt.SpawnModel("Decor/PorteCasier", leaf, height);
         if (model != null)
@@ -646,9 +666,7 @@ public class LockerDoor : Interactable
         }
         var col = leaf.gameObject.AddComponent<BoxCollider>();
         col.size = new Vector3(width, height, 0.03f);
-        doors[index] = door;
-        door.SetOpen(GameSession.LockerOpen(index), false);
-        return door;
+        return leaf;
     }
 
     static void Part(Transform parent, Vector3 pos, Vector3 size, Material mat)
@@ -663,7 +681,8 @@ public class LockerDoor : Interactable
         if (value != open && animate)
         {
             if (value) GameAudio.Play3D("locker_open", transform.position + Vector3.up, 1f, 15f, 0.05f);
-            else GameAudio.Play3D("door", transform.position + Vector3.up, 0.45f, 12f, 0.08f, 1.35f);
+            // V0.7.27 (Note 09) : à la fermeture, le même son Ouvrir_Casier, plus grave.
+            else GameAudio.Play3D("locker_open", transform.position + Vector3.up, 1f, 15f, 0.05f, 0.78f);
         }
         open = value;
         if (!animate) angle = open ? OpenAngle : 0f;

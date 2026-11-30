@@ -6,7 +6,7 @@ using UnityEngine;
 // À 99 de faim ou moins, la gamelle d'un Hub devient interactive : un clic rend 20 de faim (moins s'il n'a pas si faim)
 // contre autant de croquettes prises dans la gamelle commune (rien n'est écrit sur l'Écran des Logs). Il mange 0,8 seconde,
 // baissé vers la gamelle, après un aboiement ; il ne peut ni bouger, ni sauter, ni danser, ni poser ou ramasser d'objet.
-// Messages : EA|faim -> EK|faim (0 : refusé, gamelle vide)    joueur -> hôte -> joueur : se nourrir à la gamelle
+// Messages : EA|faim -> EM|faim (0 : refusé, gamelle vide)    joueur -> hôte -> joueur : se nourrir à la gamelle
 public partial class GameSession
 {
     float hungerTimer, starveTimer, eatUntil = -1f;
@@ -91,10 +91,10 @@ public partial class GameSession
                     cash -= given;
                     BroadcastState();
                 }
-                net.ToPeer(from, "EK|" + given);
+                net.ToPeer(from, "EM|" + given);   // V0.7.27 : EM (EK, déjà pris par le son de mise à mort, était intercepté ici)
                 return true;
             }
-            case "EK" when f.Length >= 2:
+            case "EM" when f.Length >= 2:
                 StartEating(NetworkGame.I(f[1]));
                 return true;
         }

@@ -395,6 +395,8 @@ public class HeavyModelImport : AssetPostprocessor
         // V0.7.10 : nouvelle Balise (pion d'échecs, posée en nombre) et clef de jouet dans le dos de chaque Pion.
         { "Balise", 12000 },
         { "ClefPion", 3000 },
+        // Cadre des tableaux larges (images 2:1) des Châteaux : bordure d'épaisseur égale sur les quatre côtés.
+        { "CadreLarge", 6000 },
     };
 
     // Le maillage doit être lisible à l'import pour être réduit.

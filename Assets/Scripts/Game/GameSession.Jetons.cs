@@ -7,7 +7,7 @@ using UnityEngine;
 //   tunnel, toboggan ni surface solide jusqu'à elle (joueurs, entités et objets posés au sol ne comptent pas) : il fonce dessus
 //   (vitesse du joueur x 3,2) ; arrivé, la Balise éclate (si elle a été ramassée entre-temps, rien n'est cassé).
 // - Pendant qu'un Jeton Noir se déplace, poser une Balise ne déclenche aucun autre déplacement ; deux Jetons qui se heurtent s'arrêtent.
-// - En chemin : un joueur percuté perd 50 PV et est projeté au loin ; une autre Balise éclate ; tout autre objet posé au sol explose et
+// - En chemin : un joueur percuté perd 60 PV (V0.7.27) et est projeté au loin ; une autre Balise éclate ; tout autre objet posé au sol explose et
 //   disparaît ; une entité Cauchemar, Sanction ou Normale explose et disparaît (Cauchemar et Sanction : membres en éclats, sans sang)
 //   et réapparaît ailleurs 1 min 30 plus tard.
 // Messages : QB|jeton|balise (gonflement), QM|jeton|x|y|z|balise (départ), QS|jeton|x|y|z (arrêt), QX|appareil|0 ou 1|jeton (Balise

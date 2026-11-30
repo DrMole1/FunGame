@@ -21,6 +21,8 @@ public enum DeviceKind : byte
     Metronome = 140, SuperBalle = 141, Notice = 142, Journal1 = 143, Journal5 = 147, SacOs = 150, SacOsPlein = 165,
     // V0.7.24 (17.4, S3) : Cassette VHS posée (dans un casier de la Control Room au début de la partie).
     Cassette = 148,
+    // V0.7.27 (17.4, S4) : Liste des Sujets posée (dans un casier du Vestiaire au début de la partie).
+    ListeSujets = 149,
 }
 
 // Balise (GDD 7.1) : petite borne posée au sol, ramassable. La Balise du Hub, plus grande, ne se ramasse pas : elle est
@@ -45,7 +47,8 @@ public class Beacon : Interactable
     public const float MetronomeHeight = 0.6f, SuperBallSize = 1.4f, BagHeight = 0.65f;
     // V0.7.24 : Cassette VHS couchée à plat (19 x 10 x 2,5 cm, un peu agrandie pour rester visible).
     public const float CassetteLength = 0.28f, CassetteThickness = 0.04f;
-    public static bool IsPaperKind(DeviceKind kind) => kind == DeviceKind.Notice || kind >= DeviceKind.Journal1 && kind <= DeviceKind.Journal5;
+    public static bool IsPaperKind(DeviceKind kind) => kind == DeviceKind.Notice || kind >= DeviceKind.Journal1 && kind <= DeviceKind.Journal5
+        || kind == DeviceKind.ListeSujets;
     public static bool IsBagKind(DeviceKind kind) => kind >= DeviceKind.SacOs && kind <= DeviceKind.SacOsPlein;
     static readonly Color ChargedTint = Color.white, DischargedTint = new Color(0.42f, 0.42f, 0.46f);
 
@@ -100,6 +103,7 @@ public class Beacon : Interactable
         if (kind == DeviceKind.SuperBalle) return ItemType.SuperBalle;
         if (kind == DeviceKind.Notice) return ItemType.Notice;
         if (kind == DeviceKind.Cassette) return ItemType.Cassette;
+        if (kind == DeviceKind.ListeSujets) return ItemType.ListeSujets;
         if (kind >= DeviceKind.CanardColore && kind <= LastKind) return ItemType.CanardColore + (kind - DeviceKind.CanardColore + 1);
         switch (kind)
         {
@@ -131,6 +135,7 @@ public class Beacon : Interactable
         if (item == ItemType.SuperBalle) return DeviceKind.SuperBalle;
         if (item == ItemType.Notice) return DeviceKind.Notice;
         if (item == ItemType.Cassette) return DeviceKind.Cassette;
+        if (item == ItemType.ListeSujets) return DeviceKind.ListeSujets;
         for (var k = DeviceKind.Beacon; k <= DeviceKind.Canard; k++) if (ItemOf(k) == item) return k;
         return DeviceKind.Beacon;
     }

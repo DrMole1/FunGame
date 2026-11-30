@@ -10,20 +10,24 @@ using UnityEngine;
 // à l'encre blanche comme le texte (rester assis : glyphe 1 ; aboyer : glyphe 3 ; aller à la niche : glyphe 2).
 // V0.7.11 : la même planche sert à la Notice du Hub II (7.17 : même modèle, texte "Pour porter les os." et l'image Notice), et
 // une feuille de journal, sans plaque, sert aux vieux Journaux J1 à J5 (17.5 : texte manuscrit à l'encre noire).
-public enum DocumentKind { Protocole = 0, Notice = 1, Journal1 = 2, Journal2 = 3, Journal3 = 4, Journal4 = 5, Journal5 = 6 }
+// V0.7.27 (17.4, S4) : la Liste des Sujets, sur la planche du Protocole (encre blanche sur la feuille noircie), en 7 (3 bits réseau).
+public enum DocumentKind { Protocole = 0, Notice = 1, Journal1 = 2, Journal2 = 3, Journal3 = 4, Journal4 = 5, Journal5 = 6, ListeSujets = 7 }
 
 public static class ProtocolBoard
 {
     public static bool IsDocument(ItemType type) => type == ItemType.Protocole || Items.IsReadable(type);
 
     public static DocumentKind KindOf(ItemType type) =>
-        type == ItemType.Notice ? DocumentKind.Notice : Items.IsJournal(type) ? DocumentKind.Journal1 + (type - ItemType.Journal1) : DocumentKind.Protocole;
+        type == ItemType.Notice ? DocumentKind.Notice : Items.IsJournal(type) ? DocumentKind.Journal1 + (type - ItemType.Journal1)
+        : type == ItemType.ListeSujets ? DocumentKind.ListeSujets : DocumentKind.Protocole;
 
-    static bool IsJournal(DocumentKind kind) => kind >= DocumentKind.Journal1;
+    static bool IsJournal(DocumentKind kind) => kind >= DocumentKind.Journal1 && kind <= DocumentKind.Journal5;
     // Plaque : largeur x hauteur (m), le papier un peu plus petit.
     public const float Width = 0.4f, Height = 0.58f, Thickness = 0.012f;
     // Feuille (proportions de la texture Meshy, 760 x 1084).
     const float PaperW = 0.33f, PaperH = 0.47f;
+    // Surface où le texte peut s'écrire : il commence à 3,5 cm du bord gauche et 4,5 cm du haut ; 3 cm de marge à droite et en bas.
+    public const float PageWidth = PaperW - 0.035f - 0.03f, PageHeight = PaperH - 0.045f - 0.03f;
     // Taille des caractères, réduite si la plus longue ligne (selon la langue) dépasse FitChars caractères.
     public const float TextSize = 0.0042f;
     const int FitChars = 30;
@@ -69,6 +73,7 @@ public static class ProtocolBoard
     public static string Text(DocumentKind kind)
     {
         if (kind == DocumentKind.Notice) return Loc.T("Pour porter les os.");
+        if (kind == DocumentKind.ListeSujets) return SubjectList.Text();
         if (IsJournal(kind)) return Journals.Text(kind - DocumentKind.Journal1);
         return Text();
     }
@@ -118,7 +123,8 @@ public static class ProtocolBoard
             journalPaper = sheetMat != null ? new Material(sheetMat) { name = "PapierJournal", color = new Color(0.86f, 0.76f, 0.58f) }
                                             : GameArt.Lit("PapierJournal", new Color(0.8f, 0.7f, 0.52f), null, 0.05f);
         }
-        var root = new GameObject(kind == DocumentKind.Protocole ? "Protocole" : kind == DocumentKind.Notice ? "Notice" : "Journal");
+        var root = new GameObject(kind == DocumentKind.Protocole ? "Protocole" : kind == DocumentKind.Notice ? "Notice"
+            : kind == DocumentKind.ListeSujets ? "ListeSujets" : "Journal");
         root.transform.SetParent(parent, false);
         root.transform.localScale = Vector3.one * scale;
         var t = root.transform;
@@ -211,7 +217,19 @@ public class ProtocolText : MonoBehaviour
         if (text == null) return;
         text.text = ProtocolBoard.Text(kind);
         text.characterSize = ProtocolBoard.SizeFor(text.text, kind);
+        if (kind == DocumentKind.ListeSujets) FitInPage();
         PlaceGlyphs();
+    }
+
+    // V0.7.27 (Note 16) : la Liste des Sujets, longue, est mesurée une fois écrite, et réduite pour tenir entièrement dans la page
+    // (marges comprises), quelle que soit la langue.
+    void FitInPage()
+    {
+        var r = text.GetComponent<MeshRenderer>();
+        Vector3 size = r.localBounds.size;
+        if (size.x < 1e-5f || size.y < 1e-5f) return;
+        float k = Mathf.Min(ProtocolBoard.PageWidth / size.x, ProtocolBoard.PageHeight / size.y);
+        if (k < 1f) text.characterSize *= k;
     }
 
     // Une TextMesh mesure, en unités locales, son avance en pixels (à sa taille de police) x characterSize x 0,1. Le texte est

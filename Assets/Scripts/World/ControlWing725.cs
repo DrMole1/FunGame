@@ -4,7 +4,7 @@ using UnityEngine;
 // V0.7.25 (chapitre 17.3, Notes 05 et 06) :
 // - Control Room : deux groupes de 4 tuyaux d'épaisseurs différentes, du sol au plafond (schéma de la Note 05).
 // - Vestiaire (3,5 m de haut, 5 m de large, 12 m de long) : sol de la couleur de celui de la Control Room, plinthes grises (comme
-//   celles des Blockhaus), taches grises et noires sur les murs, tuyaux au plafond d'un bout à l'autre, vieux bancs en bois (Meshy) du
+//   celles des Blockhaus), taches noires sur les murs, tuyaux au plafond d'un bout à l'autre, vieux bancs en bois (Meshy) du
 //   côté des casiers et de l'Ascenseur, penderies et cintres (Meshy) où pendent les costumes vides des 8 skins (CostumeArt).
 public static partial class ControlWing
 {
@@ -41,6 +41,8 @@ public static partial class ControlWing
 
     // ---------- Vestiaire ----------
 
+    const float LiftPlinthTuck = 0.04f;
+
     static void DressVestiaire(Transform wing, float x0, float x1, float z, float hw, float h, float zLiftA, float zLiftB, System.Action<Vector3, Vector3> box)
     {
         float zn = z + hw, zs = z - hw;
@@ -56,8 +58,10 @@ public static partial class ControlWing
             if (b - a > 0.05f) Deco(wing, new Vector3(wx + inward * pr * 0.5f, ph * 0.5f, (a + b) * 0.5f), new Vector3(pr, ph, b - a), plinth);
         }
         RunX(x0, x1, zs, 1f);
-        RunX(x0, zLiftA, zn, -1f);
-        RunX(zLiftB, x1, zn, -1f);
+        // De part et d'autre de l'Ascenseur, la plinthe entre de 4 cm dans le montant de l'encadrement noir : avant, son bout était dans
+        // le plan même de la face intérieure du montant, et les deux scintillaient au ras de l'ouverture.
+        RunX(x0, zLiftA - LiftPlinthTuck, zn, -1f);
+        RunX(zLiftB + LiftPlinthTuck, x1, zn, -1f);
         RunZ(zs + pr, z - DoorWidth * 0.5f, x0, 1f);
         RunZ(z + DoorWidth * 0.5f, zn - pr, x0, 1f);
         RunZ(zs + pr, z - OfficeDoorWidth * 0.5f, x1, -1f);
@@ -93,15 +97,15 @@ public static partial class ControlWing
         box(at + Quaternion.Euler(0f, yaw, 0f) * b.center, new Vector3(Mathf.Abs(size.x), b.size.y, Mathf.Abs(size.z)));
     }
 
-    // Taches grises et noires sur les murs (décalques, comme les traces de sang), loin des portes et des casiers.
+    // Taches noires sur les murs (décalques, comme les traces de sang), loin des portes et des casiers. Plus de taches grises : non
+    // éclairées, elles ressortaient en blanc dans le Vestiaire sombre (le tirage est gardé : les taches noires restent à leur place).
     static void Stains(Transform parent, float x0, float x1, float z, float hw, float h, float liftA, float liftB)
     {
         var rnd = new System.Random(1985);
         float zn = z + hw, zs = z - hw;
         var atlas = StainAtlas();
-        Material grey = new Material(Shader.Find("Sprites/Default")) { name = "TachesGrises", mainTexture = atlas, color = new Color(0.32f, 0.31f, 0.29f, 0.85f) };
-        Material black = new Material(Shader.Find("Sprites/Default")) { name = "TachesNoires", mainTexture = atlas, color = new Color(0.03f, 0.03f, 0.03f, 0.8f) };
-        var greyMesh = new MeshBuilder();
+        // V0.7.27 (Note 11) : moins noires (gris très sombre, plus transparentes).
+        Material black = new Material(Shader.Find("Sprites/Default")) { name = "TachesNoires", mainTexture = atlas, color = new Color(0.1f, 0.1f, 0.095f, 0.62f) };
         var blackMesh = new MeshBuilder();
         for (int k = 0, placed = 0; k < 200 && placed < 26; k++)
         {
@@ -128,39 +132,72 @@ public static partial class ControlWing
                 normal = west ? Vector3.right : Vector3.left;
                 right = west ? Vector3.back : Vector3.forward;
             }
-            int cell = rnd.Next(4);
-            Vector2 uv0 = new Vector2((cell % 2) * 0.5f, (cell / 2) * 0.5f);
+            int cell = rnd.Next(StainShapes);   // V0.7.27 (Note 11) : 7 formes (avant : 4)
+            Vector2 uv0 = new Vector2((cell % StainGrid) * StainUv, (cell / StainGrid) * StainUv);
             float w = size * (0.7f + (float)rnd.NextDouble() * 0.6f) * 0.5f, hh = size * 0.5f;
             Vector3 up = Vector3.up;
-            var mb = rnd.NextDouble() < 0.45 ? blackMesh : greyMesh;
-            mb.Quad(c - right * w - up * hh, c + right * w - up * hh, c + right * w + up * hh, c - right * w + up * hh, normal,
-                uv0, uv0 + new Vector2(0.5f, 0f), uv0 + new Vector2(0.5f, 0.5f), uv0 + new Vector2(0f, 0.5f));
             placed++;
+            if (rnd.NextDouble() >= 0.45) continue;   // (ancienne tache grise)
+            blackMesh.Quad(c - right * w - up * hh, c + right * w - up * hh, c + right * w + up * hh, c - right * w + up * hh, normal,
+                uv0, uv0 + new Vector2(StainUv, 0f), uv0 + new Vector2(StainUv, StainUv), uv0 + new Vector2(0f, StainUv));
         }
-        if (!greyMesh.IsEmpty) GameArt.MeshObject("TachesGrises", parent, greyMesh.Build("TachesGrises"), grey);
         if (!blackMesh.IsEmpty) GameArt.MeshObject("TachesNoires", parent, blackMesh.Build("TachesNoires"), black);
     }
 
     static Texture2D stainAtlas;
+    const int StainShapes = 7, StainGrid = 3;
+    const float StainUv = 1f / StainGrid;
 
-    // Quatre taches (2 x 2) : une masse irrégulière aux bords rongés, des coulures vers le bas, des moucheture autour.
+    // Sept taches (grille de 3 x 3 cases) : les quatre d'origine (une masse irrégulière aux bords rongés, des coulures vers le bas,
+    // des mouchetures autour), et V0.7.27 (Note 11) trois autres formes : une auréole d'humidité étalée en largeur, une colonie de
+    // moisissure en petites taches rondes, une longue traînée qui coule du haut. Toutes s'effacent en dégradé vers leurs contours.
     static Texture2D StainAtlas()
     {
         if (stainAtlas != null) return stainAtlas;
-        const int size = 256, cell = 128;
+        const int cell = 128, size = cell * StainGrid;
         var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "TachesMurs", wrapMode = TextureWrapMode.Clamp };
         var px = new Color32[size * size];
         var rnd = new System.Random(77);
-        for (int k = 0; k < 4; k++)
+        for (int k = 0; k < StainShapes; k++)
         {
-            int ox = (k % 2) * cell, oy = (k / 2) * cell;
+            int ox = (k % StainGrid) * cell, oy = (k / StainGrid) * cell;
             var blobs = new List<Vector3>();
-            int n = 4 + rnd.Next(5);
-            for (int b = 0; b < n; b++)
-                blobs.Add(new Vector3(40f + (float)rnd.NextDouble() * 48f, 50f + (float)rnd.NextDouble() * 40f, 10f + (float)rnd.NextDouble() * 22f));
             var drips = new List<Vector3>();
-            int d = 2 + rnd.Next(4);
-            for (int b = 0; b < d; b++) drips.Add(new Vector3(30f + (float)rnd.NextDouble() * 68f, 6f + (float)rnd.NextDouble() * 50f, 1.5f + (float)rnd.NextDouble() * 3f));
+            float dripTop = 70f;
+            if (k < 4)
+            {
+                int n = 4 + rnd.Next(5);
+                for (int b = 0; b < n; b++)
+                    blobs.Add(new Vector3(40f + (float)rnd.NextDouble() * 48f, 50f + (float)rnd.NextDouble() * 40f, 10f + (float)rnd.NextDouble() * 22f));
+                int d = 2 + rnd.Next(4);
+                for (int b = 0; b < d; b++) drips.Add(new Vector3(30f + (float)rnd.NextDouble() * 68f, 6f + (float)rnd.NextDouble() * 50f, 1.5f + (float)rnd.NextDouble() * 3f));
+            }
+            else if (k == 4)
+            {
+                // Auréole d'humidité : une bande large et basse de masses aplaties, quelques coulures courtes.
+                for (int b = 0; b < 9; b++)
+                    blobs.Add(new Vector3(18f + b * 11.5f + (float)rnd.NextDouble() * 6f, 58f + (float)rnd.NextDouble() * 16f, 9f + (float)rnd.NextDouble() * 9f));
+                for (int b = 0; b < 4; b++) drips.Add(new Vector3(24f + (float)rnd.NextDouble() * 80f, 30f + (float)rnd.NextDouble() * 22f, 1.5f + (float)rnd.NextDouble() * 2f));
+                dripTop = 60f;
+            }
+            else if (k == 5)
+            {
+                // Moisissure : une grappe de petites taches rondes, plus serrées au centre.
+                for (int b = 0; b < 26; b++)
+                {
+                    float r = (float)rnd.NextDouble(), ang = (float)rnd.NextDouble() * Mathf.PI * 2f;
+                    float dist = r * r * 44f;
+                    blobs.Add(new Vector3(64f + Mathf.Cos(ang) * dist, 64f + Mathf.Sin(ang) * dist, 3.5f + (float)rnd.NextDouble() * (9f - dist * 0.1f)));
+                }
+            }
+            else
+            {
+                // Longue traînée : une petite masse en haut, d'où coulent deux ou trois longues traînées jusqu'en bas.
+                for (int b = 0; b < 3; b++)
+                    blobs.Add(new Vector3(52f + (float)rnd.NextDouble() * 24f, 100f + (float)rnd.NextDouble() * 12f, 8f + (float)rnd.NextDouble() * 8f));
+                for (int b = 0; b < 3; b++) drips.Add(new Vector3(48f + (float)rnd.NextDouble() * 32f, 8f + (float)rnd.NextDouble() * 20f, 2f + (float)rnd.NextDouble() * 3f));
+                dripTop = 104f;
+            }
             float seed = (float)rnd.NextDouble() * 100f;
             for (int y = 0; y < cell; y++)
                 for (int x = 0; x < cell; x++)
@@ -174,18 +211,20 @@ public static partial class ControlWing
                     // Coulures : sous la masse, de fines traînées verticales qui s'amincissent.
                     foreach (var dr in drips)
                     {
-                        if (y > 70f || y < dr.y) continue;
-                        float t = (70f - y) / (70f - dr.y);
+                        if (y > dripTop || y < dr.y) continue;
+                        float t = (dripTop - y) / (dripTop - dr.y);
                         float wdt = dr.z * (1f - t * 0.7f);
-                        field += Mathf.Exp(-((x - dr.x) * (x - dr.x)) / (wdt * wdt)) * 0.9f;
+                        field += Mathf.Exp(-((x - dr.x) * (x - dr.x)) / (wdt * wdt)) * 0.9f * (1f - t * 0.5f);
                     }
                     float noise = Mathf.PerlinNoise(seed + x * 0.09f, seed + y * 0.09f) * 0.8f + Mathf.PerlinNoise(seed + x * 0.31f, y * 0.31f) * 0.4f;
-                    float a = Mathf.Clamp01((field * (0.55f + noise) - 0.45f) * 1.8f);
+                    // V0.7.27 (Note 11) : opacité en dégradé progressif vers les contours (avant : un bord presque net).
+                    float a = Mathf.Clamp01((field * (0.55f + noise) - 0.18f) / 1.1f);
+                    a = a * a * (3f - 2f * a);
                     // Bord de la case transparent (aucun bord net).
-                    float edge = Mathf.Min(Mathf.Min(x, cell - 1 - x), Mathf.Min(y, cell - 1 - y)) / 8f;
+                    float edge = Mathf.Min(Mathf.Min(x, cell - 1 - x), Mathf.Min(y, cell - 1 - y)) / 16f;
                     a *= Mathf.Clamp01(edge);
                     // Mouchetures.
-                    if (rnd.NextDouble() < 0.0015) a = Mathf.Max(a, 0.7f);
+                    if (rnd.NextDouble() < 0.0015) a = Mathf.Max(a, 0.45f * Mathf.Clamp01(edge));
                     byte l = (byte)(200 + (int)(noise * 40f));
                     px[(oy + y) * size + ox + x] = new Color32(l, l, l, (byte)(a * 255f));
                 }

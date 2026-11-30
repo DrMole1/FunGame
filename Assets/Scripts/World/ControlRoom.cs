@@ -762,6 +762,31 @@ public class LivDoor : Interactable
     // 'hinge' : pied de la charnière (côté nord de l'ouverture) ; fermée, la porte s'étend vers le sud.
     // V0.7.26 (Note 11) : vieille porte de bureau en bois orangé, une fenêtre étroite à cadre noir, un petit écriteau ocre où
     // "L.I.V." est écrit à la main, en blanc (plus de lettres lumineuses en relief).
+    // Écriteau ocre (largeur, hauteur) ; le texte en occupe au plus 70 %, incliné de 3°.
+    const float SignWidth = 0.24f, SignHeight = 0.06f, SignFill = 0.7f, SignTilt = 3f;
+
+    // Taille de caractère pour que 'text' tienne dans maxW x maxH une fois incliné de 'tilt' degrés (mesure faite à part, droite).
+    static float FitCharSize(TextMesh text, float maxW, float maxH, float tilt)
+    {
+        var probe = new GameObject("MesureTexte");
+        var t = probe.AddComponent<TextMesh>();
+        t.font = text.font;
+        t.fontSize = text.fontSize;
+        t.characterSize = text.characterSize;
+        t.anchor = text.anchor;
+        t.alignment = text.alignment;
+        t.richText = text.richText;
+        t.text = text.text;
+        probe.GetComponent<MeshRenderer>().sharedMaterial = text.GetComponent<MeshRenderer>().sharedMaterial;
+        Vector3 size = probe.GetComponent<MeshRenderer>().bounds.size;
+        Object.DestroyImmediate(probe);
+        if (size.x < 1e-5f || size.y < 1e-5f) return text.characterSize;
+        float a = tilt * Mathf.Deg2Rad, cos = Mathf.Cos(a), sin = Mathf.Abs(Mathf.Sin(a));
+        // Encombrement du rectangle incliné.
+        float w = size.x * cos + size.y * sin, h = size.x * sin + size.y * cos;
+        return text.characterSize * Mathf.Min(maxW / w, maxH / h);
+    }
+
     public static LivDoor Create(Transform parent, Vector3 hinge, float width, float height)
     {
         var go = new GameObject("PorteLIV");
@@ -789,7 +814,7 @@ public class LivDoor : Interactable
         }
         // Écriteau ocre au-dessus de la fenêtre (côté Vestiaire, -X), "L.I.V." écrit à la main en blanc.
         float py = wy + wh * 0.5f + 0.13f;
-        Part(go.transform, new Vector3(-(thick * 0.5f + 0.006f), py, wz), new Vector3(0.01f, 0.06f, 0.24f), ochre);
+        Part(go.transform, new Vector3(-(thick * 0.5f + 0.006f), py, wz), new Vector3(0.01f, SignHeight, SignWidth), ochre);
         var label = new GameObject("LIV").transform;
         label.SetParent(go.transform, false);
         label.localPosition = new Vector3(-(thick * 0.5f + 0.0125f), py, wz);
@@ -802,7 +827,10 @@ public class LivDoor : Interactable
         }
         text.fontSize = 64;
         text.text = "L.I.V.";
-        text.transform.localRotation = Quaternion.Euler(0f, 0f, 3f);
+        // Plus petit, et toujours dans l'écriteau : la taille est mesurée sur le texte lui-même (police manuscrite, ou celle de
+        // secours), puis ramenée à l'intérieur de l'écriteau, marge et légère inclinaison comprises.
+        text.characterSize = FitCharSize(text, SignWidth * SignFill, SignHeight * SignFill, SignTilt);
+        text.transform.localRotation = Quaternion.Euler(0f, 0f, SignTilt);
         Current = door;
         door.SetPushed(GameSession.LivDoorPushed, false);
         return door;

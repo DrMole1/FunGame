@@ -339,6 +339,9 @@ public static class Loc
         R("Utiliser la Carte Magnétique 1", "Use Magnetic Card 1", "Usar la Tarjeta Magnética 1", "Использовать магнитную карту 1"),
         R("Carte Magnétique 2", "Magnetic Card 2", "Tarjeta Magnética 2", "Магнитная карта 2"),
         R("Cassette", "Cassette", "Casete", "Кассета"),
+        // V0.7.27 (17.4, S4).
+        R("Liste des Sujets", "Subject List", "Lista de Sujetos", "Список испытуемых"),
+        R("Liste", "List", "Lista", "Список"),
         R("Carte 2", "Card 2", "Tarjeta 2", "Карта 2"),
         R("Utiliser la Carte Magnétique 2", "Use Magnetic Card 2", "Usar la Tarjeta Magnética 2", "Использовать магнитную карту 2"),
         R("Pousser la porte", "Push the door", "Empujar la puerta", "Толкнуть дверь"),

@@ -7,7 +7,7 @@ using UnityEngine;
 //   grillagée éteinte (Meshy) à la place de l'indicateur d'étage au-dessus de l'entrée.
 // - Bureau L.I.V. : murs de béton gris, plancher de lattes, plinthes du Vestiaire, plafond de béton plus clair, plus de néon : une
 //   ampoule qui se balance (celle des Blockhaus), lumière vacillante ; vieux bureau, papiers grisés au sol (Meshy), lampadaire des
-//   Blockhaus, portrait de Pavlov dans un cadre du Château, penché de 20° vers la droite.
+//   Blockhaus, portrait de Pavlov dans un cadre du Château, penché de 20° vers la droite (V0.7.27 : derrière le bureau, face à la porte).
 // - Vestiaire : néons éteints, qui clignotent par moments (DeadNeon). Au Bouton Rouge, les costumes vides des skins choisis par les
 //   joueurs disparaissent, et une piste de sang va de l'Ascenseur jusque sous l'un d'eux (même tirage chez tous : graine de la partie).
 public static partial class ControlWing
@@ -20,7 +20,6 @@ public static partial class ControlWing
         lift.SetParent(parent, false);
         float x = LiftX, w = LiftWidth * 0.5f, z0 = zn, z1 = zn + LiftDepth, h = LiftHeight;
         Material walls = GameArt.Lit("AscenseurTole", Color.white, LiftWallTexture(), 0.25f);
-        Material planks = GameArt.Lit("AscenseurPlancher", Color.white, PlankTexture(), 0.2f);
         Material grill = GameArt.Lit("AscenseurGrille", Color.white, GrillTexture(), 0.4f);
         Material dark = GameArt.Lit("AscenseurCadreNoir", new Color(0.05f, 0.05f, 0.05f), null, 0.45f);
 
@@ -30,17 +29,29 @@ public static partial class ControlWing
         wallMesh.Quad(new Vector3(x - w, 0f, z0), new Vector3(x - w, 0f, z1), new Vector3(x - w, h, z1), new Vector3(x - w, h, z0), tex);
         wallMesh.Quad(new Vector3(x + w, 0f, z1), new Vector3(x + w, 0f, z0), new Vector3(x + w, h, z0), new Vector3(x + w, h, z1), tex);
         GameArt.MeshObject("Parois", lift, wallMesh.Build("ParoisAscenseur"), walls);
-        var floorMesh = new Mesh2();
-        floorMesh.Quad(new Vector3(x - w, 0f, z0), new Vector3(x + w, 0f, z0), new Vector3(x + w, 0f, z1), new Vector3(x - w, 0f, z1), 0.5f);
-        GameArt.MeshObject("Plancher", lift, floorMesh.Build("PlancherAscenseur"), planks);
+        // V0.7.27 (Note 15) : vieux plancher de lattes usées, en relief.
+        WornFloor(lift, "Plancher", new Vector3(x - w, 0f, z0), Vector3.right, Vector3.forward, LiftWidth, LiftDepth, 1931);
         var ceilMesh = new Mesh2();
         ceilMesh.Quad(new Vector3(x - w, h, z1), new Vector3(x + w, h, z1), new Vector3(x + w, h, z0), new Vector3(x - w, h, z0), 1f);
         GameArt.MeshObject("Plafond", lift, ceilMesh.Build("PlafondAscenseur"), grill);
-        // Cornière noire autour du plafond grillagé.
+        // Cornière noire autour du plafond grillagé. Côté entrée, elle s'arrête 5 mm derrière le mur du Vestiaire : avant, sa face (et le
+        // bout des cornières latérales) était dans le plan du mur, au-dessus de la porte, et scintillait vue du Vestiaire.
+        const float back = 0.005f;
         foreach (float s in new[] { -1f, 1f })
         {
-            Deco(lift, new Vector3(x + s * (w - 0.04f), h - 0.04f, (z0 + z1) * 0.5f), new Vector3(0.08f, 0.08f, LiftDepth), dark);
-            Deco(lift, new Vector3(x, h - 0.04f, s < 0f ? z0 + 0.04f : z1 - 0.04f), new Vector3(LiftWidth, 0.08f, 0.08f), dark);
+            Deco(lift, new Vector3(x + s * (w - 0.04f), h - 0.04f, (z0 + back + z1) * 0.5f), new Vector3(0.08f, 0.08f, LiftDepth - back), dark);
+            Deco(lift, new Vector3(x, h - 0.04f, s < 0f ? z0 + back + 0.04f : z1 - 0.04f), new Vector3(LiftWidth, 0.08f, 0.08f), dark);
+        }
+        // V0.7.27 (Note 12) : plinthes identiques aux bandes noires du plafond, au pied des trois parois et du mur de l'entrée (de part
+        // et d'autre de l'ouverture), et les mêmes bandes debout dans les quatre coins.
+        float opening = LiftOpening * 0.5f;
+        Deco(lift, new Vector3(x, 0.04f, z1 - 0.04f), new Vector3(LiftWidth, 0.08f, 0.08f), dark);
+        foreach (float s in new[] { -1f, 1f })
+        {
+            Deco(lift, new Vector3(x + s * (w - 0.04f), 0.04f, (z0 + back + z1) * 0.5f), new Vector3(0.08f, 0.08f, LiftDepth - back), dark);
+            Deco(lift, new Vector3(x + s * (w + opening) * 0.5f, 0.04f, z0 + back + 0.04f), new Vector3(w - opening, 0.08f, 0.08f), dark);
+            Deco(lift, new Vector3(x + s * (w - 0.04f), h * 0.5f, z1 - 0.04f), new Vector3(0.08f, h - 0.16f, 0.08f), dark);
+            Deco(lift, new Vector3(x + s * (w - 0.04f), h * 0.5f, z0 + back + 0.04f), new Vector3(0.08f, h - 0.16f, 0.08f), dark);
         }
         // Collisions de la cabine.
         box(new Vector3(x, -0.5f, (z0 + z1) * 0.5f), new Vector3(LiftWidth + 0.6f, 1f, LiftDepth));
@@ -48,16 +59,19 @@ public static partial class ControlWing
         box(new Vector3(x, h * 0.5f, z1 + 0.15f), new Vector3(LiftWidth + 0.6f, h, 0.3f));
         foreach (float s in new[] { -1f, 1f }) box(new Vector3(x + s * (w + 0.15f), h * 0.5f, (z0 + z1) * 0.5f), new Vector3(0.3f, h, LiftDepth));
 
-        // Encadrement noir côté couloir.
-        float o = LiftOpening * 0.5f;
+        // Encadrement noir côté couloir. Son dos s'arrête 5 mm avant le mur : avant, il était dans le plan même de la face du mur
+        // tournée vers la cabine, et vu de l'intérieur de l'Ascenseur, les deux se mélangeaient en dents de scie autour de l'entrée.
+        float o = LiftOpening * 0.5f, frameZ = z0 - FrameDepth * 0.5f - 0.005f;
         foreach (float s in new[] { -1f, 1f })
-            Deco(lift, new Vector3(x + s * (o + 0.04f), LiftDoorHeight * 0.5f, z0 - 0.02f), new Vector3(0.08f, LiftDoorHeight, 0.04f), dark);
-        Deco(lift, new Vector3(x, LiftDoorHeight + 0.04f, z0 - 0.02f), new Vector3(LiftOpening + 0.16f, 0.08f, 0.04f), dark);
+            Deco(lift, new Vector3(x + s * (o + 0.04f), LiftDoorHeight * 0.5f, frameZ), new Vector3(0.08f, LiftDoorHeight, FrameDepth), dark);
+        Deco(lift, new Vector3(x, LiftDoorHeight + 0.04f, frameZ), new Vector3(LiftOpening + 0.16f, 0.08f, FrameDepth), dark);
 
         // Grille en accordéon repliée sur la gauche (vue du couloir) : elle ferme 20 % de l'entrée.
         float gateW = LiftOpening * GateClosed;
         ScissorGate(lift, new Vector3(x - o, 0f, z0 + 0.06f), gateW, LiftDoorHeight - 0.02f);
-        box(new Vector3(x - o + gateW * 0.5f, LiftDoorHeight * 0.5f, z0 + 0.06f), new Vector3(gateW, LiftDoorHeight, 0.08f));
+        // V0.7.27 (Note 08) : une deuxième grille collée à la première (montants côte à côte), elles ferment 40 % de l'entrée.
+        ScissorGate(lift, new Vector3(x - o + gateW + 0.024f, 0f, z0 + 0.06f), gateW, LiftDoorHeight - 0.02f);
+        box(new Vector3(x - o + gateW + 0.012f, LiftDoorHeight * 0.5f, z0 + 0.06f), new Vector3(gateW * 2f + 0.024f, LiftDoorHeight, 0.08f));
 
         // Boîtiers électriques : dans la cabine (à la place du panneau de commande arraché) et sur le palier, à droite de l'entrée.
         WallModel("BoitierAscenseur", lift, new Vector3(x + w, 1.25f, z0 + 0.7f), Vector3.left, 0.55f, Quaternion.identity);
@@ -85,7 +99,10 @@ public static partial class ControlWing
         bulb.gameObject.AddComponent<FranticBlink>().Init(globe.GetComponent<Renderer>(), lampOn, lampOff);
     }
 
-    const float GateClosed = 0.2f;
+    const float GateClosed = 0.2f, FrameDepth = 0.04f;
+    // Casier du Bureau : centre à 1,65 m du mur de la porte (sa porte poussée n'y arrive pas) ; porte du milieu entrouverte de 25°.
+    const float OfficeLockerX = 1.65f;
+    static readonly float[] OfficeLockerAjar = { 0f, 25f, 0f };
 
     // Grille extensible repliée : montants verticaux et croisillons en X, en métal sombre.
     static void ScissorGate(Transform parent, Vector3 foot, float width, float height)
@@ -163,9 +180,6 @@ public static partial class ControlWing
         float zs = z - hw, zn = z + hw, cx = (x0 + x1) * 0.5f;
         Material wallMat = GameArt.Lit("BureauBetonGris", new Color(0.44f, 0.44f, 0.43f), GameArt.Noise("concrete", 128, 0.8f, 0.25f, 31), 0.1f);
         Material ceilMat = GameArt.Lit("BureauPlafondClair", new Color(0.62f, 0.62f, 0.6f), GameArt.Noise("concrete", 128, 0.85f, 0.2f, 37), 0.05f);
-        Material floorMat = GameArt.Lit("BureauLattes", Color.white, PlankTexture(), 0.2f);
-        var floor = new Mesh2();
-        floor.Quad(new Vector3(x0, 0f, zs), new Vector3(x1, 0f, zs), new Vector3(x1, 0f, zn), new Vector3(x0, 0f, zn), 0.5f);
         var ceil = new Mesh2();
         ceil.Quad(new Vector3(x0, h, zn), new Vector3(x1, h, zn), new Vector3(x1, h, zs), new Vector3(x0, h, zs), 0.5f);
         var walls = new Mesh2();
@@ -174,7 +188,8 @@ public static partial class ControlWing
         walls.Quad(new Vector3(x1, 0f, zs), new Vector3(x1, h, zs), new Vector3(x1, h, zn), new Vector3(x1, 0f, zn), 0.5f);
         walls.Quad(new Vector3(x0, 0f, zs), new Vector3(x1, 0f, zs), new Vector3(x1, h, zs), new Vector3(x0, h, zs), 0.5f);
         walls.Quad(new Vector3(x0, 0f, zn), new Vector3(x0, h, zn), new Vector3(x1, h, zn), new Vector3(x1, 0f, zn), 0.5f);
-        GameArt.MeshObject("SolBureau", office, floor.Build("SolBureau"), floorMat);
+        // V0.7.27 (Note 15) : vieux plancher de lattes usées, en relief (les lattes dans la longueur du Bureau).
+        WornFloor(office, "SolBureau", new Vector3(x0, 0f, zs), Vector3.forward, Vector3.right, OfficeWidth, x1 - x0, 1947);
         GameArt.MeshObject("PlafondBureau", office, ceil.Build("PlafondBureau"), ceilMat);
         GameArt.MeshObject("MursBureau", office, walls.Build("MursBureau"), wallMat);
         box(new Vector3(cx, -0.5f, z), new Vector3(OfficeLength + 0.6f, 1f, OfficeWidth + 0.6f));
@@ -209,6 +224,7 @@ public static partial class ControlWing
         // Vieux bureau (Meshy), tiroirs vers le mur du fond, et sa chaise, reculée et de travers.
         float dx = x1 - 1.9f;
         var desk = GameArt.SpawnModelFloor("BureauLIV", office, 1.6f);
+        Bounds deskBounds = new Bounds();
         if (desk != null)
         {
             desk.transform.localPosition = new Vector3(dx, 0f, z - 0.3f);
@@ -216,6 +232,7 @@ public static partial class ControlWing
             foreach (var c in desk.GetComponentsInChildren<Collider>()) Object.Destroy(c);
             Bounds b = BoundsIn(office, desk);
             box(b.center, b.size);
+            deskBounds = b;
         }
         Material wood = GameArt.Lit("BureauBois", new Color(0.32f, 0.2f, 0.11f), GameArt.Noise("wood", 128, 0.7f, 0.25f, 3), 0.3f);
         Material metal = GameArt.Lit("BureauMetal", new Color(0.36f, 0.39f, 0.38f), null, 0.5f);
@@ -228,11 +245,9 @@ public static partial class ControlWing
         foreach (float sx in new[] { -1f, 1f })
             foreach (float sz in new[] { -1f, 1f })
                 Deco(chair, new Vector3(sx * 0.19f, 0.22f, sz * 0.19f), new Vector3(0.04f, 0.45f, 0.04f), metal);
-        // Classeur métallique contre le mur nord, un tiroir entrouvert.
-        float fx = x0 + 1.4f;
-        Deco(office, new Vector3(fx, 0.66f, zn - 0.32f), new Vector3(0.5f, 1.32f, 0.6f), metal);
-        Deco(office, new Vector3(fx, 0.95f, zn - 0.75f), new Vector3(0.44f, 0.26f, 0.3f), metal);
-        box(new Vector3(fx, 0.66f, zn - 0.4f), new Vector3(0.5f, 1.32f, 0.8f));
+        // Casier à trois portes (celui du Vestiaire, en décor : portes fixes, celle du milieu entrouverte) contre le mur nord, son dos
+        // juste devant la plinthe (avant : un classeur fait de deux cubes).
+        Lockers.Build(office, new Vector3(x0 + OfficeLockerX, 0f, zn - 0.12f - 0.01f - Lockers.Depth), Vector3.back, box, -1, OfficeLockerAjar);
 
         // Lampadaire des Blockhaus, dans l'angle nord-est, sa lumière chaude sous l'abat-jour.
         var lamp = GameArt.SpawnModelFloor("Luminaire", office, 1.7f);
@@ -252,31 +267,20 @@ public static partial class ControlWing
             l.shadows = LightShadows.None;
         }
 
-        // Papiers en désordre au sol (Meshy), un peu grisés.
-        var paperModel = Resources.Load<GameObject>("Art/PapiersSol");
-        Material grey = null;
-        for (int k = 0; k < 4 && paperModel != null; k++)
+        // V0.7.27 (Note 13) : feuilles A4 grisées, cinq fois plus nombreuses, au sol et sur le bureau ; elles s'envolent quand on
+        // passe dessus (avant : 4 tas de papiers Meshy). Pas sous le bureau, la chaise, le casier ni le lampadaire.
+        var avoid = new List<Rect>
         {
-            var papers = GameArt.SpawnModelFloor("PapiersSol", office, Mathf.Lerp(0.45f, 0.75f, (float)rnd.NextDouble()));
-            if (papers == null) break;
-            Vector3 at = new Vector3(x0 + 1.1f + (float)rnd.NextDouble() * (OfficeLength - 3.4f), 0.003f + k * 0.002f, z + ((float)rnd.NextDouble() - 0.5f) * (OfficeWidth - 2f));
-            papers.transform.localPosition = at;
-            papers.transform.localRotation = Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f);
-            foreach (var r in papers.GetComponentsInChildren<Renderer>())
-            {
-                if (grey == null)
-                {
-                    grey = new Material(r.sharedMaterial) { name = "PapiersGrises", color = new Color(0.48f, 0.48f, 0.47f) };
-                    if (grey.HasProperty("_Glossiness")) grey.SetFloat("_Glossiness", 0.05f);
-                }
-                r.sharedMaterial = grey;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
-            foreach (var c in papers.GetComponentsInChildren<Collider>()) Object.Destroy(c);
-        }
+            new Rect(chair.localPosition.x - 0.35f, chair.localPosition.z - 0.35f, 0.7f, 0.7f),
+            new Rect(x0 + OfficeLockerX - 1f, zn - 0.8f, 2f, 0.8f),
+            new Rect(x1 - 0.85f, zn - 0.85f, 0.85f, 0.85f),
+        };
+        if (desk != null) avoid.Add(new Rect(deskBounds.min.x - 0.05f, deskBounds.min.z - 0.05f, deskBounds.size.x + 0.1f, deskBounds.size.z + 0.1f));
+        ScatterSheets(office, new Rect(x0, zs, x1 - x0, zn - zs), deskBounds, avoid, rnd);
 
-        // Portrait de Pavlov au mur sud, dans un cadre du Château, penché de 20° vers la droite.
-        Portrait(office, new Vector3(cx - 0.3f, 1.75f, zs), Vector3.forward);
+        // Portrait de Pavlov dans un cadre du Château, penché de 20° vers la droite. V0.7.27 (Note 10) : derrière le bureau, sur le
+        // mur du fond, en face de la porte (avant : au mur sud).
+        Portrait(office, new Vector3(x1, 1.75f, z), Vector3.left);
     }
 
     const float PortraitTilt = 20f, PortraitHeight = 1.25f;
@@ -314,7 +318,7 @@ public static partial class ControlWing
 
     // ---------- Textures ----------
 
-    static Texture2D liftWall, planks, grillTex;
+    static Texture2D liftWall, grillTex;
 
     // Tôle sale blanc cassé, joints verticaux de panneaux, rivets, deux bandes de rouille brun-rouge qui coulent vers le bas.
     static Texture2D LiftWallTexture()
@@ -358,31 +362,6 @@ public static partial class ControlWing
         tex.SetPixels32(px);
         tex.Apply(true, true);
         return liftWall = tex;
-    }
-
-    // Plancher de lattes de bois usées : 8 lattes par tuile, teintes inégales, fil du bois, joints sombres, aboutements.
-    static Texture2D PlankTexture()
-    {
-        if (planks != null) return planks;
-        const int size = 256, boards = 8, bw = size / boards;
-        var tex = new Texture2D(size, size, TextureFormat.RGB24, true) { name = "Lattes", wrapMode = TextureWrapMode.Repeat };
-        var px = new Color32[size * size];
-        var rnd = new System.Random(1980);
-        var tints = new float[boards];
-        var joints = new int[boards];
-        for (int k = 0; k < boards; k++) { tints[k] = 0.75f + (float)rnd.NextDouble() * 0.4f; joints[k] = rnd.Next(size); }
-        for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                int b = x / bw;
-                float grain = Mathf.PerlinNoise(x * 0.35f + b * 13f, y * 0.02f) * 0.5f + Mathf.PerlinNoise(x * 0.05f, y * 0.05f + b) * 0.3f;
-                Color c = Color.Lerp(new Color(0.42f, 0.29f, 0.17f), new Color(0.27f, 0.18f, 0.1f), grain) * tints[b];
-                if (x % bw < 2 || Mathf.Abs(y - joints[b]) < 1) c *= 0.35f;
-                px[y * size + x] = c;
-            }
-        tex.SetPixels32(px);
-        tex.Apply(true, true);
-        return planks = tex;
     }
 
     // Plafond grillagé : treillis de métal sombre sur un fond noir.
@@ -454,10 +433,11 @@ public static partial class ControlWing
         trail = null;
     }
 
-    static readonly Color TrailBlood = new Color(0.44f, 0.02f, 0.03f, 0.95f);
+    // V0.7.27 (Note 04) : le rouge des gouttes laissées par un joueur blessé (laser).
+    static readonly Color TrailBlood = new Color(0.27f, 0.008f, 0.012f, 0.98f);
 
-    // Empreintes de pattes (en alternance gauche, droite) et gouttes, de l'entrée de l'Ascenseur jusque sous le costume, en une courbe
-    // douce ; une flaque au bout.
+    // V0.7.27 (Note 04) : seulement des gouttes de sang (comme un joueur qui a percuté un laser), plus aucune empreinte de patte,
+    // de tailles toutes différentes, de l'entrée de l'Ascenseur jusque sous le costume, en une courbe douce ; une flaque au bout.
     static void BloodTrail(Vector3 end, System.Random rnd)
     {
         if (costumeRoot == null) return;
@@ -471,7 +451,7 @@ public static partial class ControlWing
         float length = 0f;
         Vector3 prev = start;
         for (int k = 1; k <= 40; k++) { Vector3 p = Point(k / 40f); length += Vector3.Distance(prev, p); prev = p; }
-        int steps = Mathf.Max(4, Mathf.RoundToInt(length / 0.3f));
+        int steps = Mathf.Max(6, Mathf.RoundToInt(length / 0.2f));
         for (int k = 0; k <= steps; k++)
         {
             float t = k / (float)steps;
@@ -479,12 +459,17 @@ public static partial class ControlWing
             ahead.y = 0f;
             Vector3 fwd = ahead.sqrMagnitude > 1e-6f ? ahead.normalized : Vector3.back;
             Vector3 side = Vector3.Cross(Vector3.up, fwd);
-            Decal(mesh, p + side * (k % 2 == 0 ? 0.09f : -0.09f) + Vector3.up * lift, fwd, 0.17f, 0);
-            if (rnd.NextDouble() < 0.45)
+            // Gouttes de 12 à 55 cm (les petites plus fréquentes), écartées de 12 cm au plus, tournées dans le sens de la marche
+            // (la coulure s'étire vers l'avant) ; parfois une gouttelette de plus à côté.
+            float r = (float)rnd.NextDouble();
+            Vector3 off = side * (float)(rnd.NextDouble() - 0.5) * 0.24f + fwd * (float)(rnd.NextDouble() - 0.5) * 0.1f;
+            Vector3 dir = Quaternion.Euler(0f, ((float)rnd.NextDouble() - 0.5f) * 50f, 0f) * fwd;
+            Decal(mesh, p + off + Vector3.up * (lift + 0.0002f * (k % 4)), dir, Mathf.Lerp(0.12f, 0.55f, r * r), 1 + rnd.Next(3));
+            if (rnd.NextDouble() < 0.3)
             {
-                Vector3 off = side * (float)(rnd.NextDouble() - 0.5) * 0.4f + fwd * (float)(rnd.NextDouble() - 0.5) * 0.2f;
-                Decal(mesh, p + off + Vector3.up * (lift + 0.001f), Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f) * fwd,
-                    0.1f + (float)rnd.NextDouble() * 0.14f, 1 + rnd.Next(3));
+                Vector3 off2 = side * (float)(rnd.NextDouble() - 0.5) * 0.4f + fwd * (float)(rnd.NextDouble() - 0.5) * 0.2f;
+                Decal(mesh, p + off2 + Vector3.up * (lift + 0.001f), Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f) * fwd,
+                    0.06f + (float)rnd.NextDouble() * 0.1f, 1 + rnd.Next(3));
             }
         }
         Decal(mesh, end + Vector3.up * (lift + 0.002f), Vector3.forward, 0.75f, 1);

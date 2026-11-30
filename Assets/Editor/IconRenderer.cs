@@ -78,6 +78,16 @@ public static class IconRenderer
 
     public static Vector3 CassetteView = new Vector3(15f, -160f, 0f);
 
+    // V0.7.27 (17.4, S4) : la Liste des Sujets reprend l'icône du Protocole (même plaque).
+    [MenuItem("FunGame/Générer l'icône de la Liste des Sujets")]
+    public static void RenderSubjectList()
+    {
+        string path = IconDir + "/" + ItemType.ListeSujets + ".png";
+        if (!File.Exists(path)) AssetDatabase.CopyAsset(IconDir + "/Protocole.png", path);
+        AssetDatabase.Refresh();
+        ConfigureSprite(path);
+    }
+
     // V0.7.14 : icône de la Super Balle, bien ronde (comme en jeu).
     [MenuItem("FunGame/Générer l'icône de la Super Balle")]
     public static void RenderSuperBall()

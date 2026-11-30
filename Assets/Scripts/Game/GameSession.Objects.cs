@@ -18,6 +18,7 @@ public partial class GameSession
         Vector3 hubCenter = WorldBuilder.HubCenter(1);
         PlaceDevice(DeviceKind.Protocole, hubCenter + new Vector3(0.9f, 0f, -1.1f), 200f, "");
         PlaceCassette();
+        PlaceSubjectList();
     }
 
     // Hôte : pose un appareil, annoncé à tous et gardé pour les joueurs qui arrivent ; 'placer' : joueur qui l'a posé
@@ -335,5 +336,6 @@ public partial class GameSession
     }
 
     // Le joueur local vient de pousser un ballon : l'hôte le relaie aux autres.
-    public void SendBallKick(HubBall ball) => net.ToHost("BK|" + ball.State);
+    // V0.7.27 : BH (avant : BK, partagé avec l'aboiement et distingué seulement par le nombre de champs).
+    public void SendBallKick(HubBall ball) => net.ToHost("BH|" + ball.State);
 }

@@ -13,7 +13,8 @@ public static partial class WorldBuilder
     const int MaxClocksPerBlockhaus = 3;
     const double ClockChance = 0.07, PhoneOnTable = 0.1, PhoneOnCommode = 0.15, TrappedPhoneChance = 0.05;
     // V0.7.26 (Note 06) : ampoule 3 fois plus grosse (0,3 -> 0,9 m), câble raccourci pour qu'elle reste au-dessus des têtes.
-    const float BulbCable = 0.4f, BulbHeight = 0.9f, ClockHeight = 2.1f, PhoneSize = 0.32f;
+    // V0.7.27 (Note 07) : ampoule à filament de 0,6 m sous une douille de 0,14 m (voir FilamentBulbParts).
+    const float BulbCable = 0.4f, ClockHeight = 2.1f, PhoneSize = 0.32f * 1.8f;   // V0.7.27 (Note 05) : téléphones 1,8 fois plus gros
 
     // ---------- Ampoules ----------
 
@@ -32,19 +33,50 @@ public static partial class WorldBuilder
         Material glowMat = GameArt.Unlit("AmpouleLumineuse", new Color(1f, 1f, 0.96f));
         Renderer glow;
         Vector3 bulbAt;
-        var model = GameArt.SpawnModel("Ampoule", swing, BulbHeight);
-        if (model != null)
+        // V0.7.27 (Note 07) : plus de sphère blanche lumineuse. Une douille noire au bout du câble, et une vraie ampoule à filament
+        // (Meshy), culot en haut, au verre transparent : seul le filament, à l'intérieur, brille en blanc.
+        var parts = FilamentBulbParts();
+        if (parts.glass != null)
         {
-            model.transform.localPosition = Vector3.down * (BulbCable + BulbHeight);
-            foreach (var r in model.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            // Le verre (le bas du modèle) devient blanc lumineux : une boule lumineuse l'enveloppe.
-            Bounds b = GameArt.LocalBounds(model.transform);
-            bulbAt = Vector3.down * (BulbCable + BulbHeight) + new Vector3(b.center.x, b.min.y + b.size.y * 0.33f, b.center.z);
-            float d = Mathf.Max(b.size.x, b.size.z) * 1.04f;
-            var ball = GameArt.MeshObject("Verre", swing, GameArt.LowSphere, glowMat);
-            ball.transform.localPosition = bulbAt;
-            ball.transform.localScale = new Vector3(d, b.size.y * 0.62f, d);
-            glow = ball.GetComponent<Renderer>();
+            var socket = GameArt.Prim(PrimitiveType.Cylinder, swing, Vector3.down * (BulbCable + SocketHeight * 0.5f),
+                new Vector3(SocketWidth, SocketHeight * 0.5f, SocketWidth), black);
+            socket.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var ring = GameArt.Prim(PrimitiveType.Cylinder, swing, Vector3.down * (BulbCable + SocketHeight * 0.2f),
+                new Vector3(SocketWidth * 1.18f, 0.012f, SocketWidth * 1.18f), black);
+            ring.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // Le modèle (culot en bas) est retourné : son culot entre dans la douille.
+            Bounds mb = parts.bounds;
+            float k = FilamentBulbHeight / mb.size.y;
+            var bulbRoot = new GameObject("AmpouleFilament").transform;
+            bulbRoot.SetParent(swing, false);
+            bulbRoot.localPosition = Vector3.down * (BulbCable + SocketHeight - 0.01f);
+            bulbRoot.localRotation = Quaternion.Euler(180f, 0f, 0f);
+            bulbRoot.localScale = Vector3.one * k;
+            Vector3 offset = new Vector3(-mb.center.x, -mb.min.y, -mb.center.z);
+            var glassGo = GameArt.MeshObject("Verre", bulbRoot, parts.glass, parts.glassMat);
+            glassGo.transform.localPosition = offset;
+            glassGo.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var capGo = GameArt.MeshObject("Culot", bulbRoot, parts.cap, parts.capMat);
+            capGo.transform.localPosition = offset;
+            capGo.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // Filament : des tiges de support qui descendent du culot, et une couronne en zigzag lumineuse accrochée à leurs pointes, au
+            // cœur du verre (visible sous tous les angles, l'ampoule tourne sur elle-même).
+            float top = BulbCable + SocketHeight - 0.01f + FilamentBulbHeight * CapFraction;
+            float glassH = FilamentBulbHeight * (1f - CapFraction);
+            float fy = top + glassH * 0.45f, half = FilamentBulbHeight * 0.075f;
+            var wires = new MeshBuilder();
+            var filament = new MeshBuilder();
+            const int zig = 16, posts = 4;
+            Vector3 Ring(int i, float r) => new Vector3(Mathf.Cos(i * Mathf.PI * 2f / zig) * r, -fy + (i % 2 == 0 ? 0f : 0.02f), Mathf.Sin(i * Mathf.PI * 2f / zig) * r);
+            Beam(wires, Vector3.down * top, Vector3.down * (fy + 0.01f), 0.005f);
+            for (int p = 0; p < posts; p++) Beam(wires, Vector3.down * (top + 0.02f), Ring(p * zig / posts, half * 0.6f), 0.0035f);
+            for (int i = 0; i < zig; i++) Beam(filament, Ring(i, half * 0.6f), Ring((i + 1) % zig, half * 0.6f), 0.006f);
+            var wireGo = GameArt.MeshObject("TigesFilament", swing, wires.Build("TigesFilament"), GameArt.Lit("TigeFilament", new Color(0.35f, 0.35f, 0.34f), null, 0.6f));
+            wireGo.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var filGo = GameArt.MeshObject("Filament", swing, filament.Build("Filament"), GameArt.Unlit("FilamentAllume", new Color(1f, 1f, 0.97f)));
+            filGo.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            glow = filGo.GetComponent<Renderer>();
+            bulbAt = Vector3.down * fy;
         }
         else
         {
@@ -58,6 +90,74 @@ public static partial class WorldBuilder
         var flicker = swing.gameObject.AddComponent<FlickerLight>();
         flicker.Init(l, glow, alwaysFlicker || rnd.NextDouble() < 0.15);
         return flicker;
+    }
+
+    // V0.7.27 (Note 07) : ampoule à filament (Meshy, Resources/Art/AmpouleFilament). Le maillage est coupé en deux : le culot de laiton
+    // (le bas du modèle, opaque) et le verre (transparent : matériau AmpouleFilament en mode Fade).
+    const float FilamentBulbHeight = 0.6f, CapFraction = 0.235f, SocketHeight = 0.14f, SocketWidth = 0.09f;
+    static (Mesh glass, Mesh cap, Material glassMat, Material capMat, Bounds bounds) filamentBulb;
+    static bool filamentBulbMissing;
+
+    static (Mesh glass, Mesh cap, Material glassMat, Material capMat, Bounds bounds) FilamentBulbParts()
+    {
+        // Maillages créés au premier appel ; recréés s'ils ont été libérés (Resources.UnloadUnusedAssets entre deux parties).
+        if (filamentBulb.glass != null || filamentBulbMissing) return filamentBulb;
+        filamentBulbMissing = true;
+        var prefab = Resources.Load<GameObject>("Art/AmpouleFilament");
+        var mf = prefab != null ? prefab.GetComponentInChildren<MeshFilter>() : null;
+        var mr = prefab != null ? prefab.GetComponentInChildren<MeshRenderer>() : null;
+        if (mf == null || mf.sharedMesh == null || mr == null) return filamentBulb;
+        Mesh src = mf.sharedMesh;
+        // Sommets dans le repère du modèle (rotation et échelle d'import comprises).
+        Matrix4x4 m = Matrix4x4.TRS(Vector3.zero, mf.transform.localRotation, mf.transform.localScale);
+        if (mf.transform != prefab.transform) m = Matrix4x4.TRS(Vector3.zero, prefab.transform.localRotation, Vector3.one) * m;
+        Vector3[] v = src.vertices;
+        for (int i = 0; i < v.Length; i++) v[i] = m.MultiplyPoint3x4(v[i]);
+        var b = new Bounds(v[0], Vector3.zero);
+        foreach (var p in v) b.Encapsulate(p);
+        int[] tris = src.triangles;
+        var glass = new List<int>();
+        var cap = new List<int>();
+        float cut = b.min.y + b.size.y * CapFraction;
+        for (int t = 0; t < tris.Length; t += 3)
+        {
+            float cy = (v[tris[t]].y + v[tris[t + 1]].y + v[tris[t + 2]].y) / 3f;
+            var into = cy < cut ? cap : glass;
+            into.Add(tris[t]); into.Add(tris[t + 1]); into.Add(tris[t + 2]);
+        }
+        Mesh Part(string name, List<int> idx)
+        {
+            var mesh = new Mesh { name = name };
+            if (v.Length > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.vertices = v;
+            mesh.uv = src.uv;
+            mesh.SetTriangles(idx, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+        Material glassMat = mr.sharedMaterial;
+        Material capMat = GameArt.Lit("CulotAmpoule", Color.white, glassMat != null ? glassMat.mainTexture : null, 0.45f);
+        filamentBulb = (Part("VerreAmpoule", glass), Part("CulotAmpoule", cap), glassMat, capMat, b);
+        filamentBulbMissing = false;
+        return filamentBulb;
+    }
+
+    // Tige fine (section carrée 'thick') de a à b.
+    static void Beam(MeshBuilder mb, Vector3 a, Vector3 b, float thick)
+    {
+        Vector3 d = b - a;
+        if (d.sqrMagnitude < 1e-8f) return;
+        Vector3 f = d.normalized;
+        Vector3 r = Vector3.Cross(f, Mathf.Abs(f.y) > 0.9f ? Vector3.forward : Vector3.up).normalized * (thick * 0.5f);
+        Vector3 u = Vector3.Cross(r, f).normalized * (thick * 0.5f);
+        Vector3[] ring = { r + u, -r + u, -r - u, r - u };
+        Vector2 z = Vector2.zero;
+        for (int k = 0; k < 4; k++)
+        {
+            Vector3 p = ring[k], q = ring[(k + 1) % 4];
+            mb.Quad(a + p, a + q, b + q, b + p, (p + q).normalized, z, z, z, z);
+        }
     }
 
     // Nombre d'entrées d'une pièce : ouvertures (portes, arches, passages) vers une cellule praticable qui n'est pas à elle.
@@ -134,7 +234,8 @@ public static partial class WorldBuilder
         // Balancier : tige et lentille, pendus sous le cadran, devant la vitre du coffre.
         var pivot = new GameObject("Balancier").transform;
         pivot.SetParent(facade, false);
-        pivot.localPosition = M(b.center.x, b.min.y + H * ClockPendulumTop, front);
+        // V0.7.27 (passe glitchs) : 6 mm devant la vitre (la lentille la traversait, ses faces dans le plan de la vitre).
+        pivot.localPosition = M(b.center.x, b.min.y + H * ClockPendulumTop, front) + Vector3.forward * 0.006f;
         float rod = H * k.y * ClockPendulumLength;
         var stick = GameArt.Prim(PrimitiveType.Cube, pivot, Vector3.down * (rod * 0.5f), new Vector3(0.012f, rod, 0.008f), brass);
         var bob = GameArt.Prim(PrimitiveType.Cylinder, pivot, Vector3.down * rod, new Vector3(0.12f, 0.008f, 0.12f), brass);

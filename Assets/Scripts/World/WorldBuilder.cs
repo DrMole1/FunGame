@@ -1618,6 +1618,12 @@ public static partial class WorldBuilder
         if (castle != null || block != null) SplitLargeMeshes(root, block != null ? StoreyHeight : 0f, block != null ? StoreyLevels[0] : 0f);
         // V0.7.23 (Note 08) : les lampes d'un étage du Blockhaus n'éclairent que cet étage (WorldBuilder.Lighting).
         if (block != null) SeparateStoreyLights(root, m, block);
+        // V0.7.27 (passe éclairage) : les pans des Châteaux et des Blockhaus (de cette zone et des voisines) encore touchés par trop de
+        // lampes sont recoupés (WorldBuilder.Lighting) ; dans le Blockhaus, les nouveaux morceaux retrouvent ensuite le calque de leur
+        // étage (le centre d'un grand pan pouvait tomber dans une cage d'escalier ou un appartement de double hauteur : tout le pan
+        // restait éclairé par les lampes des trois étages).
+        SplitCrowdedMeshes(root, seed);
+        if (block != null) SeparateStoreyLights(root, m, block);
         yield return null;
         // V0.7.22 : aucun mur, sol ou plafond n'est touché par plus de lampes que le rendu n'en calcule au pixel (WorldBuilder.Lighting).
         ThinLights(root);
@@ -4939,7 +4945,6 @@ public static partial class WorldBuilder
         {
             if (room.plain || room.ceil - room.floor <= GameRules.WindowRoomHeight) continue;
             MeshBuilder stone = new MeshBuilder(), dark = new MeshBuilder(), lit = new MeshBuilder();
-            var litHere = new List<(Vector3 wall, Vector3 along, Vector3 normal, float y)>();
             foreach (Vector2Int c in room.cells)
                 for (int d = 0; d < 4; d++)
                 {
@@ -4956,7 +4961,6 @@ public static partial class WorldBuilder
                         if (room.occupied.Exists(b => b.Intersects(panel))) continue;
                         bool on = rnd.NextDouble() < GameRules.LitWindowChance;
                         AddWindow(stone, on ? lit : dark, wall, along, -toWall, y);
-                        if (on) litHere.Add((wall, along, -toWall, y));
                     }
                 }
             if (stone.IsEmpty) continue;
@@ -4968,22 +4972,9 @@ public static partial class WorldBuilder
             GameArt.MeshObject("Fenetres_Pierre", parent, stone.Build("Fenetres"), GameArt.WindowStone);
             if (!dark.IsEmpty) GameArt.MeshObject("Fenetres_Vitres", parent, dark.Build("Vitres"), GameArt.WindowDark);
             if (!lit.IsEmpty) GameArt.MeshObject("Fenetres_Allumees", parent, lit.Build("Vitres"), GameArt.WindowLit);
-            litWindows.AddRange(litHere);
         }
-        // EE1 (chapitre 15.1, V0.6.14) : à partir de la Zone 3, une zone sur dix a, à l'une de ses fenêtres allumées, une
-        // silhouette noire qui s'efface dès qu'on la regarde. Tirage à part : il ne change rien au reste de la zone.
-        var ee = new System.Random(rnd.Next());
-        if (m.zone >= GameRules.SilhouetteMinZone && litWindows.Count > 0 && ee.NextDouble() < GameRules.SilhouetteChance)
-        {
-            var w = litWindows[ee.Next(litWindows.Count)];
-            float sill = WindowHeight * WindowSillRatio + WindowBar;
-            WindowSilhouette.Create(parent, w.wall + Vector3.up * (w.y + sill) + w.normal * (WindowPlate + 0.02f), w.along, w.normal,
-                WindowWidth * WindowMullion * 2f - WindowBar, WindowHeight - WindowInset - WindowBar - sill);
-        }
-        litWindows.Clear();
+        rnd.Next();   // V0.7.27 (Note 02) : ancien tirage de l'EE1 (supprimé), gardé pour ne pas changer le reste de la zone.
     }
-
-    static readonly List<(Vector3 wall, Vector3 along, Vector3 normal, float y)> litWindows = new List<(Vector3, Vector3, Vector3, float)>();
 
     // 'width', 'height' : V0.7.15 (Note 02), le même modèle à la taille des fenêtres des façades du Blockhaus.
     static void AddWindow(MeshBuilder stone, MeshBuilder glass, Vector3 wall, Vector3 along, Vector3 normal, float y, float width = WindowWidth, float height = WindowHeight)

@@ -9,7 +9,7 @@ using UnityEngine;
 // - Rambardes (Meshy, en marbre blanc) au bord des étages des Tours et Donjons (sauf à l'arrivée de l'escalier) et, au dernier étage,
 //   le long de l'ouverture de l'escalier (sauf là où l'on arrive).
 // - Tours et Donjons rouges (5 %, jamais aussi plongés dans le noir) : lumières rouges ; au dernier étage, ni poupées ni lustre blanc,
-//   des bougies et quelques caisses, au fond un mannequin à tête de chien aux yeux blancs lumineux ; franchir la ligne qui coupe
+//   des bougies et quelques caisses, au fond un mannequin à tête de chien (sans yeux lumineux) ; franchir la ligne qui coupe
 //   l'étage en son milieu fait apparaître une Tour (entité) près de l'arrivée de l'escalier, inactive tant qu'on ne la regarde pas,
 //   qui disparaît au bout de 2 minutes (GameSession.TriggerRedTower).
 // - EE3 : dans 20 % des Châteaux, une cible humaine est truquée (RiggedTarget).
@@ -18,11 +18,12 @@ public static partial class WorldBuilder
 {
     public static double RedTopChance = 0.05, RiggedTargetChance = 0.2, PogoPrototypeChance = 0.05;
     // V0.7.26 (Note 01) : bougies deux fois plus grandes et moins nombreuses (hormis dans les cimetières) ; plus de paquet de 6
-    // (Bougie02) ; la bougie dans sa coupelle (Bougie03) seulement dans les cimetières.
+    // (V0.7.27 : c'est Bougie09, et non Bougie02 qui en compte 2) ; la bougie fondue dans sa coupelle (Bougie08) seulement dans
+    // les cimetières.
     const int TowerFloorCandles = 5, TopFloorCandles = 8, RedTopCandles = 7;
     const double CandleOnCrateChance = 0.2;
     const float CandleScale = 2f;
-    const int PackOfSix = 1, CemeteryOnly = 2;
+    const int PackOfSix = 8, CemeteryOnly = 7;   // index des modèles (Bougie09, Bougie08)
     const float TowerRailHeight = 1f, RailUnit = 1.8f;
     static readonly Color RedLight = new Color(1f, 0.18f, 0.15f);
 
@@ -264,7 +265,6 @@ public static partial class WorldBuilder
         {
             mannequin.transform.SetPositionAndRotation(floor + toward * (wallIn - 0.7f), Quaternion.LookRotation(-toward));
             AddMannequinDogHead(mannequin, rnd);
-            GlowingEyes(mannequin);
             AddPropCollider(mannequin);
         }
         var placed = new List<(Vector3 p, float r)> { (floor + toward * (wallIn - 0.7f), 0.8f) };
@@ -305,43 +305,6 @@ public static partial class WorldBuilder
         trap.transform.SetParent(holder, false);
         Vector3 look = floor - spawn;
         trap.Init(zone * 100 + round.index, floor, toward, wallIn + 0.5f, spawn, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
-    }
-
-    // Yeux blancs lumineux sur la tête de chien du mannequin (visibles même dans l'obscurité) : sur la face avant de la tête, à
-    // hauteur des yeux, de part et d'autre du museau (mesuré sur le maillage de la tête).
-    static void GlowingEyes(GameObject mannequin)
-    {
-        var head = mannequin.transform.Find("TeteDeChien");
-        var mf = head != null ? head.GetComponentInChildren<MeshFilter>() : null;
-        if (mf == null || mf.sharedMesh == null) return;
-        Bounds b = mf.sharedMesh.bounds;
-        Material white = GameArt.Unlit("YeuxBlancsLumineux", Color.white);
-        float ey = b.min.y + b.size.y * 0.62f;
-        var verts = mf.sharedMesh.isReadable ? mf.sharedMesh.vertices : null;
-        foreach (float s in new[] { -1f, 1f })
-        {
-            float ex = b.center.x + s * b.size.x * 0.17f;
-            float ez = b.max.z - b.size.z * 0.18f;
-            if (verts != null)
-            {
-                // Le point le plus en avant de la tête autour de l'œil.
-                float best = float.NegativeInfinity;
-                foreach (var v in verts)
-                    if (Mathf.Abs(v.x - ex) < b.size.x * 0.06f && Mathf.Abs(v.y - ey) < b.size.y * 0.06f && v.z > best) best = v.z;
-                if (best > float.NegativeInfinity) ez = best;
-            }
-            var eye = GameArt.MeshObject("OeilLumineux", mf.transform, GameArt.TinySphere, white);
-            eye.transform.localPosition = new Vector3(ex, ey, ez);
-            eye.transform.localScale = Vector3.one * b.size.x * 0.11f;
-        }
-        var l = new GameObject("LueurYeux").AddComponent<Light>();
-        l.transform.SetParent(mf.transform, false);
-        l.transform.localPosition = new Vector3(b.center.x, ey, b.max.z + b.size.z * 0.4f);
-        l.type = LightType.Point;
-        l.color = Color.white;
-        l.range = 2.2f;
-        l.intensity = 0.8f;
-        l.shadows = LightShadows.None;
     }
 
     // ---------- EE3 : cible humaine truquée ----------
@@ -413,6 +376,11 @@ public static partial class WorldBuilder
         text.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         text.text = Loc.T(cut ? "Coupe la tête" : "Prototype");
         text.fontStyle = FontStyle.Italic;
+        // V0.7.27 (Note 03) : écrit en petit, aucun mot ne sort du papier, quelle que soit la langue (au plus 75 % de sa
+        // largeur et 50 % de sa profondeur ; le texte est couché, sa hauteur suit la profondeur du papier).
+        text.characterSize = 0.01f;
+        Vector3 ts = text.GetComponent<MeshRenderer>().localBounds.size;
+        if (ts.x > 1e-5f && ts.y > 1e-5f) text.characterSize = 0.01f * Mathf.Min(0.2f * 0.75f / ts.x, 0.14f * 0.5f / ts.y, 0.9f);
     }
 
     static void Grey(GameObject holder, string key, string texture)

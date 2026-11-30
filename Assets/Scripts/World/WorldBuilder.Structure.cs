@@ -235,8 +235,11 @@ public static partial class WorldBuilder
                     Vector3 c = m.Center(i, j) + new Vector3(DI[d], 0f, DJ[d]) * (Cell * 0.5f) + Vector3.up * ((from + height) * 0.5f);
                     // V0.7.20 : 2 cm plus mince que les murs qu'elle prolonge : là où elle les double, ses faces passent 1 cm derrière les leurs
                     // (elles se superposaient : briques et damier scintillaient en haut des murs et sur la tranche des toits).
-                    const float thin = Wall - 0.02f;
-                    kit.Box(c, d < 2 ? new Vector3(thin, height - from, Cell + Wall) : new Vector3(Cell + Wall, height - from, thin));
+                    // V0.7.27 (passe glitchs) : 2 mm plus long à chaque bout : ses bouts tombaient pile dans le plan de ceux des murs de
+                    // briques qu'elle double (bande de 30 cm x 3 m qui scintillait au bord de la zone). Deux pans qui se suivent se
+                    // recouvrent de 4 mm (même texture, calée sur le monde).
+                    const float thin = Wall - 0.02f, length = Cell + Wall + 0.004f;
+                    kit.Box(c, d < 2 ? new Vector3(thin, height - from, length) : new Vector3(length, height - from, thin));
                 }
             }
     }

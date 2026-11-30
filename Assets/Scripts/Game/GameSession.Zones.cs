@@ -922,7 +922,7 @@ public partial class GameSession
                 return true;
             }
             // Ballons des Hubs (V0.6.9) : envoyés seulement quand un joueur en pousse un ; chacun simule ensuite le même trajet.
-            case "BK" when host && f.Length >= 6:
+            case "BH" when host && f.Length >= 6:
                 net.ToAll("BL|" + from + "|" + string.Join("|", f, 1, 5));
                 return true;
             case "BL" when f.Length >= 7:
