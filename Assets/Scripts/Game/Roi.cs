@@ -2,17 +2,22 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Le Roi (entité ID 8, type Cauchemar, V0.4.7) : grande entité bipède et mince, long cou dressé, dents pointues, drap sur
-// les yeux et couronne, une longue épée bâtarde dans la main gauche ; de la taille de La Dame.
+// les yeux et couronne, une longue épée bâtarde à la main ; de la taille de La Dame.
 // "En recherche", il arpente le terrain sans un bruit (x0,7), s'arrête parfois 2 à 5 s, immobile (toutes les 7 à 15 s),
 // puis repart (20 % : demi-tour). S'il voit une Balise, il s'y rend (puis 40 s sans s'en soucier). Toutes les lumières à
 // moins de 30 m de lui clignotent frénétiquement (géré chez chaque joueur). Un joueur repéré à 20 m devant lui est
 // "chassé" (de même, sans mur, à moins de 6 m, quel que soit l'angle) : rire, et flash lumineux sur l'écran du joueur ;
-// le Roi avance lentement vers lui en levant le bras droit 1,5 s, puis, si le joueur est toujours en ligne de vue, lance
+// le Roi avance lentement vers lui en levant le bras (gauche depuis la V0.7.28) 1,5 s, puis, si le joueur est toujours en ligne de vue, lance
 // une chaîne qui file droit sur lui. Touché, le joueur est immobilisé et traîné vers le Roi (qui ne bouge plus) au son de
 // son rire, sauf s'il appuie 3 fois sur Espace (la chaîne se rompt). Pas de ligne de vue, ou chaîne ratée ou rompue (V0.4.9 :
 // elle se brise, ses maillons tombent au sol puis disparaissent) : s'il voit encore le joueur, il repart vers lui et relance
 // sa chaîne 1 s plus tard (nouvelle visée), sinon il reprend sa recherche. À moins de 0,8 m, il immobilise le joueur et le tue (il lève
 // son épée, Roi_Epee). Une musique d'ambiance l'entoure (Roi_Autour, à moins de 30 m).
+// V0.7.28 (19, Note 01) : nouveau modèle Meshy (squelette de métal couronné, drap noir en lambeaux ; Roi.prefab, RoiSetup).
+// L'épée, générée à part, est tenue dans sa main droite (la poignée au creux de la main) ; la chaîne part de la gauche.
+// Il se tient droit, la tête droite ; quand il change de direction, sa tête pivote d'abord, puis son corps suit. Ses yeux
+// sont noirs et obscurs ; une lumière rouge s'allume dans un œil quand il prend un joueur en chasse. Les lambeaux du drap
+// suivent ses mouvements par la physique (RoiCloth).
 public class Roi : Entity
 {
     public enum State : byte { Walk = 0, Pause = 1, Beacon = 2, Aim = 3, Throw = 4, Pull = 5, Recover = 6, Grab = 7 }
@@ -51,6 +56,8 @@ public class Roi : Entity
 
     public override void Simulate(float dt, IReadOnlyList<PlayerPresence> players)
     {
+        // V0.7.28 : il se retourne d'abord vers le joueur repéré (la tête la première), puis lève le bras et vise.
+        if (Turning(dt)) return;
         stateTimer += dt;
         beaconCooldown -= dt;
         var target = Find(players, TargetId);
@@ -204,6 +211,7 @@ public class Roi : Entity
         aimDuration = first ? GameRules.RoiAimFirst : GameRules.RoiAimAgain;
         ClearPath();
         repathTimer = 0f;
+        BeginTurn(p.Position);
     }
 
     void BeginRecover()
@@ -273,6 +281,8 @@ public class Roi : Entity
 
     Transform headBone, handBone, upperArm, lowerArm;
     Transform swordHand, swordUpper, swordLower;
+    Transform modelRoot, headFront, neckBone, spineBone, hipsBone, chainPalm;
+    RoiCloth cloth;
     float grabShownAt = -1f;
     Transform fallbackArm;
     Transform chainRoot;
@@ -285,17 +295,33 @@ public class Roi : Entity
     {
         if (LoadCreature("RoiArt") && animator.isHuman)
         {
+            modelRoot = animator.transform;
             headBone = animator.GetBoneTransform(HumanBodyBones.Head);
-            handBone = animator.GetBoneTransform(HumanBodyBones.RightHand);
-            upperArm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
-            lowerArm = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
-            // Le modèle Meshy a perdu son épée : une longue épée bâtarde en primitives, dans la main gauche.
-            Transform left = animator.GetBoneTransform(HumanBodyBones.LeftHand);
-            Transform leftFore = animator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
-            if (left != null && leftFore != null) BuildSword(left, left.position - leftFore.position);
-            swordHand = left;
-            swordLower = leftFore;
-            swordUpper = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            neckBone = animator.GetBoneTransform(HumanBodyBones.Neck);
+            spineBone = animator.GetBoneTransform(HumanBodyBones.Spine);
+            hipsBone = animator.GetBoneTransform(HumanBodyBones.Hips);
+            // V0.7.28 : la chaîne part de la main gauche, l'épée est dans la droite.
+            handBone = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+            upperArm = animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            lowerArm = animator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+            swordHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
+            swordLower = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
+            swordUpper = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            // Repères posés par RoiSetup (creux des mains, œil) et "headfront" (devant de la tête) du rig Meshy.
+            headFront = FindChild(modelRoot, "headfront");
+            chainPalm = FindChild(modelRoot, "PaumeG");
+            Transform palm = FindChild(modelRoot, "PaumeD");
+            if (palm != null) BuildSword(palm);
+            else if (swordHand != null && swordLower != null) BuildSword(swordHand, swordHand.position - swordLower.position);
+            BuildEye(FindChild(modelRoot, "OeilD"));
+            for (int k = 0; k < 2; k++)
+            {
+                fingersR[k] = FindChild(modelRoot, "DoigtsD_" + (k == 0 ? "a" : "b"));
+                fingersL[k] = FindChild(modelRoot, "DoigtsG_" + (k == 0 ? "a" : "b"));
+                if (fingersR[k] != null) fingersRestR[k] = fingersR[k].localRotation;
+                if (fingersL[k] != null) fingersRestL[k] = fingersL[k].localRotation;
+            }
+            cloth = new RoiCloth(animator);
         }
         else if (animator == null)
         {
@@ -320,7 +346,62 @@ public class Roi : Entity
         chainRoot.SetParent(transform, false);
     }
 
-    // La lame prolonge l'avant-bras (bras tombant : pointe vers le sol), un peu inclinée vers l'avant.
+    static Transform FindChild(Transform root, string name)
+    {
+        foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            if (t.name == name) return t;
+        return null;
+    }
+
+    // V0.7.28 : épée Meshy (Resources/Art/EpeeRoi, debout, pommeau en bas) ; sa poignée passe par le creux de la main
+    // (repère "PaumeD", dont le +Y donne l'axe de la lame). Longueur avant l'agrandissement du modèle (x1,25 : 1,8 m).
+    const float SwordLength = 1.45f, SwordGrip = 0.15f;
+
+    void BuildSword(Transform palm)
+    {
+        var sword = new GameObject("Epee").transform;
+        sword.SetParent(palm, false);
+        sword.localScale = Vector3.one / Mathf.Max(0.0001f, palm.lossyScale.x);
+        var model = GameArt.SpawnModel("EpeeRoi", sword, SwordLength);
+        if (model != null)
+        {
+            // Centre de la poignée (15 % de la longueur au-dessus du pommeau) au creux de la main.
+            model.transform.localPosition = Vector3.down * SwordLength * SwordGrip;
+            foreach (var r in model.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return;
+        }
+        PrimitiveSword(sword);
+    }
+
+    // Œil droit : lumière rouge (globe lumineux et lampe), éteinte hors de la chasse.
+    Renderer eyeRenderer;
+    Light eyeGlow;
+
+    void BuildEye(Transform at)
+    {
+        if (at == null) return;
+        var eye = new GameObject("OeilRouge").transform;
+        eye.SetParent(at, false);
+        eye.localScale = Vector3.one / Mathf.Max(0.0001f, at.lossyScale.x);
+        eye.rotation = transform.rotation;
+        Material red = GameArt.Emissive("RoiEyeRed", new Color(1f, 0.1f, 0.05f), new Color(3.5f, 0.2f, 0.05f));
+        // (Le repère est au fond de l'orbite, vers le haut : le globe est avancé pour en sortir et centré dans l'orbite.)
+        var globe = GameArt.Prim(PrimitiveType.Sphere, eye, new Vector3(0f, -0.028f, 0.02f), new Vector3(0.04f, 0.032f, 0.03f), red);
+        eyeRenderer = globe.GetComponent<Renderer>();
+        eyeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        eyeRenderer.enabled = false;
+        eyeGlow = new GameObject("Lueur").AddComponent<Light>();
+        eyeGlow.transform.SetParent(eye, false);
+        eyeGlow.transform.localPosition = new Vector3(0f, -0.028f, 0.2f);
+        eyeGlow.type = LightType.Point;
+        eyeGlow.color = new Color(1f, 0.08f, 0.04f);
+        eyeGlow.range = 2.5f;
+        eyeGlow.intensity = 1.2f;
+        eyeGlow.shadows = LightShadows.None;
+        eyeGlow.enabled = false;
+    }
+
+    // Repli (sans repère de paume) : la lame prolonge l'avant-bras (bras tombant : pointe vers le sol), un peu inclinée vers l'avant.
     void BuildSword(Transform hand, Vector3 forearm)
     {
         var sword = new GameObject("Epee").transform;
@@ -339,6 +420,11 @@ public class Roi : Entity
             foreach (var r in model.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return;
         }
+        PrimitiveSword(sword);
+    }
+
+    void PrimitiveSword(Transform sword)
+    {
         Material steel = GameArt.Lit("RoiSteel", new Color(0.33f, 0.31f, 0.29f), GameArt.Noise("rust", 64, 0.55f, 0.35f, 23), 0.55f);
         Material grip = GameArt.Lit("RoiGrip", new Color(0.1f, 0.08f, 0.07f), null, 0.2f);
         GameArt.Prim(PrimitiveType.Cube, sword, new Vector3(0f, 0.68f, 0f), new Vector3(0.06f, 1.05f, 0.018f), steel);
@@ -349,6 +435,7 @@ public class Roi : Entity
 
     Vector3 HandPosition()
     {
+        if (chainPalm != null) return chainPalm.position;
         if (handBone != null) return handBone.position;
         if (fallbackArm != null) return fallbackArm.TransformPoint(new Vector3(0f, -0.9f, 0f));
         return transform.position + Vector3.up * 1.9f + transform.right * 0.4f;
@@ -378,7 +465,11 @@ public class Roi : Entity
         if ((State)previous == State.Throw && chainSound != null)
         {
             // (La source a pu être reprise par un autre son entre-temps.)
-            if (chainSound.clip == SoundBank.Get("roi_chain")) chainSound.Stop();
+            if (chainSound.clip == SoundBank.Get("roi_chain"))
+            {
+                chainSound.Stop();
+                chainSound.loop = false;
+            }
             chainSound = null;
         }
         // V0.4.9 : chaîne ratée ou rompue, elle se brise (chez tous). Elle disparaît sans se briser quand elle a touché
@@ -395,17 +486,37 @@ public class Roi : Entity
     public override string KillSound => "roi_kill";
 
     AudioSource chainSound;
+    // V0.7.28 (GDD 14, Roi_Chaine) : le son boucle sur lui-même pendant tout le vol de la chaîne, son pitch montant
+    // progressivement (de 1 à 1,6 sur la durée prévue du vol), et se coupe quand elle touche ou finit sa course.
+    const float ChainPitchStart = 1f, ChainPitchEnd = 1.6f;
+    float chainFlight;
 
     // Lancer de la chaîne.
     protected override void OnPulse()
     {
-        if (Current == State.Throw && TargetIsLocal) chainSound = GameAudio.Play3D("roi_chain", HandPosition(), 1f, 30f, 0f);
+        if (Current != State.Throw || !TargetIsLocal) return;
+        chainSound = GameAudio.Play3D("roi_chain", HandPosition(), 1f, 30f, 0f, ChainPitchStart);
+        if (chainSound != null) chainSound.loop = true;
+        // Durée prévue du vol : jusqu'au joueur visé, à la vitesse de la chaîne (au plus 3 s, sa portée en temps).
+        PlayerPresence target = FindPresence(TargetId);
+        float distance = target != null ? Vector3.Distance(HandPosition(), target.Position) : 10f;
+        chainFlight = Mathf.Clamp(distance / GameRules.RoiChainSpeed, 0.3f, 3f);
     }
 
-    // Bruit de chaîne qui se casse ; les maillons qui tombent font le leur (ChainLink).
+    void RaiseChainPitch()
+    {
+        if (chainSound == null || Current != State.Throw || chainSound.clip != SoundBank.Get("roi_chain")) return;
+        float k = Mathf.Clamp01((Time.time - throwShownAt) / chainFlight);
+        chainSound.pitch = Mathf.Lerp(ChainPitchStart, ChainPitchEnd, k);
+    }
+
+    // V0.7.28 (GDD 14, Chaine_Brise) : la chaîne qui se brise (son enregistré, plus aigu, avec réverbération : quelques
+    // échos retardés, faute de filtre audio en WebGL) ; les maillons qui tombent font le leur (ChainLink), plus grave.
+    const float BreakPitch = 1.25f;
+
     void BreakChain()
     {
-        GameAudio.Play3D("roi_break", ChainTipShown, 1f, 25f, 0.08f);
+        GameAudio.Play3DTail("roi_chain_break", ChainTipShown, 1f, 25f, BreakPitch);
         // La chaîne vole en éclats : chaque maillon encore affiché se détache et tombe au sol, puis disparaît.
         Vector3 snap = ChainTipShown;
         foreach (var link in links)
@@ -423,16 +534,26 @@ public class Roi : Entity
         ambience.Update(transform, Vector3.up * EyeHeight, true, 1f, dt);
         if (animator != null)
         {
-            PlayAnim(visualSpeed < 0.2f ? "Idle" : "Walk");
-            animator.speed = CurrentAnim == "Walk" ? Mathf.Clamp(visualSpeed / 1.4f, 0.5f, 1.6f) : 1f;
+            if (!ShowTurn())
+            {
+                PlayAnim(visualSpeed < 0.2f ? "Idle" : "Walk");
+                animator.speed = CurrentAnim == "Walk" ? Mathf.Clamp(visualSpeed / 1.4f, 0.5f, 1.6f) : 1f;
+            }
         }
-        // Le bras droit se lève vers le joueur pendant la chasse, et retombe en recherche.
-        bool raised = Current >= State.Aim && Current <= State.Recover;
+        // Le bras gauche (V0.7.28) se lève vers le joueur pendant la chasse, et retombe en recherche.
+        // (Pas pendant son demi-tour : il se retourne d'abord, puis lève le bras.)
+        bool raised = Current >= State.Aim && Current <= State.Recover && !turnShown;
         armRaise = Mathf.MoveTowards(armRaise, raised ? 1f : 0f, dt * 2.5f);
+        // V0.7.28 : l'œil rouge s'allume pendant la chasse (de la visée à la mise à mort).
+        bool hunting = Current >= State.Aim;
+        if (eyeRenderer != null && eyeRenderer.enabled != hunting) eyeRenderer.enabled = hunting;
+        if (eyeGlow != null && eyeGlow.enabled != hunting) eyeGlow.enabled = hunting;
     }
 
     void LateUpdate()
     {
+        TurnHeadFirst();
+        StandStraight();
         // Après l'Animator : le bras pointe vers le joueur visé.
         Vector3 aim = AimPoint();
         if (armRaise > 0.001f)
@@ -446,10 +567,81 @@ public class Roi : Entity
         }
         else if (fallbackArm != null) fallbackArm.localRotation = Quaternion.identity;
         AnimateSword();
+        CurlFingers();
+        HoldHead();
+        cloth?.Step(Time.deltaTime);
         UpdateChain();
+        RaiseChainPitch();
     }
 
-    // Mise à mort : le bras gauche monte l'épée au-dessus de la tête, puis l'abat d'un coup sec sur le joueur.
+    // ---------- Doigts (V0.7.28) ----------
+    // Os ajoutés par RoiSetup (repliés par une rotation autour de leur X) : la main droite serre la poignée de l'épée ;
+    // la gauche reste détendue, et se referme sur la chaîne quand il la lance ou la tient.
+    readonly Transform[] fingersR = new Transform[2], fingersL = new Transform[2];
+    readonly Quaternion[] fingersRestR = new Quaternion[2], fingersRestL = new Quaternion[2];
+    static readonly float[] FistCurl = { 60f, 55f }, RelaxedCurl = { 15f, 20f };
+    float leftGrip;
+
+    void CurlFingers()
+    {
+        bool holding = Current == State.Throw || Current == State.Pull;
+        leftGrip = Mathf.MoveTowards(leftGrip, holding ? 1f : 0f, Time.deltaTime * 6f);
+        for (int k = 0; k < 2; k++)
+        {
+            if (fingersR[k] != null) fingersR[k].localRotation = fingersRestR[k] * Quaternion.Euler(FistCurl[k], 0f, 0f);
+            if (fingersL[k] != null) fingersL[k].localRotation = fingersRestL[k] * Quaternion.Euler(Mathf.Lerp(RelaxedCurl[k], FistCurl[k], leftGrip), 0f, 0f);
+        }
+    }
+
+    // ---------- La tête d'abord, puis le corps (V0.7.28) ----------
+    // L'entité pivote d'un bloc (simulation) ; à l'affichage, la tête prend aussitôt la nouvelle direction, et le corps
+    // (le modèle) ne suit qu'un instant plus tard.
+    const float HeadTurnSpeed = 420f, BodyTurnDelay = 0.3f, BodyTurnSpeed = 110f, HeadTurnMax = 80f;
+    float headYaw, bodyYaw, turnWait;
+    bool yawShown, bodyTurning;
+
+    void TurnHeadFirst()
+    {
+        if (modelRoot == null) return;
+        float dt = Time.deltaTime;
+        float yaw = transform.eulerAngles.y;
+        if (!yawShown)
+        {
+            headYaw = bodyYaw = yaw;
+            yawShown = true;
+        }
+        headYaw = Mathf.MoveTowardsAngle(headYaw, yaw, HeadTurnSpeed * dt);
+        float lead = Mathf.Abs(Mathf.DeltaAngle(bodyYaw, yaw));
+        if (lead < 0.5f) bodyTurning = false;
+        turnWait = lead > 4f ? turnWait + dt : 0f;
+        // Demi-tour sur place (V0.7.28) : la tête part la première, le corps suit aussitôt, pour tenir dans les 0,8 s.
+        if (turnWait > BodyTurnDelay || lead > 120f || turnShown) bodyTurning = true;
+        if (bodyTurning) bodyYaw = Mathf.MoveTowardsAngle(bodyYaw, yaw, Mathf.Max(BodyTurnSpeed, lead * 2.5f) * dt);
+        modelRoot.localRotation = Quaternion.Euler(0f, Mathf.DeltaAngle(yaw, bodyYaw), 0f);
+    }
+
+    // Il se tient droit : le buste est redressé à la verticale, au-dessus des hanches.
+    void StandStraight()
+    {
+        if (spineBone == null || hipsBone == null || neckBone == null) return;
+        Vector3 up = neckBone.position - hipsBone.position;
+        if (up.sqrMagnitude > 1e-6f) spineBone.rotation = Quaternion.FromToRotation(up, Vector3.up) * spineBone.rotation;
+    }
+
+    // Tête droite (regard à l'horizontale), tournée vers sa nouvelle direction avant le corps.
+    void HoldHead()
+    {
+        if (headBone == null || headFront == null || neckBone == null) return;
+        Vector3 forward = headFront.position - headBone.position;
+        Vector3 up = headBone.position - neckBone.position;
+        if (forward.sqrMagnitude < 1e-8f || up.sqrMagnitude < 1e-8f) return;
+        float turn = Mathf.Clamp(Mathf.DeltaAngle(bodyYaw, headYaw), -HeadTurnMax, HeadTurnMax);
+        Vector3 want = Quaternion.Euler(0f, bodyYaw + turn, 0f) * Vector3.forward;
+        Quaternion current = Quaternion.LookRotation(forward, up);
+        headBone.rotation = Quaternion.LookRotation(want, Vector3.up) * Quaternion.Inverse(current) * headBone.rotation;
+    }
+
+    // Mise à mort : le bras droit (V0.7.28) monte l'épée au-dessus de la tête, puis l'abat d'un coup sec sur le joueur.
     void AnimateSword()
     {
         if (Current != State.Grab || grabShownAt < 0f || swordUpper == null || swordHand == null) return;

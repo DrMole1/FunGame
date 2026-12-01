@@ -8,6 +8,10 @@ using UnityEngine;
 // navigation (MazeNav), qui passe par les escaliers et les dalles surélevées mais pas au-dessus du vide.
 // V0.4.7 : "en recherche", il lui arrive de pousser un cri de souffrance (tête renversée, 1,5 s, sans cesser d'avancer),
 // à 12 secondes d'intervalle au moins.
+// V0.7.28 (19, Note 01) : nouveau modèle Meshy (masque, couronne, voile, cou et griffes en métal). Le cou reste droit et
+// stable ; la tête penche de 20° à gauche, attend 2 s, puis de 20° à droite, attend 2 s, et ainsi de suite. Les griffes
+// (os ajoutés par "FunGame/Installer La Dame") ne restent jamais figées : flexions régulières d'avant en arrière, plus
+// amples à la marche et en chasse ; elles s'ouvrent puis se referment sur le coup.
 public class Dame : Entity
 {
     public enum State : byte { Wander = 0, Chase = 1, Attack = 2 }
@@ -65,6 +69,10 @@ public class Dame : Entity
                 neckBone = animator.GetBoneTransform(HumanBodyBones.Neck);
                 chestBone = animator.GetBoneTransform(HumanBodyBones.Chest) ?? animator.GetBoneTransform(HumanBodyBones.Spine);
             }
+            // Pose de repos (modèle encore au bind) : le cou y est ramené à chaque image, les griffes s'y plient.
+            if (neckBone != null) neckRest = neckBone.localRotation;
+            tiltOffset = Random.Range(0f, 2f * (HeadHold + HeadSwing));
+            CollectClaws(model.transform);
         }
         else
         {
@@ -84,6 +92,8 @@ public class Dame : Entity
 
     public override void Simulate(float dt, IReadOnlyList<PlayerPresence> players)
     {
+        // V0.7.28 : elle se retourne d'abord vers le joueur repéré (sans avancer), puis le prend en chasse.
+        if (Turning(dt)) return;
         switch (Current)
         {
             case State.Attack:
@@ -150,6 +160,7 @@ public class Dame : Entity
         chaseTimer = Range(GameRules.DameChaseMin, GameRules.DameChaseMax);
         Watched = false;
         repathTimer = 0f;
+        BeginTurn(p.Position);
     }
 
     void StopChase()
@@ -190,6 +201,7 @@ public class Dame : Entity
         if ((State)next == State.Chase && (State)previous == State.Wander && TargetIsLocal)
             GameAudio.Play3DSmooth("dame_scream", transform.position + Vector3.up * 1.7f, 1f, GameRules.DameScreamRange, RandomPitch());
         if ((State)next == State.Attack && TargetIsLocal) GameAudio.Play3D("dame_attack", transform.position + Vector3.up * 1.4f, 1f, 25f, 0f);
+        if ((State)next == State.Attack) attackShownAt = Time.time;
     }
 
     public override string KillSound => "dame_kill";
@@ -206,15 +218,131 @@ public class Dame : Entity
 
     void LateUpdate()
     {
-        // Après l'Animator : le buste se cambre, la tête bascule en arrière et tremble, le temps du cri.
+        // Après l'Animator. Hors champ, il ne réécrit plus les os (CullUpdateTransforms) : on repart alors de la pose
+        // qu'il avait donnée, pour ne pas cumuler les rotations d'une image à l'autre.
+        headPose.Restore(headBone);
+        chestPose.Restore(chestBone);
+        // Le cou en métal reste droit et stable, quelle que soit l'animation.
+        if (neckBone != null) neckBone.localRotation = neckRest;
+        if (headBone != null) headBone.rotation = Quaternion.AngleAxis(HeadRoll(Time.time + tiltOffset), transform.forward) * headBone.rotation;
+        AnimateClaws(Time.deltaTime);
+
+        // Cri de souffrance : le buste se cambre, la tête bascule en arrière et tremble.
         float t = Time.time - wailShownAt;
-        if (t >= GameRules.DameWailDuration || Current != State.Wander) return;
-        float w = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / GameRules.DameWailDuration));
-        float shake = Mathf.Sin(t * 47f) * 4f + Mathf.Sin(t * 31f) * 3f;
-        Vector3 side = transform.right;
-        if (chestBone != null) chestBone.rotation = Quaternion.AngleAxis(-14f * w, side) * chestBone.rotation;
-        if (neckBone != null) neckBone.rotation = Quaternion.AngleAxis((-18f + shake * 0.4f) * w, side) * neckBone.rotation;
-        if (headBone != null) headBone.rotation = Quaternion.AngleAxis((-24f + shake) * w, side) * Quaternion.AngleAxis(shake * w, transform.up) * headBone.rotation;
+        if (t < GameRules.DameWailDuration && Current == State.Wander)
+        {
+            float w = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / GameRules.DameWailDuration));
+            float shake = Mathf.Sin(t * 47f) * 4f + Mathf.Sin(t * 31f) * 3f;
+            Vector3 side = transform.right;
+            if (chestBone != null) chestBone.rotation = Quaternion.AngleAxis(-14f * w, side) * chestBone.rotation;
+            if (headBone != null) headBone.rotation = Quaternion.AngleAxis((-36f + shake * 1.4f) * w, side) * Quaternion.AngleAxis(shake * w, transform.up) * headBone.rotation;
+        }
+        headPose.Written(headBone);
+        chestPose.Written(chestBone);
+    }
+
+    // Pose d'un os donnée par l'Animator, et celle qu'on y a écrite par-dessus.
+    struct BonePose
+    {
+        Quaternion animated, written;
+        bool has;
+
+        public void Restore(Transform bone)
+        {
+            if (bone == null) return;
+            if (has && bone.localRotation == written) bone.localRotation = animated;
+            animated = bone.localRotation;
+        }
+
+        public void Written(Transform bone)
+        {
+            if (bone == null) return;
+            written = bone.localRotation;
+            has = true;
+        }
+    }
+    BonePose headPose, chestPose;
+
+    // ---------- Tête : 20° à gauche, 2 s, 20° à droite, 2 s ----------
+    const float HeadTilt = 20f, HeadHold = 2f, HeadSwing = 0.5f;
+    Quaternion neckRest;
+    // Chaque Dame a son propre rythme.
+    float tiltOffset;
+
+    // Roulis de la tête (positif : vers sa gauche).
+    static float HeadRoll(float time)
+    {
+        float u = Mathf.Repeat(time, 2f * (HeadHold + HeadSwing));
+        if (u < HeadSwing) return Mathf.Lerp(-HeadTilt, HeadTilt, Mathf.SmoothStep(0f, 1f, u / HeadSwing));
+        u -= HeadSwing;
+        if (u < HeadHold) return HeadTilt;
+        u -= HeadHold;
+        if (u < HeadSwing) return Mathf.Lerp(HeadTilt, -HeadTilt, Mathf.SmoothStep(0f, 1f, u / HeadSwing));
+        return -HeadTilt;
+    }
+
+    // ---------- Griffes articulées ----------
+    // Deux os par griffe (base "_a", pointe "_b") ; une rotation positive autour de leur X referme la griffe.
+    Transform[] clawBase = new Transform[0], clawTip = new Transform[0];
+    Quaternion[] clawBaseRest, clawTipRest;
+    float clawPhase, clawFreq = 0.5f, clawAmp = 10f, clawBias = 5f, attackShownAt = -10f;
+
+    void CollectClaws(Transform model)
+    {
+        var bases = new List<Transform>();
+        var tips = new List<Transform>();
+        foreach (var t in model.GetComponentsInChildren<Transform>())
+        {
+            if (!t.name.StartsWith("Doigt_") || !t.name.EndsWith("_a")) continue;
+            Transform tip = t.Find(t.name.Substring(0, t.name.Length - 1) + "b");
+            if (tip == null) continue;
+            bases.Add(t);
+            tips.Add(tip);
+        }
+        clawBase = bases.ToArray();
+        clawTip = tips.ToArray();
+        clawBaseRest = new Quaternion[clawBase.Length];
+        clawTipRest = new Quaternion[clawTip.Length];
+        for (int i = 0; i < clawBase.Length; i++)
+        {
+            clawBaseRest[i] = clawBase[i].localRotation;
+            clawTipRest[i] = clawTip[i].localRotation;
+        }
+    }
+
+    void AnimateClaws(float dt)
+    {
+        if (clawBase.Length == 0) return;
+        if (Current == State.Attack)
+        {
+            // Griffes grandes ouvertes, puis refermées d'un coup au moment où le coup porte.
+            float p = Mathf.Clamp01((Time.time - attackShownAt) / AttackDuration);
+            float angle = p < AttackHitFraction ? Mathf.Lerp(clawBias, -28f, p / AttackHitFraction)
+                : Mathf.Lerp(-28f, 48f, Mathf.Clamp01((p - AttackHitFraction) / 0.25f));
+            for (int i = 0; i < clawBase.Length; i++) BendClaw(i, angle, angle * 0.8f);
+            return;
+        }
+        // Flexions régulières : lentes à l'arrêt, au rythme des pas en marche, nerveuses en chasse.
+        bool moving = visualSpeed > 0.3f;
+        float freq = Current == State.Chase ? 1.8f : moving ? 1.1f * Mathf.Clamp(visualSpeed / 1.3f, 0.6f, 2f) : 0.5f;
+        float amp = Current == State.Chase ? 28f : moving ? 22f : 10f;
+        float k = 1f - Mathf.Exp(-dt * 4f);
+        clawFreq = Mathf.Lerp(clawFreq, freq, k);
+        clawAmp = Mathf.Lerp(clawAmp, amp, k);
+        clawBias = Mathf.Lerp(clawBias, moving ? 8f : 5f, k);
+        clawPhase = Mathf.Repeat(clawPhase + dt * clawFreq * 2f * Mathf.PI, 2f * Mathf.PI);
+        for (int i = 0; i < clawBase.Length; i++)
+        {
+            // Une vague d'une griffe à l'autre ; la pointe suit la base avec un léger retard.
+            float a = clawPhase - (i % 3) * 0.7f;
+            BendClaw(i, clawBias + clawAmp * Mathf.Sin(a), clawBias * 0.8f + clawAmp * 0.8f * Mathf.Sin(a - 0.6f));
+        }
+    }
+
+    void BendClaw(int i, float baseAngle, float tipAngle)
+    {
+        clawBase[i].localRotation = clawBaseRest[i] * Quaternion.AngleAxis(baseAngle, Vector3.right);
+        clawTip[i].localRotation = clawTipRest[i] * Quaternion.AngleAxis(tipAngle, Vector3.right);
     }
 
     readonly GameAudio.FadedLoop steps = new GameAudio.FadedLoop("dame_step", 0.7f, GameRules.DameStepRange, 0.35f);
@@ -224,6 +352,8 @@ public class Dame : Entity
         // Pas résonnant en écho (Dame_Deplacement, en boucle), à moins de 30 m : tempo plus rapide quand elle court.
         steps.Update(transform, Vector3.zero, visualSpeed > 0.3f && Current != State.Attack, Current == State.Chase ? 1.3f : 1f, dt);
         if (animator == null) return;
+        // V0.7.28 : demi-tour (après son cri) avant de courir.
+        if (Current != State.Attack && ShowTurn()) return;
         // En chasse, elle court (même à peine plus vite que sa marche).
         string wanted = Current == State.Attack ? "Attack" : visualSpeed < 0.3f ? "Idle" : Current == State.Chase ? "Run" : "Walk";
         // L'attaque démarre presque sans fondu : le geste reste calé sur le moment du coup.

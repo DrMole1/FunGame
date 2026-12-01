@@ -8,15 +8,21 @@ using UnityEngine;
 // obnubilé (ou vers un autre joueur obnubilé s'il lui échappe) ; V0.6 : arrivée à 0,4 m de lui, elle explose (animation
 // et particules) et tue les joueurs à moins de 2 m. Sans plus personne d'obnubilé, elle part en courant (x1,5) vers un
 // endroit de sa zone à 50-70 m ("en recherche", sans obnubiler), puis redevient immobile.
+// V0.7.28 (19, Note 01) : nouveau modèle Meshy (cloche de bronze au grand sourire, anneau au sommet, bras et jambes
+// mécaniques ; Cloche_Nouveau.fbx), avec les mêmes animations de marche et de course. Elle est 30 % plus grande (1,3 m),
+// et sa cloche-tête a la couleur de la Cloche Décorative (laiton doré, ClocheSetup).
 public class Cloche : Entity
 {
     public enum State : byte { Idle = 0, Approach = 1, Search = 2, Explode = 3 }
 
-    const float EyeHeight = 0.7f;
+    // V0.7.28 : 30 % plus grande (modèle de 1 m agrandi en jeu ; hauteurs ci-dessous à cette taille).
+    const float Size = 1.3f;
+    const float EyeHeight = 0.7f * Size;
+    protected override float ModelScale => Size;
 
     public override EntityKind Kind => EntityKind.Cloche;
     public override string DisplayName => "La Cloche";
-    public override float ChestHeight => 0.65f;
+    public override float ChestHeight => 0.65f * Size;
     public State Current { get => (State)state; private set => state = (byte)value; }
 
     // Joueurs obnubilés, dans l'ordre où ils l'ont été.
@@ -59,7 +65,7 @@ public class Cloche : Entity
         block = new MaterialPropertyBlock();
         flash = new GameObject("Scintillement").AddComponent<Light>();
         flash.transform.SetParent(transform, false);
-        flash.transform.localPosition = new Vector3(0f, 0.8f, 0.4f);
+        flash.transform.localPosition = new Vector3(0f, 0.8f, 0.4f) * Size;
         flash.type = LightType.Point;
         flash.color = new Color(1f, 0.85f, 0.5f);
         flash.range = 5f;
@@ -129,7 +135,7 @@ public class Cloche : Entity
         Current = State.Explode;
         Speed = 0f;
         explodeTimer = 0f;
-        Host?.Explode(this, transform.position + Vector3.up * 0.5f, GameRules.ClocheBlastRadius, GameRules.ClocheDamage, GameRules.ClocheKnockback);
+        Host?.Explode(this, transform.position + Vector3.up * 0.5f * Size, GameRules.ClocheBlastRadius, GameRules.ClocheDamage, GameRules.ClocheKnockback);
     }
 
     void BeginSearch()
@@ -160,8 +166,8 @@ public class Cloche : Entity
     protected override void OnStateChanged(byte previous, byte next)
     {
         if ((State)next != State.Explode) return;
-        Vector3 at = transform.position + Vector3.up * 0.5f;
-        GameAudio.Play3D("reveil_boom", at, 1f, 40f, 0.05f, 1.15f);
+        Vector3 at = transform.position + Vector3.up * 0.5f * Size;
+        GameAudio.Play3D("explosion", at, 1f, 40f, 0.05f);   // V0.7.28 : son Explosion, comme Le Réveil
         Vector3 ground = Physics.Raycast(at, Vector3.down, out RaycastHit hit, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
             ? hit.point : transform.position;
         Fx.Explosion(at, ground, GameArt.Lit("EclatsBronze", new Color(0.72f, 0.6f, 0.32f), null, 0.7f));
@@ -181,7 +187,7 @@ public class Cloche : Entity
         if (Time.time - lastRing < RingInterval) return;
         lastRing = Time.time;
         // GDD 12 (V0.6.1) : le son de cloche, tiré vers les aigus.
-        GameAudio.Play3D("cloche_ring", transform.position + Vector3.up * 0.7f, 1f, 40f, 0.04f, 1.35f);
+        GameAudio.Play3D("cloche_ring", transform.position + Vector3.up * EyeHeight, 1f, 40f, 0.04f, 1.35f);
     }
 
     protected override void Animate(float dt)

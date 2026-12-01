@@ -220,6 +220,105 @@ public static class Fx
 
     const float DeafenRange = 4f;
 
+    // ---------- Fumée des rouages (La Tour, V0.7.28) ----------
+
+    // Volutes grises du shader d'explosion qui s'échappent d'un rouage, montent lentement en s'élargissant, dérivent et
+    // s'effacent peu à peu en montant ; simulées dans le monde, elles restent en arrière quand l'entité bouge. Le système
+    // n'émet rien de lui-même : EmitSmoke les fait naître à la position donnée (celle du rouage après l'accroupissement,
+    // qui modifie la pose après la mise à jour des particules).
+    public static ParticleSystem GearSmoke(Transform parent, Vector3 localPosition, float size)
+    {
+        var ps = Volumes("FumeeRouages", parent.position, GameArt.GearSmoke, 400, 3.2f, 0.5f, size, -0.06f, size * 0.35f);
+        ps.transform.SetParent(parent, false);
+        ps.transform.localPosition = localPosition;
+        var main = ps.main;
+        main.loop = true;
+        main.duration = 1f;
+        main.stopAction = ParticleSystemStopAction.None;
+        main.startSize = new ParticleSystem.MinMaxCurve(size * 0.6f, size);
+        main.startColor = new Color(1f, 1f, 1f, GearSmokeOpacity);   // voile léger : les volutes se superposent
+        var emission = ps.emission;
+        emission.SetBursts(new ParticleSystem.Burst[0]);
+        emission.rateOverTime = 0f;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        // Montée lente et dérive irrégulière.
+        var vel = ps.velocityOverLifetime;
+        vel.enabled = true;
+        vel.space = ParticleSystemSimulationSpace.World;
+        vel.x = new ParticleSystem.MinMaxCurve(-0.15f, 0.15f);
+        vel.y = new ParticleSystem.MinMaxCurve(0.35f, 0.7f);
+        vel.z = new ParticleSystem.MinMaxCurve(-0.15f, 0.15f);
+        var noise = ps.noise;
+        noise.enabled = true;
+        noise.strength = 0.25f;
+        noise.frequency = 0.6f;
+        noise.scrollSpeed = 0.3f;
+        SizeCurve(ps, Curve(0f, 0.35f, 0.3f, 1f, 1f, 2.6f));
+        // Opacité qui décroît dès la naissance, jusqu'à disparaître en haut de sa course.
+        var g = new Gradient();
+        g.SetKeys(new[] { new GradientColorKey(new Color(0.9f, 0.9f, 0.9f), 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.85f, 0.15f), new GradientAlphaKey(0.4f, 0.6f), new GradientAlphaKey(0f, 1f) });
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        col.color = g;
+        Drag(ps, 0.12f);
+        ps.Play();
+        return ps;
+    }
+
+    const float GearSmokeOpacity = 0.15f;
+
+    // Bouffée de fumée de la téléportation du Fou : volutes grises du shader d'explosion, du sol jusqu'à sa tête, poussées
+    // vers l'extérieur puis freinées, qui montent lentement en s'élargissant et s'effacent en 2 à 3 secondes.
+    public static void TeleportSmoke(Vector3 ground)
+    {
+        var ps = Volumes("FumeeTeleportation", ground + Vector3.up * 1.1f, GameArt.GearSmoke, 60, 3.2f, 2.2f, 1.5f, -0.04f, 0.7f);
+        var main = ps.main;
+        main.startSize = new ParticleSystem.MinMaxCurve(0.8f, 1.5f);
+        main.startColor = new Color(1f, 1f, 1f, 0.7f);
+        var shape = ps.shape;
+        // Ellipsoïde haut comme lui (l'émetteur est couché à -90° en X : son Z est la hauteur) ; les volutes partent vers l'extérieur.
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.scale = new Vector3(1.2f, 1.2f, 2.2f);
+        var noise = ps.noise;
+        noise.enabled = true;
+        noise.strength = 0.3f;
+        noise.frequency = 0.7f;
+        noise.scrollSpeed = 0.4f;
+        // Montée lente une fois la poussée retombée.
+        var vel = ps.velocityOverLifetime;
+        vel.enabled = true;
+        vel.space = ParticleSystemSimulationSpace.World;
+        vel.x = new ParticleSystem.MinMaxCurve(-0.1f, 0.1f);
+        vel.y = new ParticleSystem.MinMaxCurve(0.25f, 0.55f);
+        vel.z = new ParticleSystem.MinMaxCurve(-0.1f, 0.1f);
+        SizeCurve(ps, Curve(0f, 0.45f, 0.15f, 1f, 1f, 2.4f));
+        var g = new Gradient();
+        g.SetKeys(new[] { new GradientColorKey(new Color(0.85f, 0.85f, 0.85f), 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.06f), new GradientAlphaKey(0.55f, 0.45f), new GradientAlphaKey(0f, 1f) });
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        col.color = g;
+        Drag(ps, 0.15f);
+        ps.Play();
+    }
+
+    // 'count' volutes nées autour de 'at' (rayon 'radius'), avec une légère poussée au hasard.
+    public static void EmitSmoke(ParticleSystem ps, Vector3 at, float radius, int count)
+    {
+        if (ps == null) return;
+        for (int i = 0; i < count; i++)
+        {
+            var p = new ParticleSystem.EmitParams
+            {
+                position = at + Random.insideUnitSphere * radius,
+                velocity = Random.insideUnitSphere * 0.15f,
+            };
+            ps.Emit(p, 1);
+        }
+    }
+
     static readonly List<ParticleSystemVertexStream> VolumeStreams = new List<ParticleSystemVertexStream>
     {
         ParticleSystemVertexStream.Position, ParticleSystemVertexStream.Color, ParticleSystemVertexStream.UV,
@@ -290,19 +389,14 @@ public static class Fx
         if (surprise == Surprise.Dove) Dove.Spawn(at);
         else if (surprise == Surprise.Hat) MagicHat.Spawn(at, ground.y);
 
-        var cloud = Emitter("NuageCartoon", at, GameArt.Lit("NuageCartoon", new Color(0.97f, 0.96f, 0.94f), null, 0f), Sphere, 16, 0.8f, 2.6f, 0.6f, -0.05f);
-        var main = cloud.main;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 0.8f);
-        var shape = cloud.shape;
-        shape.radius = 0.55f;
-        SizeCurve(cloud, Curve(0f, 0f, 0.12f, 1.3f, 0.24f, 0.95f, 0.34f, 1.05f, 0.7f, 1f, 1f, 0f));
-        Drag(cloud, 0.35f);
-        cloud.Play();
+        // V0.7.28 : plus de nuage blanc de dessin animé ; une bouffée de fumée grise réaliste (comme celle des rouages de
+        // La Tour) qui jaillit autour de lui, puis monte en s'élargissant et se dissipe.
+        TeleportSmoke(ground);
 
         Confetti(at);
 
         var stars = Emitter("Etoiles", at, GameArt.Spark, null, 14, 1f, 4.5f, 0.6f, 0.4f);
-        shape = stars.shape;
+        var shape = stars.shape;
         shape.shapeType = ParticleSystemShapeType.Hemisphere;
         SizeCurve(stars, Curve(0f, 0.2f, 0.15f, 1f, 0.3f, 0.5f, 0.45f, 1f, 0.6f, 0.45f, 0.75f, 0.9f, 1f, 0f));
         ColorFade(stars, 0.7f, new Color(1f, 0.9f, 0.3f), new Color(1f, 0.75f, 0.15f));

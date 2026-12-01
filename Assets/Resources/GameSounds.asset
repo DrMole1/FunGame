@@ -139,3 +139,5 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 9172684ff9e181f4389cd8868309e535, type: 3}
   - key: reveil_alarm
     clip: {fileID: 8300000, guid: 93aa25fab056df443a7442667c4f4116, type: 3}
+  - key: roi_chain_break
+    clip: {fileID: 8300000, guid: 804b02ec1fe42d64f8f9d9a770ad0fc1, type: 3}

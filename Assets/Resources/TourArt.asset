@@ -12,6 +12,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fbb9a35f7748b6147b5305736cc1d4bf, type: 3}
   m_Name: TourArt
   m_EditorClassIdentifier: 
-  model: {fileID: 919132149155446097, guid: 2da96cfcce782af4286c2fceefaf3edb, type: 3}
-  controller: {fileID: 9100000, guid: 138848f992de36d4eab8234a7494b86b, type: 2}
-  scale: 0.8866269
+  model: {fileID: 4237854894138415611, guid: 7b0387e256da17e4ca3ff650b3756b49, type: 3}
+  controller: {fileID: 9100000, guid: 9349dc893ded4c7409a3ab1b2a5fb6c8, type: 2}
+  scale: 1.023077
+  lift: -0.2
+  weapon: {fileID: 919132149155446097, guid: 74f4d106dbf580d4196835c51eb2adf8, type: 3}
+  eyeMap: {fileID: 2800000, guid: 40bb29860b7ff7a42b274dc6e058046d, type: 3}
+  eyeSlot: 1
+  eyeOffset: {x: 0.152, y: 0.398}
+  walkStride: 0.82
+  walkLift: 0.26
+  walkSteps:
+  - 0.131
+  - 0.3
+  - 0.467
+  - 0.64
+  - 0.802
+  - 0.973

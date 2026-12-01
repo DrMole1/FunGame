@@ -268,6 +268,8 @@ public static class GameArt
     public static Material ExplosionFire => ExplosionMaterial("ExplosionFeu", 1f, 2.2f, new Color(0.1f, 0.09f, 0.085f));
     public static Material ExplosionSmoke => ExplosionMaterial("ExplosionFumee", 0f, 0f, new Color(0.2f, 0.19f, 0.18f));
     public static Material ExplosionDust => ExplosionMaterial("ExplosionPoussiere", 0f, 0f, new Color(0.36f, 0.31f, 0.26f));
+    // V0.7.28 : fumée grise des rouages de La Tour quand elle canalise.
+    public static Material GearSmoke => ExplosionMaterial("FumeeRouages", 0f, 0f, new Color(0.3f, 0.29f, 0.28f));
 
     static Material ExplosionMaterial(string key, float fire, float intensity, Color smoke)
     {

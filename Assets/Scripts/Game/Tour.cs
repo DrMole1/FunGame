@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// La Tour (entité ID 3, type Cauchemar) : grande entité bipède armée d'une épée, à tête de tour médiévale, de la taille
+// La Tour (entité ID 3, type Cauchemar) : grande entité bipède armée d'une masse barbelée (V0.7.28, avant : une épée), à tête de tour médiévale, de la taille
 // de La Dame. Elle arpente le terrain lentement (pas lourds de pierre audibles à 30 m) ; toutes les 7 à 15 secondes (V0.4.3),
 // elle s'arrête 2 secondes pour regarder autour d'elle en respirant fort, puis continue (70 %) ou fait demi-tour (30 %).
 // Elle voit à 50 m devant elle (les murs bloquent la vue). Un joueur repéré à plus de 20 m (distance d'attaque) voit la
@@ -52,9 +52,19 @@ public class Tour : Entity
     {
         if (LoadCreature("TourArt"))
         {
-            // Le modèle Meshy a perdu son épée : une longue lame en primitives, tenue dans la main droite.
+            // V0.7.28 (19, Note 01) : nouveau modèle Meshy (armure noire à créneaux), masse barbelée Meshy dans la main
+            // droite, engrenages qui tournent dans le dos. Modèle hybride (Assets/Models/TourHybride) : ce corps retexturé
+            // comme l'ancienne Tour, coiffé de la tête de l'ancienne ; son squelette et la masse viennent de
+            // Assets/Models/TourMasse, ses clips de l'ancienne Tour (extraits en .anim).
             Transform hand = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightHand) : null;
-            if (hand != null) BuildSword(hand);
+            var art = Resources.Load<CreatureArt>("TourArt");
+            walkArt = art;
+            if (hand != null)
+            {
+                if (art.weapon != null) BuildMace(hand, art.weapon);
+                else BuildSword(hand);
+            }
+            if (animator.isHuman && art.weapon != null) BuildGears();
             if (animator.isHuman)
             {
                 // L'accroupissement modifie la pose après l'Animator : il doit la recalculer à chaque image, même hors champ.
@@ -90,6 +100,166 @@ public class Tour : Entity
         GameArt.Prim(PrimitiveType.Cylinder, sword, new Vector3(0f, -0.04f, 0f), new Vector3(0.04f, 0.1f, 0.04f), grip);
     }
 
+    // Masse barbelée (modèle Meshy, ~1 m de long ; 1,82 m une fois la Tour agrandie, 40 % de plus qu'à l'origine). Dans le modèle, le manche n'est pas
+    // dans l'axe Y : il va du centre du bas de la tête (B) au pommeau (T), incliné d'environ 13°. La prise (P) est au milieu
+    // du manche nu, entre la tête barbelée et le pommeau. Repère du FBX avant son échelle ×100.
+    static readonly Vector3 MaceBottom = new Vector3(0.003f, -0.475f, 0.075f), MaceTop = new Vector3(0.021f, 0.475f, -0.153f);
+    const float MaceGripAlong = 0.837f;   // position de la prise de B (0) à T (1)
+    const float MaceLength = 1.3f * 1.4f / GameRules.BigEntityScale;
+    // Prise dans le repère de l'os de la main (le rig Meshy le place au poignet ; le gant pend une quarantaine de cm en
+    // dessous) : la main est entrouverte, paume vers l'arrière, pouce vers l'intérieur. Le manche passe dans le creux des
+    // doigts repliés, le long de la ligne des phalanges ; la tête sort côté pouce, le pommeau côté auriculaire. Relevé sur
+    // le maillage de la main seule, ramené dans le repère de l'os par sa bind pose (tous ses sommets sont portés par cet
+    // os : la prise reste juste dans toutes les animations).
+    static readonly Vector3 MaceInHand = new Vector3(-0.0917f, 0.3121f, -0.0671f), MaceInHandEuler = new Vector3(22.10f, 350.64f, 121.99f);
+
+    void BuildMace(Transform hand, GameObject prefab)
+    {
+        // Repère de prise : origine au centre de la prise, +Y le long de la ligne des phalanges (vers l'auriculaire).
+        var holder = new GameObject("Masse").transform;
+        holder.SetParent(hand, false);
+        holder.localScale = Vector3.one / Mathf.Max(0.0001f, hand.lossyScale.x);
+        holder.localPosition = MaceInHand;
+        holder.localRotation = Quaternion.Euler(MaceInHandEuler);
+        var mace = Instantiate(prefab, holder).transform;
+        Vector3 shaft = (MaceTop - MaceBottom).normalized;
+        Vector3 grip = MaceBottom + MaceGripAlong * (MaceTop - MaceBottom);
+        Quaternion align = Quaternion.FromToRotation(shaft, Vector3.up);   // le pommeau vers +Y : la tête côté pouce
+        mace.localRotation = align;
+        mace.localScale = prefab.transform.localScale * MaceLength;   // le FBX Meshy porte une échelle ×100 à la racine
+        mace.localPosition = -(align * grip) * MaceLength;
+        foreach (var c in mace.GetComponentsInChildren<Collider>()) Destroy(c);
+    }
+
+    // ================= Engrenages du dos =================
+    // Trois roues dentées de cuivre plaquées sur les engrenages sculptés du dos (la grande en haut, deux en dessous), qui
+    // suivent l'os de la colonne. La grande entraîne les deux autres, qui tournent en sens inverse, d'autant plus vite
+    // qu'elles sont petites ; tout s'accélère quand les yeux s'allument.
+    // Repère de l'os Spine, relevé dans la pose Idle sur les engrenages sculptés (posées juste devant eux pour ne pas s'y
+    // enfoncer) : x, y, z du centre, rayon, nombre de dents.
+    static readonly float[][] GearLayout =
+    {
+        new[] { -0.068f, 0.349f, -0.62f, 0.21f, 18f },
+        new[] { -0.196f, 0.012f, -0.60f, 0.15f, 12f },
+        new[] { 0.132f, 0.021f, -0.60f, 0.145f, 12f },
+    };
+    static readonly Vector3 GearEuler = new Vector3(349.9f, 359.4f, 1f);   // plan des roues : celui du dos de la Tour
+    const float GearThickness = 0.04f, GearBaseSpeed = 30f;
+    readonly List<(Transform gear, float speed)> gears = new List<(Transform, float)>();
+
+    void BuildGears()
+    {
+        Transform spineBone = animator.GetBoneTransform(HumanBodyBones.Spine);
+        if (spineBone == null) return;
+        Material copper = GameArt.Lit("TourCuivre", new Color(0.40f, 0.30f, 0.22f), GameArt.Noise("concrete", 128, 0.75f, 0.2f, 11), 0.45f);
+        copper.SetFloat("_Metallic", 0.7f);
+        Material axle = GameArt.Lit("TourAxe", new Color(0.2f, 0.17f, 0.15f), null, 0.4f);
+        float big = GearLayout[0][3];
+        for (int i = 0; i < GearLayout.Length; i++)
+        {
+            float[] g = GearLayout[i];
+            float radius = g[3];
+            var t = new GameObject("Engrenage" + i).transform;
+            t.SetParent(spineBone, false);
+            t.localPosition = new Vector3(g[0], g[1], g[2]);
+            t.localRotation = Quaternion.Euler(GearEuler);
+            t.localScale = Vector3.one;
+            var mf = t.gameObject.AddComponent<MeshFilter>();
+            mf.sharedMesh = GearMesh((int)g[4], radius, GearThickness);
+            t.gameObject.AddComponent<MeshRenderer>().sharedMaterial = copper;
+            // Moyeu.
+            var hub = GameArt.Prim(PrimitiveType.Cylinder, t, new Vector3(0f, 0f, -GearThickness * 0.6f), new Vector3(radius * 0.35f, GearThickness, radius * 0.35f), axle);
+            hub.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            // La grande tourne dans un sens, celles qu'elle entraîne dans l'autre (vitesse inversement proportionnelle au rayon).
+            gears.Add((t, i == 0 ? GearBaseSpeed : -GearBaseSpeed * big / radius));
+            // Fumée qui s'en échappe sans arrêt (émetteur sur l'os, pas sur le rouage : il ne tourne pas avec lui).
+            gearSmoke.Add(new GearSmokeSource { smoke = Fx.GearSmoke(spineBone, t.localPosition, radius * 1.2f), gear = t, radius = radius, share = radius / big });
+        }
+    }
+
+    // V0.7.28 : les rouages fument sans arrêt ; quand elle canalise, ils tournent deux fois plus vite, puis reviennent en douceur.
+    const float GearChannelBoost = 2f, GearSmokeRate = 60f;
+    class GearSmokeSource { public ParticleSystem smoke; public Transform gear; public float radius, share, debt; }
+    readonly List<GearSmokeSource> gearSmoke = new List<GearSmokeSource>();
+    float gearHeat;
+
+    void TurnGears()
+    {
+        float goal = Current == State.Channel ? 1f : 0f;
+        gearHeat = Mathf.MoveTowards(gearHeat, goal, Time.deltaTime * (goal > gearHeat ? 2.5f : 0.8f));
+        float boost = Mathf.Lerp(1f, GearChannelBoost, gearHeat);
+        foreach (var (gear, speed) in gears)
+            if (gear != null) gear.Rotate(0f, 0f, speed * boost * Time.deltaTime, Space.Self);
+        // Appelé après l'accroupissement : la fumée naît là où sont vraiment les rouages, même baissée pour canaliser.
+        foreach (var s in gearSmoke)
+        {
+            if (s.smoke == null || s.gear == null) continue;
+            s.debt += GearSmokeRate * s.share * Time.deltaTime;
+            int n = Mathf.Min(12, (int)s.debt);
+            s.debt -= Mathf.Floor(s.debt);
+            if (n > 0) Fx.EmitSmoke(s.smoke, s.gear.position, s.radius * 0.5f, n);
+        }
+    }
+
+    // Roue dentée extrudée le long de Z (dents trapézoïdales), mise en cache par nombre de dents et taille.
+    static readonly Dictionary<string, Mesh> gearMeshes = new Dictionary<string, Mesh>();
+
+    static Mesh GearMesh(int teeth, float radius, float thickness)
+    {
+        string key = teeth + "_" + radius + "_" + thickness;
+        if (gearMeshes.TryGetValue(key, out var cached) && cached != null) return cached;
+        // Contour : pour chaque dent, 4 points (pied, sommet, sommet, pied).
+        var outline = new List<Vector2>();
+        float root = radius * 0.8f, step = Mathf.PI * 2f / teeth;
+        for (int i = 0; i < teeth; i++)
+        {
+            float a = i * step;
+            outline.Add(Polar(root, a));
+            outline.Add(Polar(radius, a + step * 0.15f));
+            outline.Add(Polar(radius, a + step * 0.45f));
+            outline.Add(Polar(root, a + step * 0.6f));
+        }
+        int n = outline.Count;
+        var verts = new List<Vector3>();
+        var tris = new List<int>();
+        float h = thickness * 0.5f;
+        // Faces avant et arrière (éventail depuis le centre).
+        foreach (float z in new[] { -h, h })
+        {
+            int c = verts.Count;
+            verts.Add(new Vector3(0f, 0f, z));
+            foreach (var p in outline) verts.Add(new Vector3(p.x, p.y, z));
+            for (int i = 0; i < n; i++)
+            {
+                int a = c + 1 + i, b = c + 1 + (i + 1) % n;
+                if (z < 0f) { tris.Add(c); tris.Add(b); tris.Add(a); }
+                else { tris.Add(c); tris.Add(a); tris.Add(b); }
+            }
+        }
+        // Tranche (sommets dupliqués pour des normales nettes).
+        for (int i = 0; i < n; i++)
+        {
+            Vector2 p = outline[i], q = outline[(i + 1) % n];
+            int s = verts.Count;
+            verts.Add(new Vector3(p.x, p.y, -h)); verts.Add(new Vector3(q.x, q.y, -h));
+            verts.Add(new Vector3(q.x, q.y, h)); verts.Add(new Vector3(p.x, p.y, h));
+            tris.Add(s); tris.Add(s + 1); tris.Add(s + 2);
+            tris.Add(s); tris.Add(s + 2); tris.Add(s + 3);
+        }
+        var mesh = new Mesh { name = "Engrenage" + teeth };
+        mesh.SetVertices(verts);
+        mesh.SetTriangles(tris, 0);
+        // UV planaires pour la texture de bruit.
+        var uv = new List<Vector2>();
+        foreach (var v in verts) uv.Add(new Vector2(v.x / radius * 0.5f + 0.5f, v.y / radius * 0.5f + 0.5f + v.z));
+        mesh.SetUVs(0, uv);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return gearMeshes[key] = mesh;
+    }
+
+    static Vector2 Polar(float r, float a) => new Vector2(Mathf.Cos(a) * r, Mathf.Sin(a) * r);
+
     // ================= Simulation (hôte) =================
 
     public override void Simulate(float dt, IReadOnlyList<PlayerPresence> players)
@@ -100,6 +270,8 @@ public class Tour : Entity
             if (lifeLeft <= 0f) { Expired = true; Speed = 0f; return; }
         }
         if (Dormant) { Speed = 0f; return; }
+        // V0.7.28 : elle se retourne d'abord vers le joueur repéré, puis court vers lui ou se prépare à charger.
+        if (Turning(dt)) return;
         stateTimer += dt;
         switch (Current)
         {
@@ -239,6 +411,7 @@ public class Tour : Entity
     // Joueur repéré : trop loin, elle court vers lui ; à sa distance d'attaque, elle canalise.
     void Spot(PlayerPresence p)
     {
+        BeginTurn(p.Position);
         if (p.PlayerId != quarry)
         {
             quarry = p.PlayerId;
@@ -313,15 +486,30 @@ public class Tour : Entity
         float goal = Current == State.Channel ? Mathf.SmoothStep(0f, 1f, (Time.time - channelShownAt) / GameRules.TourChannel) : 0f;
         crouch = goal >= crouch ? goal : Mathf.MoveTowards(crouch, goal, Time.deltaTime / CrouchRelease);
         if (crouch > 0.001f) Crouch(crouch);
-        bool red = Current == State.Channel || Current == State.Charge;
         if (eyes == null) BuildEyes();
-        eyeLevel = Mathf.MoveTowards(eyeLevel, red ? 1f : 0f, Time.deltaTime * (red ? 4f : 1.5f));
+        float eyeGoal = EyeGoal();
+        eyeLevel = Mathf.MoveTowards(eyeLevel, eyeGoal, Time.deltaTime * (eyeGoal > eyeLevel ? 4f : 1.5f));
         if (Mathf.Abs(eyeLevel - eyeShown) > 0.01f) ShowEyes();
         if (eyeGlow != null) eyeGlow.enabled = eyeLevel > 0.05f;
+        TurnGears();
     }
 
-    // Lueur des yeux : faible en temps normal, vive en charge.
-    const float EyeIdleGlow = 0.9f, EyeChargeGlow = 5f;
+    // V0.7.28 (19, Note 01) : yeux noirs et éteints tant qu'elle arpente ou observe ; lueur rouge moyenne quand elle
+    // court vers un joueur ou une localisation tampon, vive pendant la canalisation et la charge.
+    float EyeGoal()
+    {
+        switch (Current)
+        {
+            case State.Channel:
+            case State.Charge: return 1f;
+            case State.Approach:
+            case State.Investigate: return 0.45f;
+            default: return 0f;
+        }
+    }
+
+    // Lueur des yeux : nulle au repos (yeux noirs), vive en charge.
+    const float EyeIdleGlow = 0f, EyeChargeGlow = 5f;
     static readonly Color EyeColor = new Color(1f, 0.12f, 0.06f);
     float eyeLevel, eyeShown = -1f;
     readonly List<Material> eyeMaterials = new List<Material>();
@@ -369,17 +557,23 @@ public class Tour : Entity
         Transform parent = head != null ? head : transform;
         eyes = new GameObject("YeuxRouges").transform;
         eyes.SetParent(parent, false);
-        Vector3 at = head != null ? head.position + transform.up * EyeUp + transform.forward * EyeForward : transform.position + Vector3.up * EyeHeight + transform.forward * 0.4f;
+        var art = Resources.Load<CreatureArt>("TourArt");
+        Vector2 offset = art != null && art.eyeOffset != Vector2.zero ? art.eyeOffset : new Vector2(EyeUp, EyeForward);
+        Vector3 at = head != null ? head.position + transform.up * offset.x + transform.forward * offset.y : transform.position + Vector3.up * EyeHeight + transform.forward * 0.4f;
         eyes.SetPositionAndRotation(at, transform.rotation);
-        // Les yeux sont peints dans la texture : la carte d'émission (Resources/Art/TourYeux, le rouge de la texture) les
-        // fait briller dans le noir.
-        var emission = Resources.Load<Texture2D>("Art/TourYeux");
+        // Les yeux sont peints en noir dans la texture : la carte d'émission (l'emplacement des yeux) les fait rougeoyer selon
+        // le comportement. V0.7.28 : modèle hybride (corps neuf, tête de l'ancienne Tour) : la carte Art/TourYeux, sur le
+        // seul matériau de la tête (eyeSlot).
+        var emission = art != null ? art.eyeMap : null;
+        int slot = art != null ? art.eyeSlot : -1;
         if (emission != null)
             foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>())
             {
                 var mats = r.materials;
-                foreach (var m in mats)
+                for (int i = 0; i < mats.Length; i++)
                 {
+                    if (slot >= 0 && i != slot) continue;
+                    var m = mats[i];
                     m.EnableKeyword("_EMISSION");
                     m.SetTexture("_EmissionMap", emission);
                     m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
@@ -399,16 +593,31 @@ public class Tour : Entity
         ShowEyes();
     }
 
-    // Position des yeux par rapport à l'os de la tête (modèle Meshy agrandi de 25 %).
-    const float EyeUp = 0.2f, EyeForward = 0.6f;
+    // Position des yeux par rapport à l'os de la tête (modèle Meshy à tête de tour, une fois agrandi ; voir CreatureArt.eyeOffset).
+    const float EyeUp = 0.09f, EyeForward = 0.17f;
 
     // Impact de la charge.
     protected override void OnPulse() => GameAudio.Play3D("tour_impact", transform.position + Vector3.up, 1f, 35f, 0.05f);
 
     protected override void Animate(float dt)
     {
-        // Pas lourds, comme de la pierre (son spatialisé à 30 m).
-        if (visualSpeed > 0.3f && Current != State.Charge)
+        // Pas lourds, comme de la pierre (son spatialisé à 30 m). V0.7.28 : en marche blessée, le pas sonne quand la jambe
+        // valide se pose au sol (instants de l'animation dans walkSteps) ; sinon (course), à intervalles réguliers.
+        bool synced = animator != null && CurrentAnim == "Walk" && walkArt != null && walkArt.walkSteps != null && walkArt.walkSteps.Length > 0;
+        if (synced)
+        {
+            var info = animator.GetCurrentAnimatorStateInfo(0);
+            float now = info.IsName("Walk") ? info.normalizedTime : -1f;
+            // Pas de rafale de pas après une interruption (image très longue, retour de veille) : plus d'un cycle d'écart, on saute.
+            if (now >= 0f && walkPhase >= 0f && now > walkPhase && now - walkPhase < 1f)
+                for (int cycle = Mathf.FloorToInt(walkPhase); cycle <= Mathf.FloorToInt(now); cycle++)
+                    foreach (float at in walkArt.walkSteps)
+                        if (cycle + at > walkPhase && cycle + at <= now)
+                            GameAudio.Play3D("tour_step", transform.position, 0.9f, GameRules.TourStepRange, 0.12f);
+            walkPhase = now;
+        }
+        else walkPhase = -1f;
+        if (!synced && visualSpeed > 0.3f && Current != State.Charge)
         {
             stepTimer -= dt * Mathf.Clamp(visualSpeed / 2.2f, 0.6f, 2.2f);
             if (stepTimer <= 0f)
@@ -418,9 +627,23 @@ public class Tour : Entity
             }
         }
         if (animator == null) return;
+        if (Current != State.Charge && ShowTurn()) return;
         string wanted = Current == State.Survey ? "Look" : Current == State.Channel ? "Stance"
             : Current == State.Charge || Current == State.Investigate || Current == State.Approach ? "Run" : visualSpeed < 0.3f ? "Idle" : "Walk";
         PlayAnim(wanted);
-        animator.speed = wanted == "Walk" ? Mathf.Clamp(visualSpeed / 1.6f, 0.5f, 1.6f) : wanted == "Run" && Current == State.Charge ? 2.5f : 1f;
+        // V0.7.28 : marche blessée (Meshy, faite pour ce rig) : cadence calée sur sa foulée (walkStride, m/s à vitesse 1) et
+        // modèle remonté de walkLift (le décalage 'lift' compense les autres animations, reprises de l'ancien modèle).
+        float stride = walkArt != null && walkArt.walkStride > 0f ? walkArt.walkStride : 1.6f;
+        animator.speed = wanted == "Walk" ? Mathf.Clamp(visualSpeed / stride, 0.5f, 3f) : wanted == "Run" && Current == State.Charge ? 2.5f : 1f;
+        if (walkArt != null && walkArt.walkLift != 0f && animator.transform.parent == transform)
+        {
+            Vector3 p = animator.transform.localPosition;
+            float goal = walkArt.lift + (wanted == "Walk" ? walkArt.walkLift : 0f);
+            p.y = Mathf.MoveTowards(p.y, goal, dt * 1.5f);
+            animator.transform.localPosition = p;
+        }
     }
+
+    CreatureArt walkArt;
+    float walkPhase = -1f;   // temps normalisé de la marche à l'image précédente (-1 : hors marche)
 }

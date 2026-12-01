@@ -15,6 +15,8 @@ public class Reveil : Entity
     const float HopDuration = 0.4f, HopHeight = 0.45f;
 
     public override EntityKind Kind => EntityKind.Reveil;
+    // V0.7.28 : collisions entre entités (Entity.KeepApart) ; petit corps, de la taille du Pion.
+    public override float BodyRadius => 0.3f;
     public override string DisplayName => "Le Réveil";
     public override float ChestHeight => 0.6f;
     public State Current { get => (State)state; private set => state = (byte)value; }
@@ -99,6 +101,9 @@ public class Reveil : Entity
     // deux cymbales et leur marteau sur le dessus, petits pieds et bras qui gesticulent.
     Transform body, armL, armR, hammer;
     AudioSource alarm;
+    // V0.7.27 : sonnerie un peu plus forte pendant la poursuite (fondu d'un volume à l'autre).
+    const float AlarmVolume = 0.8f, AlarmChaseVolume = 0.95f, AlarmFade = 0.25f;
+    float alarmVolume = AlarmVolume;
     float hopShownAt = -10f, shake;
 
     protected override void BuildVisual()
@@ -178,8 +183,14 @@ public class Reveil : Entity
         if (alarm == null)
         {
             hopShownAt = Time.time;
-            alarm = GameAudio.Loop3D("reveil_alarm", transform, Vector3.up * 0.9f, 0.8f, 30f);
+            alarm = GameAudio.Loop3D("reveil_alarm", transform, Vector3.up * 0.9f, AlarmVolume, 30f);
             if (alarm != null) alarm.Play();
+        }
+        float wanted = Current == State.Chase ? AlarmChaseVolume : AlarmVolume;
+        if (alarm != null && !Mathf.Approximately(alarmVolume, wanted))
+        {
+            alarmVolume = Mathf.MoveTowards(alarmVolume, wanted, AlarmFade * dt);
+            GameAudio.SetLoopVolume(alarm, alarmVolume);
         }
         if (body == null) return;
         // Bonds (sortie du monticule, sauts) et tremblement saccadé de la sonnerie.

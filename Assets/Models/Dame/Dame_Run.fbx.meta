@@ -17,7 +17,13 @@ ModelImporter:
     removeConstantScaleCurves: 0
     motionNodeName: 
     rigImportErrors: 
-    rigImportWarnings: 
+    rigImportWarnings: "Copied Avatar Rig Configuration mis-match. Bone length in
+      copied configuration does not match position in animation file:\n\t'LeftUpLeg'
+      : position error = 31.057497 mm\n\t'LeftLeg' : position error = 120.503860
+      mm\n\t'LeftFoot' : position error = 79.316704 mm\n\t'LeftToeBase' : position
+      error = 4.869948 mm\n\t'RightUpLeg' : position error = 24.108639 mm\n\t'RightLeg'
+      : position error = 92.973541 mm\n\t'RightFoot' : position error = 96.005562
+      mm\n\t'RightToeBase' : position error = 2.906919 mm\n"
     animationImportErrors: 
     animationImportWarnings: 
     animationRetargetingWarnings: 

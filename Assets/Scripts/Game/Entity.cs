@@ -60,6 +60,33 @@ public abstract class Entity : MonoBehaviour
     public virtual Vector3 EyesLocal => new Vector3(0f, ChestHeight + 0.6f, 0.2f);
     // Agrandissement du modèle (La Dame, La Tour, Le Roi, Le Cavalier : +25 %).
     protected virtual float ModelScale => 1f;
+
+    // ================= Collisions entre entités (V0.7.28) =================
+    // Aucune entité ne peut occuper la place d'une autre : deux entités au même niveau dont les corps (cercles de rayon
+    // BodyRadius au sol) se chevauchent s'écartent l'une de l'autre, chacune de la moitié du chevauchement à son tour de
+    // simulation (hôte), jamais à travers un mur. Au même endroit exact, elles s'écartent selon leur numéro.
+    public virtual float BodyRadius => 0.35f * ModelScale;
+
+    public void KeepApart(IReadOnlyList<Entity> others)
+    {
+        Vector3 push = Vector3.zero;
+        foreach (var e in others)
+        {
+            if (e == null || e == this || !e.isActiveAndEnabled) continue;
+            if (Mathf.Abs(e.transform.position.y - transform.position.y) > 1f) continue;
+            Vector3 d = Horizontal(transform.position - e.transform.position);
+            float gap = BodyRadius + e.BodyRadius;
+            float dist = d.magnitude;
+            if (dist >= gap) continue;
+            Vector3 away = dist > 0.001f ? d / dist : Quaternion.Euler(0f, (Id * 137) % 360, 0f) * Vector3.forward;
+            push += away * (gap - dist) * 0.5f;
+        }
+        if (push.sqrMagnitude < 1e-8f) return;
+        Vector3 from = transform.position + Vector3.up * 0.3f;
+        // Un peu plus loin que le pas, pour ne pas finir collé au mur.
+        if (Physics.Linecast(from, from + push + push.normalized * 0.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
+        transform.position += push;
+    }
     // L'entité a fini son rôle (Le Réveil a explosé) : l'hôte la retire de la partie.
     public bool Expired { get; protected set; }
     // Zone (1, 2, 3...) où elle est apparue (hôte) : ses entités disparaissent quand plus aucun joueur n'est à proximité.
@@ -229,7 +256,70 @@ public abstract class Entity : MonoBehaviour
         float smoothing = 1f - Mathf.Exp(-6f * dt);
         visualSpeed = Mathf.Lerp(visualSpeed, step.magnitude, smoothing);
         velocity = Vector3.Lerp(velocity, step, smoothing);
+        // Vitesse de rotation (°/s, positive vers la droite), pour reconnaître un demi-tour sur place chez tous.
+        float heading = transform.eulerAngles.y;
+        if (!yawSeen) { lastYaw = heading; yawSeen = true; }
+        float rate = Mathf.DeltaAngle(lastYaw, heading) / Mathf.Max(dt, 0.0001f);
+        lastYaw = heading;
+        visualYawRate = Mathf.Lerp(visualYawRate, rate, 1f - Mathf.Exp(-22f * dt));
         Animate(dt);
+    }
+
+    // ================= Se retourner (V0.7.28, entités Cauchemar) =================
+    // Un Cauchemar qui repère un joueur loin de son regard (dans son dos, trop près, ou qui aboie) ne fait plus volte-face
+    // d'un coup : il s'arrête et pivote en douceur (0,45 à 0,8 s selon l'angle, accéléré au milieu), puis reprend son action.
+    // Chez tous, ce pivot sur place est reconnu à la vitesse de rotation et accompagné de l'animation Meshy "Alert Quick
+    // Turn" (états "TurnR" / "TurnL" de l'Animator, le second en miroir ; FunGame/Installer le demi-tour des Cauchemars).
+    public const float TurnMinAngle = 60f, TurnMinTime = 0.45f, TurnMaxTime = 0.8f;
+    const float TurnShowRate = 60f, TurnKeepRate = 50f, TurnAnimSpeed = 1.3f;
+    float turnTime = -1f, turnDuration, turnFrom, turnDelta;
+    float lastYaw;
+    bool yawSeen;
+    protected float visualYawRate;
+    protected bool turnShown;
+
+    protected bool IsTurning => turnTime >= 0f;
+
+    // Hôte : pivote vers 'toward' si le point est à plus de 60° de son regard.
+    protected void BeginTurn(Vector3 toward)
+    {
+        Vector3 d = Horizontal(toward - transform.position);
+        if (d.sqrMagnitude < 0.0001f) return;
+        float delta = Mathf.DeltaAngle(transform.eulerAngles.y, Quaternion.LookRotation(d).eulerAngles.y);
+        if (Mathf.Abs(delta) < TurnMinAngle) return;
+        turnFrom = transform.eulerAngles.y;
+        turnDelta = delta;
+        turnDuration = Mathf.Lerp(TurnMinTime, TurnMaxTime, Mathf.InverseLerp(TurnMinAngle, 180f, Mathf.Abs(delta)));
+        turnTime = 0f;
+        Speed = 0f;
+        ClearPath();
+    }
+
+    // Hôte, en tête de Simulate : vrai tant qu'il pivote (le reste de sa simulation attend). 'paused' : il reste figé.
+    protected bool Turning(float dt, bool paused = false)
+    {
+        if (turnTime < 0f) return false;
+        Speed = 0f;
+        if (paused) return true;
+        turnTime += dt;
+        float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(turnTime / turnDuration));
+        transform.rotation = Quaternion.Euler(0f, turnFrom + turnDelta * k, 0f);
+        if (turnTime >= turnDuration) turnTime = -1f;
+        return true;
+    }
+
+    // Affichage : joue l'animation de demi-tour pendant un pivot sur place ; faux sinon (l'entité choisit son animation).
+    protected bool ShowTurn()
+    {
+        if (animator == null) return turnShown = false;
+        float rate = Mathf.Abs(visualYawRate);
+        bool turning = turnShown ? rate > TurnKeepRate && visualSpeed < 0.8f : rate > TurnShowRate && visualSpeed < 0.5f;
+        if (!turning) return turnShown = false;
+        string wanted = visualYawRate > 0f ? "TurnR" : "TurnL";
+        if (!animator.HasState(0, Animator.StringToHash(wanted))) return turnShown = false;
+        PlayAnim(wanted, turnShown ? 0.2f : 0.1f);
+        animator.speed = TurnAnimSpeed;
+        return turnShown = true;
     }
 
     // L'entité s'éloigne de ce point par son propre déplacement (celui du joueur ne compte pas).
@@ -269,7 +359,7 @@ public abstract class Entity : MonoBehaviour
         if (data == null || data.model == null) return false;
         var model = Instantiate(data.model, transform);
         model.name = "Modele";
-        model.transform.localPosition = Vector3.zero;
+        model.transform.localPosition = Vector3.up * data.lift;
         model.transform.localRotation = Quaternion.identity;
         model.transform.localScale = Vector3.one * data.scale;
         foreach (var c in model.GetComponentsInChildren<Collider>()) Destroy(c);

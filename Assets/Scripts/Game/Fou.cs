@@ -48,6 +48,8 @@ public class Fou : Entity
 
     public override void Simulate(float dt, IReadOnlyList<PlayerPresence> players)
     {
+        // V0.7.28 : il se retourne d'abord vers le joueur (sans avancer), puis crie et tremble (alerte) ou court (chasse).
+        if (Turning(dt)) return;
         stateTimer += dt;
         swapCooldown -= dt;
         var target = Find(players, TargetId);
@@ -173,6 +175,7 @@ public class Fou : Entity
         TargetId = barker.PlayerId;
         ClearPath();
         repathTimer = 0f;
+        BeginTurn(barker.Position);
     }
 
     void BeginAlert(PlayerPresence p)
@@ -181,6 +184,7 @@ public class Fou : Entity
         stateTimer = lookTime = 0f;
         TargetId = p.PlayerId;
         ClearPath();
+        BeginTurn(p.Position);
     }
 
     void BeginDance()
@@ -241,7 +245,10 @@ public class Fou : Entity
     AudioSource bells;
     float bellsLevel;
     // Modèle Meshy : position des yeux par rapport à l'os de la tête, vitesses de marche et de course des clips.
-    const float ModelEyeUp = 0.2f, ModelEyeForward = 0.28f;
+    // V0.7.28 (19, Note 01) : relevée sur le masque-soleil du nouveau modèle (Fou_Nouveau), dont les orbites sont un peu
+    // asymétriques : l'œil droit (côté +X) un peu plus bas et plus écarté que le gauche.
+    const float ModelEyeUp = 0.187f, ModelEyeForward = 0.125f;
+    static readonly Vector3 ModelEyeRight = new Vector3(0.071f, -0.007f, 0f), ModelEyeLeft = new Vector3(-0.052f, 0.006f, 0f);
     const float ModelWalkSpeed = 1.6f, ModelRunSpeed = 5f;
     float walkPhase, danceTime, alertTime;
     bool eyesRed;
@@ -336,8 +343,8 @@ public class Fou : Entity
         eyes.localScale = Vector3.one / Mathf.Max(0.0001f, parent.lossyScale.x);
         eyes.SetPositionAndRotation(headBone != null ? headBone.position + transform.up * ModelEyeUp + transform.forward * ModelEyeForward
                                                      : transform.position + Vector3.up * EyeHeight + transform.forward * 0.2f, transform.rotation);
-        var l = GameArt.Prim(PrimitiveType.Sphere, eyes, new Vector3(-0.086f, 0f, 0f), new Vector3(0.05f, 0.026f, 0.02f), eyeRed);
-        var r = GameArt.Prim(PrimitiveType.Sphere, eyes, new Vector3(0.046f, 0f, 0f), new Vector3(0.05f, 0.026f, 0.02f), eyeRed);
+        var l = GameArt.Prim(PrimitiveType.Sphere, eyes, ModelEyeLeft, new Vector3(0.05f, 0.026f, 0.02f), eyeRed);
+        var r = GameArt.Prim(PrimitiveType.Sphere, eyes, ModelEyeRight, new Vector3(0.05f, 0.026f, 0.02f), eyeRed);
         eyeRenderers = new[] { l.GetComponent<Renderer>(), r.GetComponent<Renderer>() };
         foreach (var e in eyeRenderers) e.enabled = false;
         eyeGlow = new GameObject("Yeux").AddComponent<Light>();
@@ -496,6 +503,13 @@ public class Fou : Entity
     // Modèle Meshy : démarche "Funky Walk", course, danse, cri ; en alerte, des saccades secouent tout le corps.
     void AnimateModel(float dt)
     {
+        // V0.7.28 : le demi-tour passe avant le cri et les tremblements de l'alerte.
+        if (Current != State.Grab && ShowTurn())
+        {
+            modelRoot.localPosition = Vector3.zero;
+            modelRoot.localRotation = Quaternion.identity;
+            return;
+        }
         bool fast = Current == State.Run || visualSpeed > GameRules.BaseSpeed * 1.2f;
         string wanted = Current == State.Alert || Current == State.Grab ? "Scream" : Current == State.Dance ? "Dance"
             : visualSpeed < 0.3f ? "Idle" : fast ? "Run" : "Walk";

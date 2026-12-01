@@ -52,6 +52,16 @@ public class Cavalier : Entity
         stateTimer += dt;
         var target = Find(players, TargetId);
         Frozen = false;
+        // V0.7.28 : il se retourne d'abord vers le joueur repéré, puis s'élance. Fidèle à sa règle, il ne bouge pas tant
+        // que ce joueur le regarde : regardé, il se fige au milieu de son demi-tour (animation comprise).
+        if (IsTurning)
+        {
+            bool seen = Valid(target) && Watched && ClearLine(transform.position + Vector3.up * EyeHeight, target.Position + Vector3.up * 0.4f);
+            Frozen = seen;
+            Turning(dt, seen);
+            lastPos = transform.position;
+            return;
+        }
         switch (Current)
         {
             case State.Walk:
@@ -148,6 +158,7 @@ public class Cavalier : Entity
         Watched = false;
         ClearPath();
         repathTimer = 0f;
+        BeginTurn(p.Position);
     }
 
     void BeginStrike()
@@ -351,7 +362,8 @@ public class Cavalier : Entity
             if (animator != null) animator.speed = 0f;
             return;
         }
-        if (animator != null)
+        if (animator != null && Current == State.Chase && ShowTurn()) { }
+        else if (animator != null)
         {
             string wanted = Current == State.Strike || Current == State.Stomp ? "Attack" : visualSpeed < 0.3f ? "Idle" : visualSpeed > 5.5f ? "Run" : "Walk";
             PlayAnim(wanted);

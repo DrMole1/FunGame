@@ -356,6 +356,10 @@ public static class Loc
         R("Le sujet {0} est déconnecté.", "Subject {0} has disconnected.", "El sujeto {0} se ha desconectado.", "Субъект {0} отключился."),
         R("Le quota de la manche {0} est validé ! Nouveau quota : {1}", "Round {0} quota met! New quota: {1}", "¡Cuota de la ronda {0} validada! Nueva cuota: {1}", "Квота раунда {0} выполнена! Новая квота: {1}"),
         R("Le sujet {0} a vendu {1} pour {2}.", "Subject {0} sold {1} for {2}.", "El sujeto {0} ha vendido {1} por {2}.", "Субъект {0} продал «{1}» за {2}."),
+        // V0.7.27 : Os vendus avec le Sac à Os.
+        R("Le sujet {0} a vendu {1} Os pour {2}.|Le sujet {0} a vendu {1} Os pour {2}.", "Subject {0} sold {1} bone for {2}.|Subject {0} sold {1} bones for {2}.",
+            "El sujeto {0} ha vendido {1} hueso por {2}.|El sujeto {0} ha vendido {1} huesos por {2}.",
+            "Субъект {0} продал {1} кость за {2}.|Субъект {0} продал {1} кости за {2}.|Субъект {0} продал {1} костей за {2}."),
         R("Le sujet {0} a acheté {1} pour {2}.", "Subject {0} bought {1} for {2}.", "El sujeto {0} ha comprado {1} por {2}.", "Субъект {0} купил «{1}» за {2}."),
         R("Le sujet {0} a été réanimé par {1}.", "Subject {0} was revived by {1}.", "El sujeto {0} ha sido reanimado por {1}.", "Субъект {0} оживлён. Спаситель: {1}."),
         R("Le sujet {0} est mort par {1}.", "Subject {0} was killed by {1}.", "El sujeto {0} ha muerto por {1}.", "Субъект {0} погиб. Причина: {1}."),

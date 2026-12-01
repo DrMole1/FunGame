@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 // Le Pion (entité ID 4, type Normal) : petite entité à grosse tête, plus petite qu'un joueur, qui marche à la vitesse
@@ -10,6 +11,9 @@ using UnityEngine;
 // V0.6.14 : un Canard (coloré ou non) ou une Peluche posé au sol à 5 m ou moins d'un Pion curieux : il court le prendre et
 // part au loin avec, pour le déposer plus loin (GameSession.OfferToPions).
 // V0.7.10 : une petite clef de jouet mécanique (Meshy, Resources/Art/ClefPion) tourne continuellement dans son dos.
+// V0.7.28 (19, Note 01) : nouveau modèle Meshy (grosse tête blanche aux yeux ronds et aux dents apparentes, petit corps
+// mécanique de la même couleur que le visage, pagne rouge), découpé en pièces (Resources/PionModele, PionSetup) pour garder
+// les mêmes animations ; toutes les 4 à 6 secondes, il ouvre la mâchoire et la referme. La clef tourne toujours dans son dos.
 public class Pion : Entity
 {
     public enum State : byte { Idle = 0, Approach = 1, Curious = 2, Rush = 3, Flee = 4, Rest = 5, Fetch = 6 }
@@ -71,13 +75,136 @@ public class Pion : Entity
 
     protected override void Init() => Home = transform.position;
 
+    // V0.7.28 : modèle Meshy découpé en pièces (PionSetup) ; la mâchoire s'ouvre et se referme toutes les 4 à 6 secondes.
+    Transform armL, armR, jaw;
+    Vector3 headBase = new Vector3(0f, 0.46f, 0f);
+    float jawNext = -1f, jawTime = -1f;
+    const float JawOpen = 0.22f, JawHold = 0.15f, JawClose = 0.3f, JawAngle = 22f;
+
     protected override void BuildVisual()
     {
-        Material cloak = GameArt.Lit("PionCloak", new Color(0.55f, 0.08f, 0.06f), null, 0.1f);
-        Material black = GameArt.Lit("PionLeg", new Color(0.04f, 0.04f, 0.04f), null, 0.1f);
         // Tout le corps sous un nœud qui peut sauter sans toucher à la position de l'entité.
         body = new GameObject("Corps").transform;
         body.SetParent(transform, false);
+        var prefab = Resources.Load<GameObject>("PionModele");
+        if (prefab != null)
+        {
+            var model = Instantiate(prefab, body).transform;
+            model.name = "PionModele";
+            legL = model.Find("JambeG");
+            legR = model.Find("JambeD");
+            armL = model.Find("BrasG");
+            armR = model.Find("BrasD");
+            head = model.Find("Tete");
+            jaw = head != null ? head.Find("Machoire") : null;
+            Transform keyMark = model.Find("Clef");
+            if (head != null && legL != null && legR != null)
+            {
+                headBase = head.localPosition;
+                BuildWindKey(keyMark != null ? keyMark.localPosition : new Vector3(0f, KeyHeight, KeyDepth));
+                jawNext = Random.Range(4f, 6f);
+                LoadJump(model);
+                foreach (var r in GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                return;
+            }
+            Destroy(model.gameObject);
+        }
+        BuildPrimitiveBody();
+        BuildWindKey(new Vector3(0f, KeyHeight, KeyDepth));
+        foreach (var r in GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
+    // ---------- Saut animé (V0.7.28) ----------
+    // Animation Meshy "Regular Jump" (Resources/PionSaut, échantillonnée par PionSetup) : élan genoux fléchis, impulsion,
+    // jambes repliées en l'air, réception amortie. Elle anime les os des jambes et le corps (hauteur et inclinaison des
+    // hanches) ; elle se fond dans la pose normale au début et à la fin.
+    // V0.7.28 (retouche) : petite flexion seulement (35 % des rotations du clip : le genou ne sort plus du pagne), et un
+    // Pion lourd : la phase en l'air (hanches au-dessus de leur hauteur de départ) est jouée 2,4 fois plus vite et moins
+    // haut (55 %), il retombe vite au sol ; l'élan et la réception gardent leur rythme (x1,3).
+    const float JumpSpeed = 1.3f, AirSpeed = 2.4f, JumpBlend = 0.12f, JumpLean = 0.35f;
+    const float LegBend = 0.35f, AirHeight = 0.55f, AirThreshold = 0.03f;
+    PionSaut jump;
+    Transform[] jumpBones;
+    Quaternion[] jumpRest;
+    float airStart, airEnd, jumpLength;
+
+    // Temps du clip pour 'time' secondes de saut (phase en l'air accélérée).
+    float ClipTime(float time)
+    {
+        float d1 = airStart / JumpSpeed, d2 = (airEnd - airStart) / AirSpeed;
+        if (time < d1) return time * JumpSpeed;
+        if (time < d1 + d2) return airStart + (time - d1) * AirSpeed;
+        return airEnd + (time - d1 - d2) * JumpSpeed;
+    }
+
+    void LoadJump(Transform model)
+    {
+        var data = Resources.Load<PionSaut>("PionSaut");
+        if (data == null || data.frames < 2) return;
+        var found = new Transform[data.bones.Length];
+        var byName = new Dictionary<string, Transform>();
+        foreach (var t in model.GetComponentsInChildren<Transform>()) byName[t.name] = t;
+        for (int b = 0; b < found.Length; b++)
+            if (!byName.TryGetValue(data.bones[b], out found[b])) return;
+        jump = data;
+        jumpModel = model;
+        jumpBones = found;
+        jumpRest = found.Select(t => t.localRotation).ToArray();
+        jumpRestModel = found.Select(t => Quaternion.Inverse(model.rotation) * t.rotation).ToArray();
+        // Phase en l'air : des premières aux dernières images où les hanches dépassent leur hauteur de départ.
+        float startY = data.hipsPos[0].y, step = data.duration / (data.frames - 1);
+        int first = -1, last = -1;
+        for (int f = 0; f < data.frames; f++)
+            if (data.hipsPos[f].y > startY + AirThreshold) { if (first < 0) first = f; last = f; }
+        airStart = first < 0 ? data.duration : first * step;
+        airEnd = first < 0 ? data.duration : last * step;
+        jumpLength = airStart / JumpSpeed + (airEnd - airStart) / AirSpeed + (data.duration - airEnd) / JumpSpeed;
+    }
+
+    Transform jumpModel;
+    Quaternion[] jumpRestModel;
+
+    // Pose du saut à 'time' secondes ; faux une fois le saut fini (pose normale rétablie).
+    bool PoseJump(float time)
+    {
+        float t = ClipTime(time);
+        if (time >= jumpLength || t >= jump.duration)
+        {
+            body.localPosition = Vector3.zero;
+            body.localRotation = Quaternion.identity;
+            for (int b = 0; b < jumpBones.Length; b++) jumpBones[b].localRotation = jumpRest[b];
+            return false;
+        }
+        float w = Mathf.SmoothStep(0f, 1f, Mathf.Min(t / JumpBlend, (jump.duration - t) / JumpBlend));
+        int f = jump.Frame(t, out float k);
+        int n = jump.bones.Length;
+        // Avec sa grosse tête, l'inclinaison complète des hanches le ferait basculer : on n'en garde qu'une partie. Le corps
+        // tourne autour des hanches, qui suivent la hauteur du saut.
+        Quaternion lean = Quaternion.Slerp(Quaternion.identity, Quaternion.Slerp(jump.bodyTurn[f], jump.bodyTurn[f + 1], k), w * JumpLean);
+        Vector3 rise = Vector3.Lerp(jump.hipsPos[f], jump.hipsPos[f + 1], k) - jump.hipsBind;
+        // Accroupi : d'autant moins que les genoux plient moins ; en l'air : moins haut.
+        rise.y *= rise.y < 0f ? LegBend : AirHeight;
+        body.localRotation = lean;
+        body.localPosition = rise * w + jump.hipsBind - lean * jump.hipsBind;
+        // Les os (cuisse, tibia, pied, de haut en bas) prennent l'orientation du clip, depuis leur repos, dans le repère du
+        // corps avant inclinaison : les jambes gardent l'orientation du clip quelle que soit la part d'inclinaison gardée.
+        legL.localRotation = Quaternion.identity;
+        legR.localRotation = Quaternion.identity;
+        Quaternion frame = jumpModel.rotation * Quaternion.Inverse(lean);
+        for (int b = 0; b < n; b++)
+        {
+            Quaternion turn = Quaternion.Slerp(Quaternion.identity, Quaternion.Slerp(jump.boneTurns[f * n + b], jump.boneTurns[(f + 1) * n + b], k), LegBend);
+            Quaternion rest = jumpModel.rotation * jumpRestModel[b];
+            jumpBones[b].rotation = Quaternion.Slerp(rest, frame * turn * jumpRestModel[b], w);
+        }
+        return true;
+    }
+
+    // Repli (sans le modèle découpé) : cape rouge, jambes noires et tête Meshy de la V0.4.
+    void BuildPrimitiveBody()
+    {
+        Material cloak = GameArt.Lit("PionCloak", new Color(0.55f, 0.08f, 0.06f), null, 0.1f);
+        Material black = GameArt.Lit("PionLeg", new Color(0.04f, 0.04f, 0.04f), null, 0.1f);
         // Cape rouge et deux jambes fines, noires.
         GameArt.Prim(PrimitiveType.Cylinder, body, new Vector3(0f, 0.38f, 0f), new Vector3(0.36f, 0.14f, 0.3f), cloak);
         GameArt.Prim(PrimitiveType.Sphere, body, new Vector3(0f, 0.3f, -0.03f), new Vector3(0.42f, 0.2f, 0.36f), cloak);
@@ -86,24 +213,19 @@ public class Pion : Entity
         head = new GameObject("Tete").transform;
         head.SetParent(body, false);
         head.localPosition = new Vector3(0f, 0.46f, 0f);
-        // Tête Meshy (visage de vieillard surmonté de deux grandes cornes), face vers +Z.
-        if (GameArt.SpawnModel("PionHead", head, Height - 0.46f) == null)
-        {
-            Material skin = GameArt.Lit("PionSkin", new Color(0.82f, 0.74f, 0.62f), null, 0.2f);
-            GameArt.Prim(PrimitiveType.Sphere, head, new Vector3(0f, 0.1f, 0f), new Vector3(0.24f, 0.22f, 0.22f), skin);
-            GameArt.Prim(PrimitiveType.Capsule, head, new Vector3(-0.07f, 0.32f, 0f), new Vector3(0.06f, 0.16f, 0.06f), skin);
-            GameArt.Prim(PrimitiveType.Capsule, head, new Vector3(0.07f, 0.32f, 0f), new Vector3(0.06f, 0.16f, 0.06f), skin);
-        }
-        BuildWindKey();
-        foreach (var r in GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        // Tête à cornes en primitives (V0.7.28 : l'ancienne tête Meshy, PionHead, a été supprimée).
+        Material skin = GameArt.Lit("PionSkin", new Color(0.82f, 0.74f, 0.62f), null, 0.2f);
+        GameArt.Prim(PrimitiveType.Sphere, head, new Vector3(0f, 0.1f, 0f), new Vector3(0.24f, 0.22f, 0.22f), skin);
+        GameArt.Prim(PrimitiveType.Capsule, head, new Vector3(-0.07f, 0.32f, 0f), new Vector3(0.06f, 0.16f, 0.06f), skin);
+        GameArt.Prim(PrimitiveType.Capsule, head, new Vector3(0.07f, 0.32f, 0f), new Vector3(0.06f, 0.16f, 0.06f), skin);
     }
 
-    // Clef plantée dans le dos (-Z) : la tige entre dans la cape, l'anneau dépasse derrière et tourne autour de la tige.
-    void BuildWindKey()
+    // Clef plantée dans le dos (-Z) : la tige entre dans le dos, l'anneau dépasse derrière et tourne autour de la tige.
+    void BuildWindKey(Vector3 at)
     {
         windKey = new GameObject("Clef").transform;
         windKey.SetParent(body, false);
-        windKey.localPosition = new Vector3(0f, KeyHeight, KeyDepth);
+        windKey.localPosition = at;
         var holder = new GameObject("Modele").transform;
         holder.SetParent(windKey, false);
         // Le modèle est debout (anneau en haut) : on couche la tige le long de l'axe avant-arrière, anneau vers l'arrière.
@@ -126,6 +248,9 @@ public class Pion : Entity
     }
 
     // ================= Simulation (hôte) =================
+
+    // V0.7.28 : collisions avec les autres entités (Entity.KeepApart) ; petit corps.
+    public override float BodyRadius => 0.3f;
 
     public override void Simulate(float dt, IReadOnlyList<PlayerPresence> players)
     {
@@ -295,11 +420,49 @@ public class Pion : Entity
     // ================= Affichage =================
 
     // Il s'élance vers le joueur (Pion_Alerte).
-    protected override void OnPulse() =>
+    // V0.7.28 : il ouvre grand la bouche en criant, et la referme à la fin du cri.
+    protected override void OnPulse()
+    {
         GameAudio.Play3D("pion_cry", transform.position + Vector3.up * 0.7f, 1f, 30f, 0.1f);
+        AudioClip cry = SoundBank.Get("pion_cry");
+        jawHold = Mathf.Clamp((cry != null ? cry.length : 0.8f) - JawOpen - JawClose, JawHold, CryHoldMax);
+        jawAngle = CryAngle;
+        jawTime = 0f;
+    }
 
     // V0.4.9 : Pion_Attaque quand il blesse un joueur (joué chez tous).
     public override string HurtSound => "pion_attack";
+
+    // Toutes les 4 à 6 secondes, la mâchoire s'ouvre d'un coup, reste ouverte un instant et se referme ; au cri d'attaque,
+    // elle s'ouvre plus grand et reste ouverte le temps du cri.
+    const float CryAngle = 34f, CryHoldMax = 1.5f;
+    float jawHold = JawHold, jawAngle = JawAngle;
+
+    void AnimateJaw(float dt)
+    {
+        if (jaw == null) return;
+        if (jawTime < 0f)
+        {
+            jawNext -= dt;
+            if (jawNext > 0f) return;
+            jawTime = 0f;
+        }
+        jawTime += dt;
+        float open;
+        if (jawTime < JawOpen) open = Mathf.SmoothStep(0f, 1f, jawTime / JawOpen);
+        else if (jawTime < JawOpen + jawHold) open = 1f;
+        else open = 1f - Mathf.SmoothStep(0f, 1f, (jawTime - JawOpen - jawHold) / JawClose);
+        float angle = jawAngle;
+        if (jawTime >= JawOpen + jawHold + JawClose)
+        {
+            open = 0f;
+            jawTime = -1f;
+            jawNext = Random.Range(4f, 6f);
+            jawHold = JawHold;
+            jawAngle = JawAngle;
+        }
+        jaw.localRotation = Quaternion.Euler(open * angle, 0f, 0f);
+    }
 
     protected override void Animate(float dt)
     {
@@ -310,10 +473,19 @@ public class Pion : Entity
         if (hopTimer >= 0f)
         {
             hopTimer += dt;
-            float k = hopTimer / HopDuration;
-            body.localPosition = Vector3.up * (4f * k * (1f - k) * HopHeight);
-            swing = Mathf.Sin(k * Mathf.PI) * 40f;
-            if (k >= 1f) { hopTimer = -1f; body.localPosition = Vector3.zero; }
+            if (jump != null)
+            {
+                // V0.7.28 : vrai saut (Meshy) ; les jambes ne balancent pas.
+                swing = 0f;
+                if (!PoseJump(hopTimer)) hopTimer = -1f;
+            }
+            else
+            {
+                float k = hopTimer / HopDuration;
+                body.localPosition = Vector3.up * (4f * k * (1f - k) * HopHeight);
+                swing = Mathf.Sin(k * Mathf.PI) * 40f;
+                if (k >= 1f) { hopTimer = -1f; body.localPosition = Vector3.zero; }
+            }
         }
         else if (Current == State.Curious && visualSpeed < 1f)
         {
@@ -331,9 +503,13 @@ public class Pion : Entity
         }
         legL.localRotation = Quaternion.Euler(swing, 0f, 0f);
         legR.localRotation = Quaternion.Euler(-swing, 0f, 0f);
+        // Les bras balancent à l'opposé des jambes (modèle V0.7.28).
+        if (armL != null) armL.localRotation = Quaternion.Euler(-swing * 0.6f, 0f, 0f);
+        if (armR != null) armR.localRotation = Quaternion.Euler(swing * 0.6f, 0f, 0f);
         // La grosse tête dodeline en marchant.
-        head.localPosition = new Vector3(0f, 0.46f + Mathf.Abs(Mathf.Sin(walkPhase)) * 0.03f * Mathf.Clamp01(visualSpeed), 0f);
+        head.localPosition = headBase + Vector3.up * (Mathf.Abs(Mathf.Sin(walkPhase)) * 0.03f * Mathf.Clamp01(visualSpeed));
         head.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(walkPhase * 0.5f) * 4f * Mathf.Clamp01(visualSpeed));
+        AnimateJaw(dt);
 
         if (shownCarried != Carried)
         {
@@ -344,7 +520,7 @@ public class Pion : Entity
             {
                 carriedVisual = new GameObject("ObjetVole").transform;
                 carriedVisual.SetParent(head, false);
-                carriedVisual.localPosition = new Vector3(0f, Height - 0.4f, 0f);
+                carriedVisual.localPosition = new Vector3(0f, Height + 0.06f - headBase.y, 0f);
                 if (GameArt.SpawnModel(Items.ModelName(Carried), carriedVisual, 0.3f) == null)
                     GameArt.Prim(PrimitiveType.Sphere, carriedVisual, new Vector3(0f, 0.12f, 0f), Vector3.one * 0.22f,
                         GameArt.Lit("Item" + Carried, Items.Get(Carried).color, null, 0.8f));

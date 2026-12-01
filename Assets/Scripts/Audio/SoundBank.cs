@@ -55,6 +55,8 @@ public static class SoundBank
         // V0.7.26 (14) : explosion d'un Réveil ou d'un téléphone piégé, casier ouvert, porte fermée du Blockhaus ouverte ou porte
         // L.I.V. poussée (enregistrés seulement).
         "explosion", "locker_open", "door_open",
+        // V0.7.28 (14, Chaine_Brise) : chaîne du Roi qui se brise, maillons qui tombent (enregistré seulement).
+        "roi_chain_break",
     };
 
     // Synthèse des sons étalée sur les premières images : le jeu ne se fige pas au lancement. Un son demandé avant son tour est

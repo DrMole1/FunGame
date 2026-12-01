@@ -12,6 +12,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fbb9a35f7748b6147b5305736cc1d4bf, type: 3}
   m_Name: ClocheArt
   m_EditorClassIdentifier: 
-  model: {fileID: 919132149155446097, guid: 9fd1406065a2a4c47bfabee9c4ab6eae, type: 3}
+  model: {fileID: 919132149155446097, guid: ac70b6cb33a105f43863868eb9480beb, type: 3}
   controller: {fileID: 9100000, guid: 77d6979dfe27d174298878254788c920, type: 2}
-  scale: 1
+  scale: 0.99995446
+  lift: 0
+  weapon: {fileID: 0}
+  eyeMap: {fileID: 0}
+  eyeSlot: -1
+  eyeOffset: {x: 0, y: 0}
+  walkStride: 0
+  walkLift: 0
+  walkSteps: []

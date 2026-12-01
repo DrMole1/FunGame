@@ -4,7 +4,7 @@ using UnityEngine;
 public static class GameRules
 {
     // Version du jeu, affichée en bas à droite du lobby.
-    public const string Version = "V0.7.27";
+    public const string Version = "V0.7.28";
 
     // V0.7.11 (9.1) : les Hubs sont numérotés en chiffres romains (Hub I, Hub II...).
     public static string Roman(int n)
@@ -184,7 +184,7 @@ public static class GameRules
     // ---------- La Tour (entité ID 3, Cauchemar) ----------
 
     public const int TourDamage = 100;
-    public const float TourWalkMultiplier = 0.7f;        // "modérément lente"
+    public const float TourWalkMultiplier = 0.343f;      // "modérément lente" ; V0.7.28 : marche blessée, deux fois 30 % plus lente (0,7 -> 0,49 -> 0,343)
     public const float TourRunMultiplier = 1.4f;          // V0.4.6 : elle court (vers sa distance d'attaque, ou la localisation tampon)
     public const float TourAttackDistance = 20f;          // V0.4.6 : au-delà, elle court vers le joueur avant de canaliser
     public const float TourRunLimit = 20f;                // temps de course cumulé sur un même joueur, puis elle abandonne

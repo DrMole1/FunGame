@@ -125,7 +125,9 @@ public class LinkDebris : MonoBehaviour
         clinks++;
         lastClink = Time.time;
         float volume = Mathf.Clamp01(impact / 4f) * (Heavy ? 0.9f : 0.35f);
-        GameAudio.Play3D("roi_clink", transform.position, volume, 15f, 0.15f, Heavy ? 0.55f : 1f);
+        // V0.7.28 (GDD 14, Chaine_Brise) : le son de la chaîne brisée, plus grave et au pitch tiré au hasard (le crochet, plus grave encore).
+        float pitch = Heavy ? Random.Range(0.4f, 0.5f) : Random.Range(0.55f, 0.85f);
+        GameAudio.Play3D("roi_chain_break", transform.position, volume, 15f, 0f, pitch);
     }
 
     void Start() => scale = transform.localScale;

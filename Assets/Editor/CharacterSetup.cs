@@ -18,8 +18,9 @@ public static class CharacterSetup
     const string SneakPath = "Assets/Models/Animations/SneakyWalk.fbx";
     // Le clip (2 pas en 2,83 s) est accéléré pour suivre la vitesse de la marche discrète.
     const float SneakStateSpeed = 1.5f;
-    // Danse sur un Téléporteur : celle du Fou (Humanoid, partagée sans la réimporter).
-    const string DancePath = "Assets/Models/Fou/Fou_Dance.fbx";
+    // Danse sur un Téléporteur : celle du Fou (Humanoid, partagée sans la réimporter). V0.7.28 : extraite en .anim (l'ancien
+    // modèle du Fou, dont venait son avatar, a été supprimé).
+    const string DancePath = "Assets/Models/Fou/Fou_Dance.anim";
     // V0.4.6 : danses 2 et 3 (touches O et P) et "Creuser", animations Meshy partagées par tous les personnages.
     const string ExtrasPath = "Assets/Models/Animations/PlayerExtras.fbx";
     static readonly (string take, string state, bool loop)[] Extras =

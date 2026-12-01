@@ -1903,6 +1903,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             {
                 d.ApplyShove(Time.deltaTime);
                 d.Simulate(Time.deltaTime, PlayerPresence.All);
+                // V0.7.28 : aucune entité ne peut être au même endroit qu'une autre.
+                if (d != null) d.KeepApart(entityBuffer);
             }
         }
         // Le Réveil a explosé : il quitte la partie (et disparaît chez les autres avec l'envoi suivant).
@@ -3429,15 +3431,20 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 break;
             case "JS" when host && f.Length >= 2:
             {
-                ItemDef def = Items.Get(NetworkGame.I(f[1]));
+                var sold = (ItemType)NetworkGame.I(f[1]);
+                ItemDef def = Items.Get(sold);
                 if (def == null) break;
                 // Une peluche vaut une part du quota de la manche en cours.
-                int value = Items.SellValue(def.type, quota);
+                // V0.7.27 : le Sac à Os se vend avec ses Os, comme si chacun était vendu (le type reçu porte leur nombre ; Items.Get le
+                // ramène au Sac vide, qui ne valait rien : les Os disparaissaient sans rien rapporter).
+                int value = Items.SellValue(sold, quota);
                 progress += value;
                 cash += value;
                 StatsOf(from).golds += value;
                 net.ToAll(StatsMsg());
-                Log("Le sujet {0} a vendu {1} pour {2}.", NameOf(from), Loc.Tr(def.frName), Loc.Pr(value));
+                if (Items.IsBoneBag(sold))
+                    LogN(Items.BonesIn(sold), "Le sujet {0} a vendu {1} Os pour {2}.|Le sujet {0} a vendu {1} Os pour {2}.", NameOf(from), Items.BonesIn(sold).ToString(), Loc.Pr(value));
+                else Log("Le sujet {0} a vendu {1} pour {2}.", NameOf(from), Loc.Tr(def.frName), Loc.Pr(value));
                 BroadcastState();
                 // Un achat le rend heureux (3 s de sourire) et le calme.
                 pogoActiveAt = Time.time;
