@@ -24,6 +24,12 @@ public static class GameArt
         }
     }
 
+    // GDD 19 (Note 01) : pas d'instanciation des matériaux éclairés sur Mac. Dans un navigateur sur puce Apple, la passe de base
+    // instanciée et les passes de lampe (non instanciées) peuvent donner des profondeurs légèrement différentes : la lumière
+    // manque alors par blocs. En WebGL, le système vient du navigateur ("Mac OS X..." ou "MacOS...").
+    public static readonly bool IsMac = SystemInfo.operatingSystem.IndexOf("mac", System.StringComparison.OrdinalIgnoreCase) >= 0;
+    static bool LitInstancing => !IsMac;
+
     static Material Template(ref Material field, string path, string fallbackShader)
     {
         if (field != null) return field;
@@ -39,7 +45,7 @@ public static class GameArt
         if (tex != null) m.mainTexture = tex;
         m.SetFloat("_Glossiness", gloss);
         m.SetFloat("_Metallic", 0f);
-        m.enableInstancing = true;
+        m.enableInstancing = LitInstancing;
         return cache[key] = m;
     }
 
@@ -166,7 +172,7 @@ public static class GameArt
         {
             if (cache.TryGetValue("DustyLimb", out var m) && m != null) return m;
             var template = Resources.Load<Material>("Materials/DustyLimb");
-            m = template != null ? new Material(template) { name = "DustyLimb", enableInstancing = true }
+            m = template != null ? new Material(template) { name = "DustyLimb", enableInstancing = LitInstancing }
                                  : Lit("DustyLimb", new Color(0.4f, 0.39f, 0.37f), null, 0.05f);
             return cache["DustyLimb"] = m;
         }

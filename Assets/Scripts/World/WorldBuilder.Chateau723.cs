@@ -218,6 +218,10 @@ public static partial class WorldBuilder
         var go = GameArt.SpawnModelFloor("Caillou" + (1 + rnd.Next(2)), parent, height);
         if (go != null)
         {
+            // Pas d'instanciation sur Mac (voir GameArt.IsMac) : le matériau des cailloux l'active dans son fichier.
+            if (GameArt.IsMac && !Application.isEditor)
+                foreach (var r in go.GetComponentsInChildren<Renderer>())
+                    if (r.sharedMaterial != null) r.sharedMaterial.enableInstancing = false;
             // Plus ou moins trapu (sa plus grande dimension reste 'height').
             go.transform.localScale = Vector3.Scale(go.transform.localScale, new Vector3(Rand(rnd, 0.85f, 1f), Rand(rnd, 0.7f, 1f), Rand(rnd, 0.85f, 1f)));
             return go;
