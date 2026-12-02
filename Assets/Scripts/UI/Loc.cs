@@ -6,7 +6,7 @@ public enum Lang { En, Fr, Es, Ru }
 
 // Traduction du jeu : le texte français sert de clé, la table donne l'anglais, l'espagnol et le russe.
 // Langue anglaise par défaut, choisie avec les drapeaux du lobby et du menu pause (retenue d'une partie à l'autre).
-// Ne sont pas traduits : noms propres (entités, Pogo, Couvre Feu…), skins, titre du jeu, commandes du Terminal, et les
+// Ne sont pas traduits : noms propres (Pogo, Couvre Feu… ; V0.7.30 : les noms des entités le sont, Note 02), skins, titre du jeu, commandes du Terminal, et les
 // inscriptions "Neutral Room" et "Acquisition Room" sur les murs.
 // Pluriels : formes séparées par '|' (français, anglais, espagnol : 2 formes ; russe : 3 formes).
 public static class Loc
@@ -235,8 +235,8 @@ public static class Loc
         R("Entrée : accrocher · Échap : annuler", "Enter: stick · Esc: cancel", "Intro: pegar · Esc: cancelar", "Enter: прикрепить · Esc: отмена"),
 
         // ---------- Terminal ----------
-        R("Bienvenue sur le Terminal !\nQue voulez-vous acheter ?", "Welcome to the Terminal!\nWhat would you like to buy?",
-            "¡Bienvenido al Terminal!\n¿Qué quieres comprar?", "Добро пожаловать в Терминал!\nЧто вы хотите купить?"),
+        R("Bienvenue sur le Terminal {0} !\nQue voulez-vous acheter ?", "Welcome to Terminal {0}!\nWhat would you like to buy?",
+            "¡Bienvenido al Terminal {0}!\n¿Qué quieres comprar?", "Добро пожаловать в Терминал {0}!\nЧто вы хотите купить?"),
         R("Faire ECHAP pour quitter.", "Press ESC to exit.", "Pulsa ESC para salir.", "Нажмите ESC, чтобы выйти."),
         R("Commande invalide.", "Invalid command.", "Comando no válido.", "Неверная команда."),
         R("Commande Incorrecte.", "Incorrect command.", "Comando incorrecto.", "Некорректная команда."),
@@ -270,6 +270,10 @@ public static class Loc
         R("La Dame rôde désormais dans la Zone {0}...", "La Dame now prowls Zone {0}...", "La Dame merodea ahora por la Zona {0}...", "La Dame теперь бродит по Зоне {0}..."),
         R("La Tour arpente désormais la Zone {0}...", "La Tour now paces Zone {0}...", "La Tour recorre ahora la Zona {0}...", "La Tour теперь расхаживает по Зоне {0}..."),
         R("Des Pions s'installent dans la Zone {0}...", "Pions are settling into Zone {0}...", "Unos Pions se instalan en la Zona {0}...", "В Зоне {0} обосновываются Pions..."),
+        R("Un Pion Dominateur s'installe dans la Zone {0}...", "A Pion Dominateur is settling into Zone {0}...", "Un Pion Dominateur se instala en la Zona {0}...", "В Зоне {0} обосновывается Pion Dominateur..."),
+        R("Un Pion Hypnotiseur s'installe dans la Zone {0}...", "A Pion Hypnotiseur is settling into Zone {0}...", "Un Pion Hypnotiseur se instala en la Zona {0}...", "В Зоне {0} обосновывается Pion Hypnotiseur..."),
+        R("Un Pion Roi des Canards s'installe dans la Zone {0}...", "A Pion Roi des Canards is settling into Zone {0}...", "Un Pion Roi des Canards se instala en la Zona {0}...", "В Зоне {0} обосновывается Pion Roi des Canards..."),
+        R("Un Pion Nerveux s'installe dans la Zone {0}...", "A Pion Nerveux is settling into Zone {0}...", "Un Pion Nerveux se instala en la Zona {0}...", "В Зоне {0} обосновывается Pion Nerveux..."),
         R("La Cloche attend dans la Zone {0}...", "La Cloche is waiting in Zone {0}...", "La Cloche espera en la Zona {0}...", "La Cloche ждёт в Зоне {0}..."),
         R("Le Fou sourit désormais dans la Zone {0}...", "Le Fou now smiles in Zone {0}...", "Le Fou sonríe ahora en la Zona {0}...", "Le Fou теперь улыбается в Зоне {0}..."),
         R("Le Roi arpente désormais la Zone {0}...", "Le Roi now paces Zone {0}...", "Le Roi recorre ahora la Zona {0}...", "Le Roi теперь расхаживает по Зоне {0}..."),
@@ -380,6 +384,21 @@ public static class Loc
         R("le Couvre Feu", "the Couvre Feu", "el Couvre Feu", "Couvre Feu"),
         R("Laser", "a Laser", "un Láser", "лазер"),
         R("Chute", "a fall", "una caída", "падение"),
+        // V0.7.30 (Note 02) : les noms des entités sont traduits dans le journal (Écran des Logs) et les messages de mort.
+        R("La Dame", "the Queen", "la Dama", "Ферзь"),
+        R("La Tour", "the Tower", "la Torre", "Башня"),
+        R("Le Pion", "the Pawn", "el Peón", "Пешка"),
+        R("La Cloche", "the Bell", "la Campana", "Колокол"),
+        R("Le Fou", "the Fool", "el Loco", "Шут"),
+        R("Le Roi", "the King", "el Rey", "Король"),
+        R("Le Cavalier", "the Knight", "el Jinete", "Всадник"),
+        R("Le Réveil", "the Alarm Clock", "el Despertador", "Будильник"),
+        R("La Tête de Cloche", "the Bell Head", "la Cabeza de Campana", "Колокологоловый"),
+        R("Le Pion Dominateur", "the Dominator Pawn", "el Peón Dominador", "Пешка-повелитель"),
+        R("Le Pion Nerveux", "the Nervous Pawn", "el Peón Nervioso", "Нервная Пешка"),
+        R("Le Pion Hypnotiseur", "the Hypnotist Pawn", "el Peón Hipnotizador", "Пешка-гипнотизёр"),
+        R("Le Pion Roi des Canards", "the Duck King Pawn", "el Peón Rey de los Patos", "Пешка — Король уток"),
+        R("Jeton Noir", "a Black Token", "una Ficha Negra", "Чёрный Жетон"),
 
         // ---------- Interactions ----------
         R("Ramasser {0}", "Pick up {0}", "Recoger {0}", "Подобрать: {0}"),

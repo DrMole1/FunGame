@@ -111,17 +111,6 @@ public partial class GameSession
         if (net.IsHost) foreach (int id in new List<int>(superHolders.Keys)) CheckSuperHold(id);
     }
 
-    // Zones scellées : leurs Super Monticules disparaissent.
-    void RemoveSealedSuperMounds()
-    {
-        foreach (var kv in new List<KeyValuePair<int, SuperMound>>(superMounds))
-        {
-            if (kv.Key / SuperIdsPerZone > sealedZones) continue;
-            if (kv.Value != null) Destroy(kv.Value.gameObject);
-            superMounds.Remove(kv.Key);
-        }
-    }
-
     // ================= Joueur local =================
 
     public void TouchSuperMound(SuperMound m)

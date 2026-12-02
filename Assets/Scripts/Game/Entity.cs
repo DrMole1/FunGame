@@ -2,7 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Identifiants du GDD (chapitre 8) ; le Laser (ID 1) est un piège du décor, pas une entité mobile. V0.6.14 : L'Araignée est
-// supprimée, les ID suivants sont décalés d'un cran.
+// supprimée, les ID suivants sont décalés d'un cran. V0.7.29 : le Pion Dominateur (ID 12) et le Pion Nerveux (ID 13) sont des
+// variantes du Pion (Pion.Breed), de même type réseau : un Pion peut devenir Dominateur en cours de partie.
 public enum EntityKind : byte { Dame = 2, Tour = 3, Pion = 4, Cloche = 5, Fou = 6, Roi = 7, Cavalier = 8, Reveil = 9, TeteDeCloche = 10 }
 
 // Ce que les entités demandent au jeu (implémenté par GameSession, chez l'hôte).
@@ -24,6 +25,9 @@ public interface IEntityHost
     void Swap(Entity entity, string targetId, Vector3 position);
     // Le Roi a accroché (on) ou lâché (off) le joueur avec sa chaîne.
     void Chain(Entity entity, string targetId, bool on);
+    // V0.7.29 (8.12) : le Pion Dominateur passe (on) un collier au joueur, dont il devient le maître, ou le brise (off) ; faux si
+    // le joueur porte déjà un collier.
+    bool Leash(Entity entity, string targetId, bool on);
     // Balises posées dans le labyrinthe (Le Roi s'y dirige).
     IEnumerable<Vector3> BeaconPositions();
     // Secondes depuis la dernière action bruyante du joueur (aboiement, saut, objet ramassé ou posé).

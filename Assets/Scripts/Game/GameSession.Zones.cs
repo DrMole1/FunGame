@@ -17,11 +17,9 @@ public partial class GameSession
     int zoneCount = GameRules.InitialZones;
     // Zone la plus lointaine atteinte par les joueurs au cours de la partie (hôte, V0.6.3 : chance du Jeton WOOF).
     int lastZone = 1;
-    // /tp N : au-delà, la génération prendrait trop longtemps.
-    const int MaxTeleportZone = 30;
+    // V0.7.30 : seules les 6 premières zones existent (/tp N au plus jusque-là).
+    const int MaxTeleportZone = GameRules.InitialZones;
     float zoneTimer;
-    // Chapitre 9.2 (V0.6.5) : dernière zone fermée pour de bon (0 : aucune) ; zones déjà désactivées.
-    int sealedZones, deactivatedZones;
     // Zones dont les entités de la manche sont apparues (Normal, Cauchemar) ; retirées si leurs entités sont supprimées.
     readonly HashSet<int> normalsSpawned = new HashSet<int>(), nightmaresSpawned = new HashSet<int>();
 
@@ -80,8 +78,9 @@ public partial class GameSession
         if (zoneSteps > 0) stepsPerZone = zoneSteps;
         zoneSteps = 0;
         zones.Add(zone);
-        // V0.7.11 : le Hub N est au sud de la zone N.
+        // V0.7.11 : le Hub N est au sud de la zone N. V0.7.30 : après la dernière zone, le Hub VII (cul-de-sac).
         if (index > 1) AddHubFixtures(WorldBuilder.BuildHub(worldRoot, index));
+        if (index == GameRules.InitialZones) AddHubFixtures(WorldBuilder.BuildHub(worldRoot, GameRules.DeadEndHub));
         if (itemsRound == round) SpawnZoneItems(zone);
         RefreshGlyphPaws();
     }
@@ -99,9 +98,6 @@ public partial class GameSession
             if (z.root != null) Destroy(z.root);
         }
         zones.Clear();
-        deactivatedZones = 0;
-        SetHubsActive(1, hubs.Count, true);
-        beacons.SealHubs(0);
         for (int i = hubs.Count - 1; i >= 1; i--)
         {
             if (hubs[i].root != null) Destroy(hubs[i].root.gameObject);
@@ -121,10 +117,12 @@ public partial class GameSession
     }
 
     // Équipements d'un Hub : Bouton Rouge, Bouton Skip, Terminal, Pogo, Balise principale, Chenils (identiques au Hub 1).
+    // V0.7.30 : le Hub VII n'a ni Bouton Rouge ni Balise principale.
     void AddHubFixtures(WorldBuilder.HubRefs h)
     {
         hubs.Add(h);
-        buttons.Add(RedButton.Create(h.buttonAnchor, h.index));
+        bool deadEnd = h.index == GameRules.DeadEndHub;
+        buttons.Add(deadEnd ? null : RedButton.Create(h.buttonAnchor, h.index));
         var skip = SkipButton.Create(h.skipAnchor, h.index);
         skip.gameObject.SetActive(CanSkipRound);
         skipButtons.Add(skip);
@@ -133,7 +131,7 @@ public partial class GameSession
         pogos.Add(p);
         if (h.index > 1)
         {
-            beacons.AddHub(h.index, h.beaconPosition, h.beaconYaw);
+            if (!deadEnd) beacons.AddHub(h.index, h.beaconPosition, h.beaconYaw);
             p.SetState(pogos[0].State, false, "");
             p.SetKills(pogos[0].Kills);
             OnRosterChanged();
@@ -182,7 +180,6 @@ public partial class GameSession
         ResetSecret();
         brokenCases.Clear();
         activatedGlyphs.Clear();
-        sealedZones = 0;
         openedHubs.Clear();
         brokenBridges.Clear();
         itemZones = 2;
@@ -190,6 +187,8 @@ public partial class GameSession
         lastZone = 1;
         normalsSpawned.Clear();
         nightmaresSpawned.Clear();
+        zoneEmptySince.Clear();
+        pausedZones.Clear();
     }
 
     // Porte de la Neutral Room de la zone 'door' (vers le Hub door + 1) : ouverte quand ses trois glyphes sont actionnés.
@@ -203,19 +202,12 @@ public partial class GameSession
     // Zone accessible (V0.7.11) : la Zone 1, une zone dont le Hub (au sud) a ouvert sa porte.
     bool ZoneUnlocked(int zone) => zone == 1 || openedHubs.Contains(zone);
 
-    // Zone où se trouve un joueur, ou voisine (9.2 : on ne garde d'entités que là).
-    bool ZoneActive(int zone)
+    // V0.7.30 (Note 03) : zone où se trouve au moins un joueur.
+    bool ZoneOccupied(int zone)
     {
-        if (zone <= sealedZones) return false;
-        bool any = false;
         foreach (var p in PlayerPresence.All)
-        {
-            if (p == null || !p.isActiveAndEnabled) continue;
-            int z = Mathf.Max(1, WorldBuilder.ZoneAt(p.Position));
-            any = true;
-            if (Mathf.Abs(z - zone) <= 1) return true;
-        }
-        return !any && zone <= 2;
+            if (p != null && p.isActiveAndEnabled && WorldBuilder.ZoneAt(p.Position) == zone) return true;
+        return false;
     }
 
     // Glyphes, portes des Neutral Rooms (refermées si leur zone est scellée), portes des Hubs 2+.
@@ -234,15 +226,15 @@ public partial class GameSession
             UpdateCastleDoors(z, animate);
             if (z.door != null)
             {
-                bool open = DoorOpen(z.doorNumber) && z.index > sealedZones;
+                bool open = DoorOpen(z.doorNumber);
                 if (open != z.door.IsOpen || !animate) z.door.SetOpen(open, !animate);
             }
         }
         for (int i = 1; i < hubs.Count; i++)
         {
             bool open = openedHubs.Contains(hubs[i].index);
-            hubs[i].door.SetOpen(open, !animate);
-            buttons[i].SetRaised(!open, animate);
+            if (hubs[i].door != null) hubs[i].door.SetOpen(open, !animate);
+            if (buttons[i] != null) buttons[i].SetRaised(!open, animate);
         }
     }
 
@@ -250,15 +242,21 @@ public partial class GameSession
     // suppression des entités trop loin des joueurs (9.2, Optimisation et Performance).
     void UpdateHostZones()
     {
-        // La grille de navigation se calcule en arrière-plan, quelques colonnes par image, une zone à la fois.
+        // La grille de navigation se calcule en arrière-plan, quelques colonnes par image, une zone à la fois. V0.7.30 : toutes les
+        // zones (6 au plus), celles qui sont ouvertes ou occupées d'abord : une zone qui s'ouvre peut recevoir ses entités aussitôt.
+        WorldBuilder.ZoneRefs navZone = null;
         foreach (var z in zones)
-            if (!z.nav.Ready && ZoneActive(z.index))
-            {
-                navBuildWatch.Restart();
-                do z.nav.BuildStep(1);
-                while (!z.nav.Ready && navBuildWatch.ElapsedMilliseconds < (worldLoading ? ZoneLoadingBudgetMs : NavBuildBudgetMs));
-                break;
-            }
+        {
+            if (z.nav.Ready) continue;
+            if (ZoneUnlocked(z.index) || ZoneOccupied(z.index)) { navZone = z; break; }
+            if (navZone == null) navZone = z;
+        }
+        if (navZone != null)
+        {
+            navBuildWatch.Restart();
+            do navZone.nav.BuildStep(1);
+            while (!navZone.nav.Ready && navBuildWatch.ElapsedMilliseconds < (worldLoading ? ZoneLoadingBudgetMs : NavBuildBudgetMs));
+        }
         zoneTimer -= Time.unscaledDeltaTime;
         if (zoneTimer > 0f) return;
         zoneTimer = 0.5f;
@@ -266,17 +264,11 @@ public partial class GameSession
         foreach (var p in PlayerPresence.All)
             if (p != null && p.isActiveAndEnabled) furthest = Mathf.Max(furthest, WorldBuilder.ZoneAt(p.Position));
         lastZone = Mathf.Max(lastZone, furthest);
-        UpdateSealing();
         // Les monticules n'apparaissent qu'autour des zones atteintes, même si les suivantes sont déjà générées.
+        // V0.7.30 : plus aucune zone générée au-delà des 6 premières.
         if (furthest + 1 > itemZones)
         {
             itemZones = furthest + 1;
-            ApplyWorld();
-            BroadcastState();
-        }
-        if (furthest + 1 > zoneCount)
-        {
-            zoneCount = furthest + 1;
             ApplyWorld();
             BroadcastState();
         }
@@ -294,7 +286,7 @@ public partial class GameSession
         if (worldLoading || phase == Phase.GameOver) return;
         foreach (var z in zones)
         {
-            if (z.index < 2 || z.index > Items.MaxBellZone || z.index <= sealedZones || !bellZones.Add(z.index)) continue;
+            if (z.index < 2 || z.index > Items.MaxBellZone || !bellZones.Add(z.index)) continue;
             var rnd = new System.Random(seed * 31 + z.index * 977);
             foreach (var (pos, chain) in z.bellSpots)
                 PlaceDevice((DeviceKind)((int)DeviceKind.BellZone + z.index), pos, (float)rnd.NextDouble() * 360f, "", false, chain);
@@ -302,132 +294,14 @@ public partial class GameSession
         // V0.7.19 (11.4) : deux Télévisions ramassables sur des commodes de chaque Blockhaus, une fois par partie.
         foreach (var z in zones)
         {
-            if (z.tvSpots.Count == 0 || z.index <= sealedZones || !tvZones.Add(z.index)) continue;
+            if (z.tvSpots.Count == 0 || !tvZones.Add(z.index)) continue;
             foreach (var (pos, yaw) in z.tvSpots) PlaceDevice(DeviceKind.Television, pos, yaw, "");
         }
     }
 
     readonly HashSet<int> tvZones = new HashSet<int>();
 
-    // ================= Fermeture des zones trop en arrière (chapitre 9.2, V0.6.5) =================
-
-    // Hôte : dès la Zone 7, chaque zone X débloquée referme, une fois tous les joueurs en vie à partir de la zone X - 4, la porte
-    // de la Neutral Room de la zone X - 5 (vers le Hub X - 4) : les zones 1 à X - 5 et leurs Hubs sont fermés (V0.7.11).
-    void UpdateSealing()
-    {
-        if (phase == Phase.GameOver) return;
-        int target = sealedZones;
-        for (int x = GameRules.FirstSealingZone; x <= Mathf.Max(lastZone, zones.Count); x++)
-        {
-            if (!ZoneUnlocked(x) && lastZone < x) break;
-            if (AllPlayersFrom(x - 4)) target = Mathf.Max(target, x - 5);
-        }
-        if (target <= sealedZones) return;
-        sealedZones = target;
-        // Les appareils posés de l'autre côté de la porte ne servent plus (leurs liens ne doivent pas traverser le vide).
-        foreach (var b in new List<Beacon>(beacons.Placed))
-        {
-            if (b == null || b.IsHub) continue;
-            int zone = WorldBuilder.ZoneAt(b.transform.position);
-            if (zone < 1 || zone > sealedZones || !beaconMessages.Remove(b.Id)) continue;
-            net.ToAll("BZ|" + b.Id);
-        }
-        UpdateDoors(true);
-        BroadcastState();
-    }
-
-    bool AllPlayersFrom(int zone)
-    {
-        bool any = false;
-        foreach (var p in PlayerPresence.All)
-        {
-            if (p == null || !p.isActiveAndEnabled || !p.Alive) continue;
-            any = true;
-            if (WorldBuilder.ZoneAt(p.Position) < zone) return false;
-        }
-        return any;
-    }
-
-    // Tous : une fois la porte refermée, les zones et Hubs inaccessibles sont désactivés. La porte, seule à rester visible
-    // depuis le chapiteau, sort de sa zone. Nouvelle partie sur la même graine : tout est réactivé.
-    void UpdateSealedZones()
-    {
-        // Un joueur arrivé en cours de partie ne reste pas derrière une porte scellée.
-        int here = WorldBuilder.ZoneAt(player.transform.position);
-        if (here >= 1 && here <= sealedZones && !status.Dead) RespawnInHub();
-
-        if (sealedZones < deactivatedZones) { RestoreSealedZones(); return; }
-        if (sealedZones == deactivatedZones || sealedZones > zones.Count) return;
-        var door = zones[sealedZones - 1].door;
-        if (door != null && !door.FullyClosed) return;
-
-        foreach (var z in zones)
-        {
-            if (z.index > sealedZones || !z.root.activeSelf) continue;
-            if (z.door != null)
-            {
-                z.door.transform.SetParent(worldRoot, true);
-                z.door.gameObject.SetActive(z.index == sealedZones);
-            }
-            z.root.SetActive(false);
-        }
-        // Seule la dernière porte scellée reste visible, depuis le chapiteau.
-        foreach (var z in zones)
-            if (z.index < sealedZones && z.door != null) z.door.gameObject.SetActive(false);
-        deactivatedZones = sealedZones;
-        SetHubsActive(1, sealedZones, false);
-        beacons.SealHubs(sealedZones);
-        RemoveSealedItems();
-    }
-
-    void RestoreSealedZones()
-    {
-        foreach (var z in zones)
-        {
-            if (z.index <= sealedZones || z.root.activeSelf) continue;
-            z.root.SetActive(true);
-            if (z.door != null)
-            {
-                z.door.transform.SetParent(z.root.transform, true);
-                z.door.gameObject.SetActive(true);
-            }
-        }
-        SetHubsActive(sealedZones + 1, hubs.Count, true);
-        beacons.SealHubs(sealedZones);
-        deactivatedZones = sealedZones;
-    }
-
-    // Hubs (numéros 'from' à 'to') et Chenils correspondants.
-    void SetHubsActive(int from, int to, bool active)
-    {
-        for (int h = from; h <= to && h <= hubs.Count; h++)
-        {
-            if (hubs[h - 1].root != null) hubs[h - 1].root.gameObject.SetActive(active);
-            foreach (var list in kennels.Values)
-                if (h <= list.Count && list[h - 1] != null) list[h - 1].gameObject.SetActive(active);
-        }
-    }
-
-    // Monticules et objets à terre des zones scellées.
-    void RemoveSealedItems()
-    {
-        RemoveSealedSuperMounds();
-        foreach (var kv in new List<KeyValuePair<int, Mound>>(mounds))
-        {
-            if (kv.Key / MoundIdsPerZone > sealedZones) continue;
-            if (kv.Value != null) Destroy(kv.Value.gameObject);
-            mounds.Remove(kv.Key);
-        }
-        foreach (var kv in new List<KeyValuePair<int, ItemPickup>>(items))
-        {
-            if (kv.Value == null) continue;
-            int zone = WorldBuilder.ZoneAt(kv.Value.transform.position);
-            if (zone < 1 || zone > sealedZones) continue;
-            Destroy(kv.Value.gameObject);
-            items.Remove(kv.Key);
-            dropped.Remove(kv.Key);
-        }
-    }
+    // V0.7.30 (Note 01) : plus de fermeture des zones trop en arrière (6 zones seulement, Hub VII en cul-de-sac).
 
     // ================= Zones trop loin pour être vues =================
 
@@ -484,7 +358,9 @@ public partial class GameSession
         if (phase == Phase.Running) PopulateZones();
     }
 
-    // V0.6 : à chaque manche, 2 entités de type Normal et 2 de type Cauchemar par zone (proche des joueurs, grille prête).
+    // V0.6 : à chaque manche, 2 entités de type Normal et 2 de type Cauchemar par zone (grille prête).
+    // V0.7.30 (gestion d'apparition des entités) : dans toutes les zones ouvertes, et seulement elles ; une zone qui s'ouvre en
+    // cours de manche reçoit ses entités à ce moment-là.
     // Manche 1 : les Normal après 2 minutes de jeu, et un seul Cauchemar, dans la Zone 1, après 3 minutes.
     // V0.6.11 : aux manches suivantes, les Cauchemars après 1 minute de jeu.
     void PopulateZones()
@@ -493,7 +369,7 @@ public partial class GameSession
         bool first = round <= GameRules.LateSpawnRound;
         foreach (var z in zones)
         {
-            if (!ZoneActive(z.index) || !z.nav.Ready) continue;
+            if (!ZoneUnlocked(z.index) || !z.nav.Ready) continue;
             var rnd = new System.Random(seed * 17 + round * 613 + z.index * 7907 + nextEntityId * 131);
             if ((!first || played >= GameRules.LateNormalsDelay) && normalsSpawned.Add(z.index))
                 for (int k = 0; k < GameRules.NormalsPerZone(round); k++) SpawnNormal(z.index, rnd);
@@ -521,17 +397,36 @@ public partial class GameSession
         if (!WorldBuilder.IsInHub(player.transform.position)) GameAudio.Play2D("round_spawn", 1f);
     }
 
-    // V0.7 (chapitre 14) : entités au-delà des zones des joueurs et de leurs voisines mises en veille. Elles restent où elles
-    // sont, figées (plus de simulation) et ne sont plus envoyées sur le réseau (les autres joueurs les retirent) ; dès qu'un
-    // joueur s'approche de nouveau de leur zone, elles reprennent là où elles en étaient.
+    // V0.7.30 (gestion d'apparition des entités, remplace la veille de la V0.7) : une zone sans joueur pendant 10 secondes est mise
+    // en pause, ses entités avec : elles restent où elles sont, figées (plus de simulation) et ne sont plus envoyées sur le réseau
+    // (les autres joueurs les retirent). Dès qu'un joueur y entre, elles se réactivent et le décompte est annulé. Une entité qui
+    // apparaît (ou réapparaît, après un Jeton Noir ou un Canon) dans une zone sans joueur est mise en pause tout de suite. En fin
+    // de manche, les entités en pause sont supprimées avec les autres (ClearEntities).
     readonly HashSet<int> standbyEntities = new HashSet<int>();
+    readonly HashSet<int> knownEntities = new HashSet<int>();
+    readonly Dictionary<int, float> zoneEmptySince = new Dictionary<int, float>();
+    readonly HashSet<int> pausedZones = new HashSet<int>();
 
     void CullEntities()
     {
+        foreach (var z in zones)
+        {
+            if (ZoneOccupied(z.index))
+            {
+                zoneEmptySince.Remove(z.index);
+                pausedZones.Remove(z.index);
+            }
+            else if (!zoneEmptySince.TryGetValue(z.index, out float since)) zoneEmptySince[z.index] = Time.time;
+            else if (Time.time - since >= GameRules.ZonePauseDelay) pausedZones.Add(z.index);
+        }
         foreach (var e in entities.Values)
         {
             if (e == null) continue;
-            bool active = e.Zone <= 0 || e is TeteDeCloche || ZoneActive(e.Zone);
+            bool fresh = knownEntities.Add(e.Id);
+            bool active;
+            if (e.Zone <= 0 || e is TeteDeCloche || !zoneEmptySince.ContainsKey(e.Zone)) active = true;
+            else if (pausedZones.Contains(e.Zone) || fresh) active = false;
+            else active = !standbyEntities.Contains(e.Id);
             if (active == !standbyEntities.Contains(e.Id)) continue;
             if (active) standbyEntities.Remove(e.Id);
             else

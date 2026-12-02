@@ -57,6 +57,10 @@ public static class SoundBank
         "explosion", "locker_open", "door_open",
         // V0.7.28 (14, Chaine_Brise) : chaîne du Roi qui se brise, maillons qui tombent (enregistré seulement).
         "roi_chain_break",
+        // V0.7.29 (14) : tir du Pion Nerveux (Shotgun), fusil sorti ou rangé, plus grave (Sortir_Gun) (enregistrés seulement).
+        "shotgun", "gun_draw",
+        // V0.7.30 (14) : Pion Roi des Canards sur son canard à roulettes (boucle), canard volé (enregistrés seulement).
+        "pion_roll", "pion_rally",
     };
 
     // Synthèse des sons étalée sur les premières images : le jeu ne se fige pas au lancement. Un son demandé avant son tour est

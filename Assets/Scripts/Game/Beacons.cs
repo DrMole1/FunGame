@@ -58,9 +58,16 @@ public class Beacon : Interactable
     public int HubIndex => IsHub ? -Id : 0;
 
     // Couleur du cristal de la Balise principale du Hub N.
-    static readonly Color[] HubColors = { new Color(0.3f, 0.6f, 1f), new Color(0.65f, 0.3f, 1f), new Color(0.3f, 1f, 0.45f), new Color(1f, 0.78f, 0.25f) };
-    public static Color HubColor(int hub) => HubColors[(Mathf.Max(1, hub) - 1) % HubColors.Length];
-    public static int ColorIndex(int hub) => (Mathf.Max(1, hub) - 1) % HubColors.Length;
+    // V0.7.30 : Hub V cyan, Hub VI orange ; le Hub VII n'a pas de Balise ; les couleurs cyclent ensuite (Hub VIII bleu...).
+    static readonly Color[] HubColors = { new Color(0.3f, 0.6f, 1f), new Color(0.65f, 0.3f, 1f), new Color(0.3f, 1f, 0.45f), new Color(1f, 0.78f, 0.25f),
+        new Color(0.2f, 0.95f, 1f), new Color(1f, 0.5f, 0.12f) };
+    public const int NoBeaconHub = 7;
+    public static int ColorIndex(int hub)
+    {
+        hub = Mathf.Max(1, hub);
+        return (hub < NoBeaconHub ? hub - 1 : Mathf.Max(0, hub - NoBeaconHub - 1)) % HubColors.Length;
+    }
+    public static Color HubColor(int hub) => HubColors[ColorIndex(hub)];
     // Hub dont provient le flux qui alimente cet appareil (0 : aucun).
     public int FluxHub { get; private set; }
     // Balises : elles relaient l'énergie ; Téléporteur et Canon ne font que la recevoir.
@@ -606,8 +613,11 @@ public class BeaconNetwork : MonoBehaviour
     readonly Dictionary<Beacon, LineRenderer> beams = new Dictionary<Beacon, LineRenderer>();
     // Hub dont dépend chaque appareil chargé : son flux en prend la couleur (Note 01 du chapitre 9.3, V0.6.9).
     readonly Dictionary<Beacon, int> fluxOf = new Dictionary<Beacon, int>();
-    static readonly Color[] FluxColors = { new Color(0.15f, 0.45f, 1f), new Color(0.48f, 0.12f, 1f), new Color(0.12f, 0.9f, 0.3f), new Color(1f, 0.62f, 0.08f) };
-    static readonly Color[] FluxCores = { new Color(0.75f, 0.9f, 1f), new Color(0.88f, 0.75f, 1f), new Color(0.75f, 1f, 0.82f), new Color(1f, 0.92f, 0.7f) };
+    // V0.7.30 : cyan (Hub V) et orange (Hub VI).
+    static readonly Color[] FluxColors = { new Color(0.15f, 0.45f, 1f), new Color(0.48f, 0.12f, 1f), new Color(0.12f, 0.9f, 0.3f), new Color(1f, 0.62f, 0.08f),
+        new Color(0.05f, 0.85f, 1f), new Color(1f, 0.38f, 0.04f) };
+    static readonly Color[] FluxCores = { new Color(0.75f, 0.9f, 1f), new Color(0.88f, 0.75f, 1f), new Color(0.75f, 1f, 0.82f), new Color(1f, 0.92f, 0.7f),
+        new Color(0.75f, 1f, 1f), new Color(1f, 0.85f, 0.7f) };
     public static Color FluxColor(int index) => FluxColors[Mathf.Clamp(index, 0, FluxColors.Length - 1)];
     public static Color FluxCore(int index) => FluxCores[Mathf.Clamp(index, 0, FluxCores.Length - 1)];
     static readonly int BeamColorId = Shader.PropertyToID("_Color"), BeamCoreId = Shader.PropertyToID("_CoreColor"), BeamLengthId = Shader.PropertyToID("_Length");
@@ -667,18 +677,6 @@ public class BeaconNetwork : MonoBehaviour
     }
 
     public Beacon GetHub(int index) => hubs.TryGetValue(index, out var b) ? b : null;
-
-    // Chapitre 9.2 (V0.6.5) : les Balises principales des Hubs fermés (jusqu'à 'upTo' compris) cessent de charger le réseau.
-    public void SealHubs(int upTo)
-    {
-        foreach (var kv in hubs)
-        {
-            bool on = kv.Key > upTo;
-            if (kv.Value != null) kv.Value.gameObject.SetActive(on);
-        }
-        dirty = true;
-        SightChanged();
-    }
 
     // Balise principale la plus proche d'un point (à l'horizontale).
     public Beacon NearestHub(Vector3 p)

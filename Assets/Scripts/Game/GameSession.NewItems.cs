@@ -17,6 +17,7 @@ using UnityEngine;
 // - Notice (7.17) : dans le Hub II, posée au sol ; on la lit en main ("Pour porter les os." et l'image).
 // - Journaux (17.5) : durant les 5 premières manches, un monticule de plus dans la Zone 1, avec un Journal (un autre à chaque manche).
 // Messages : CL|joueur -> CC|soumis|maître (maître vide : collier retiré)   Collier à Laisse
+//            (V0.7.29 : maître "#<entité>" : le Pion Dominateur ; retiré, la chaîne se brise et ses maillons tombent)
 //            SB|joueur -> SG|donneur                                     Os glissé dans le Sac à Os d'un autre joueur
 //            UB|balle|x|y|z|vx|vz -> UZ|joueur|balle|x|y|z|vx|vz           Super Balle poussée
 //            OR                                                          joueur libéré d'une cloche (Note 01)
@@ -180,9 +181,125 @@ public partial class GameSession
         // balancier (même mécanisme que le Métronome) ; la caméra revient à la normale quand on ne la regarde plus.
         BlockClock clock = !watched && !status.Dead && net.InGame ? BlockClock.Watched(Camera.main) : null;
         if (clock != null) clockSwing = clock.Swing;
-        metronomeWeight = Mathf.MoveTowards(metronomeWeight, watched || clock != null ? 1f : 0f, Time.deltaTime * 2f);
-        float swing = watched ? metronome.Swing : clockSwing;
+        // V0.7.30 (8.14) : la pendule du Pion Hypnotiseur, regardée à moins de 15 m, aussi (et elle l'emporte).
+        Pion hypno = !status.Dead && net.InGame ? WatchedPendulum(Camera.main) : null;
+        UpdateHypnoZoom(hypno != null);
+        if (hypno != null) clockSwing = hypno.PendulumSwing;
+        metronomeWeight = Mathf.MoveTowards(metronomeWeight, watched || clock != null || hypno != null ? 1f : 0f, Time.deltaTime * 2f);
+        float swing = watched && hypno == null ? metronome.Swing : clockSwing;
         OrbitCamera.MetronomeTilt = metronomeWeight * MetronomeDevice.HeadTilt * swing;
+    }
+
+    // ---------- Pion Hypnotiseur (V0.7.30, 8.14) ----------
+
+    // Temps de regard accumulé : il monte tant que le joueur regarde la pendule (zoom progressif, au plus au bout de 7 s), et
+    // redescend deux fois moins vite quand il détourne le regard (3 s de regard : 6 s pour retrouver un zoom normal).
+    float hypnoLook;
+
+    void UpdateHypnoZoom(bool looking)
+    {
+        if (looking) hypnoLook = Mathf.Min(GameRules.HypnoAttackLook, hypnoLook + Time.deltaTime);
+        else hypnoLook = Mathf.Max(0f, hypnoLook - Time.deltaTime * 0.5f);
+        OrbitCamera.HypnoZoom = status.Dead || !net.InGame ? 0f : hypnoLook / GameRules.HypnoAttackLook;
+    }
+
+    // Pendule sortie, à moins de 15 m, vers le centre de l'écran (on la regarde), sans mur entre les deux (le Pion lui-même et
+    // le personnage ne cachent rien). Un regard perdu moins de 0,4 s compte encore (le balancement ne coupe pas les 7 s).
+    const float PendulumLookGrace = 0.4f;
+    readonly Dictionary<int, float> pendulumSeenAt = new Dictionary<int, float>();
+
+    bool LooksAtPendulum(Camera cam, Pion pion)
+    {
+        if (cam == null || status.Dead || Teleporting || pion == null || !pion.PendulumOut) return false;
+        if (SeesPendulum(cam, pion)) { pendulumSeenAt[pion.Id] = Time.time; return true; }
+        return pendulumSeenAt.TryGetValue(pion.Id, out float seen) && Time.time - seen < PendulumLookGrace;
+    }
+
+    bool SeesPendulum(Camera cam, Pion pion)
+    {
+        Vector3 point = pion.PendulumPoint;
+        Vector3 v = cam.WorldToViewportPoint(point);
+        if (v.z <= 0f || Vector3.Distance(player.transform.position, pion.transform.position) > GameRules.HypnoRange) return false;
+        if (v.x < 0.2f || v.x > 0.8f || v.y < 0.15f || v.y > 0.85f) return false;
+        Vector3 from = cam.transform.position;
+        foreach (var hit in Physics.RaycastAll(from, point - from, Vector3.Distance(from, point), Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.collider.GetComponentInParent<Entity>() != null || hit.collider.transform.IsChildOf(player.transform)) continue;
+            return false;
+        }
+        return true;
+    }
+
+    Pion WatchedPendulum(Camera cam)
+    {
+        Pion best = null;
+        float bestDist = float.MaxValue;
+        foreach (var e in entities.Values)
+        {
+            if (!(e is Pion pion) || !pion.PendulumOut || !LooksAtPendulum(cam, pion)) continue;
+            float d = (pion.transform.position - player.transform.position).sqrMagnitude;
+            if (d < bestDist) { bestDist = d; best = pion; }
+        }
+        return best;
+    }
+
+    // ---------- Pion Roi des Canards (V0.7.30, 8.15) ----------
+    // Message RD|pion (joueur -> hôte) : il prend le canard à roulettes ; l'hôte lui donne le Canard en Plastique Coloré de la zone
+    // (GV), le Roi se retrouve à pied (ses données propres le disent à tous) et 8 Pions apparaissent à 20 m du voleur. Rare : aucun
+    // coût réseau notable (les 8 Pions passent dans l'envoi régulier des entités).
+
+    public void StealRollingDuck(int pionId)
+    {
+        if (status.Dead) return;
+        if (!HasFreeSlot)
+        {
+            hud.Toast(Loc.T("Votre inventaire est plein !"));
+            return;
+        }
+        pendingPickups++;
+        Gesture(PlayerGesture.PickUp);
+        net.ToHost("RD|" + pionId);
+    }
+
+    void HandleRollingDuck(string from, int pionId)
+    {
+        var thief = PlayerPresence.All.Find(p => p != null && p.PlayerId == from);
+        if (!entities.TryGetValue(pionId, out var e) || !(e is Pion king) || !king.Mounted || thief == null
+            || Vector3.Distance(thief.Position, king.transform.position) > GameRules.RollingDuckRange + 2f)
+        {
+            net.ToPeer(from, "GV|0");
+            return;
+        }
+        int zone = Mathf.Clamp(king.Zone > 0 ? king.Zone : WorldBuilder.ZoneAt(king.transform.position), 1, Items.MaxDuckTier);
+        net.ToPeer(from, "GV|" + (int)Items.ColoredDuckOf(zone));
+        king.Dismount();
+        SpawnRally(king, thief);
+    }
+
+    // 8 Pions ordinaires, tout autour du voleur à 20 m (sur la grille de la zone du Roi), du même groupe que lui (même zone
+    // d'habitat) ; ils l'attaquent sans passer par l'état curieux.
+    void SpawnRally(Pion king, PlayerPresence thief)
+    {
+        int zone = Mathf.Clamp(king.Zone > 0 ? king.Zone : WorldBuilder.ZoneAt(king.transform.position), 1, zones.Count);
+        if (zones.Count == 0) return;
+        MazeNav nav = zones[zone - 1].nav;
+        if (!nav.Ready) nav.BuildAll();
+        var rnd = new System.Random(seed + nextEntityId * 131 + Mathf.RoundToInt(Time.time * 10f));
+        Vector3 center = thief.Position;
+        float start = (float)rnd.NextDouble() * 360f;
+        for (int k = 0; k < GameRules.RallyPions; k++)
+        {
+            Vector3 dir = Quaternion.Euler(0f, start + k * 360f / GameRules.RallyPions, 0f) * Vector3.forward;
+            int node = nav.NodeAt(center + dir * GameRules.RallyDistance);
+            if (node < 0 || Mathf.Abs(nav.Position(node).y - center.y) > 6f) node = nav.RandomNode(0, rnd, center, GameRules.RallyDistance - 4f, GameRules.RallyDistance + 4f);
+            if (node < 0) continue;
+            Vector3 pos = nav.Position(node);
+            var pion = Entity.Create<Pion>(entitiesRoot, nextEntityId++, pos, Quaternion.LookRotation(center - pos).eulerAngles.y, nav);
+            pion.Zone = king.Zone;
+            pion.Home = king.Home;
+            entities[pion.Id] = pion;
+            pion.Rally(thief.PlayerId);
+        }
     }
 
     // ---------- Ravin des Blockhaus (V0.7.12, Note 20) ----------
@@ -311,6 +428,7 @@ public partial class GameSession
             }
         }
         PlaceHubTwoItems();
+        ReleaseLostLeashes();
     }
 
     // ---------- Sac à Os et Notice du Hub II ----------
@@ -372,6 +490,64 @@ public partial class GameSession
     // Le maître qui n'a plus le Collier (vendu, posé, mort) libère son soumis.
     float collarCheck;
 
+    // ---------- Pion Dominateur : collier passé par une entité (V0.7.29, 8.12) ----------
+
+    // Maître "#<id>" : l'entité qui tient la laisse.
+    const char EntityMasterMark = '#';
+
+    static string EntityMaster(Entity e) => EntityMasterMark + e.Id.ToString();
+
+    Pion LeashEntity(string master)
+    {
+        if (string.IsNullOrEmpty(master) || master[0] != EntityMasterMark) return null;
+        return entities.TryGetValue(NetworkGame.I(master.Substring(1)), out var e) ? e as Pion : null;
+    }
+
+    // Hôte : le Pion Dominateur passe le collier (même mécanisme que le Collier à Laisse) ou le brise.
+    public bool Leash(Entity entity, string targetId, bool on)
+    {
+        if (string.IsNullOrEmpty(targetId)) return false;
+        string master = EntityMaster(entity);
+        if (on)
+        {
+            if (collars.ContainsKey(targetId) || !net.Roster.ContainsKey(targetId)) return false;
+            net.ToAll("CC|" + targetId + "|" + master);
+            return true;
+        }
+        if (collars.TryGetValue(targetId, out string held) && held == master) net.ToAll("CC|" + targetId + "|");
+        return true;
+    }
+
+    // Hôte : une laisse tenue par une entité disparue (ou en veille) se brise.
+    void ReleaseLostLeashes()
+    {
+        List<string> lost = null;
+        foreach (var kv in collars)
+        {
+            if (kv.Value.Length == 0 || kv.Value[0] != EntityMasterMark) continue;
+            var pion = LeashEntity(kv.Value);
+            if (pion == null || InStandby(pion)) (lost ??= new List<string>()).Add(kv.Key);
+        }
+        if (lost != null) foreach (string id in lost) net.ToAll("CC|" + id + "|");
+    }
+
+    // Le collier posé par un Pion Dominateur se brise : son de la chaîne du Roi qui se brise, maillons qui tombent au sol.
+    void BreakLeashChain(string subId)
+    {
+        if (!chains.TryGetValue(subId, out var links)) return;
+        Vector3 snap = Vector3.zero;
+        int shown = 0;
+        foreach (var l in links) if (l != null && l.gameObject.activeSelf) { snap += l.position; shown++; }
+        if (shown > 0)
+        {
+            snap /= shown;
+            GameAudio.Play3DTail("roi_chain_break", snap, 1f, 25f, 1.25f);
+            foreach (var l in links) if (l != null && l.gameObject.activeSelf) ChainLink.Shatter(l, snap);
+        }
+        foreach (var l in links) if (l != null) Destroy(l.gameObject);
+        chains.Remove(subId);
+    }
+
     void UpdateCollars()
     {
         string sub = MySub();
@@ -386,6 +562,12 @@ public partial class GameSession
         if (collars.TryGetValue(net.MyId, out string master) && !status.Dead && net.Remotes.TryGetValue(master, out var mp) && mp != null && !mp.Dead)
         {
             player.Tether = mp.transform.position;
+            player.TetherLength = CollarRange;
+        }
+        // V0.7.29 : tenu par un Pion Dominateur, même laisse de 5 m.
+        else if (master != null && !status.Dead && LeashEntity(master) is Pion leader)
+        {
+            player.Tether = leader.transform.position;
             player.TetherLength = CollarRange;
         }
         // Collier autour du cou des soumis, et chaînes du maître au soumis.
@@ -411,14 +593,15 @@ public partial class GameSession
     void DrawChain(string subId, string masterId)
     {
         CharacterAvatar sub = AvatarOf(subId), master = AvatarOf(masterId);
+        Pion leader = master == null ? LeashEntity(masterId) : null;   // V0.7.29 : main du Pion Dominateur
         if (!chains.TryGetValue(subId, out var links)) chains[subId] = links = new List<Transform>();
-        if (sub == null || master == null)
+        if (sub == null || master == null && leader == null)
         {
             foreach (var l in links) if (l != null) l.gameObject.SetActive(false);
             return;
         }
         if (chainsRoot == null) chainsRoot = new GameObject("ChainesDeLaisse").transform;
-        Vector3 a = master.HandPoint, b = sub.CollarPoint;
+        Vector3 a = master != null ? master.HandPoint : leader.LeashPoint, b = sub.CollarPoint;
         float length = Vector3.Distance(a, b);
         int count = Mathf.Clamp(Mathf.CeilToInt(length / 0.16f), 2, 60);
         while (links.Count < count) links.Add(ChainLink.Create(chainsRoot));
@@ -585,7 +768,13 @@ public partial class GameSession
                 UpdateDoors(true);
                 return true;
             case "CC" when f.Length >= 3:
-                if (f[2].Length == 0) collars.Remove(f[1]);
+                if (f[2].Length == 0)
+                {
+                    // V0.7.29 : le collier d'un Pion Dominateur se brise (son et maillons de la chaîne du Roi).
+                    if (collars.TryGetValue(f[1], out string oldMaster) && oldMaster.Length > 0 && oldMaster[0] == EntityMasterMark)
+                        BreakLeashChain(f[1]);
+                    collars.Remove(f[1]);
+                }
                 else collars[f[1]] = f[2];
                 return true;
             // Os glissé dans le Sac à Os d'un autre joueur.

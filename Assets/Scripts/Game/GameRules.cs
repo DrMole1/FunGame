@@ -4,7 +4,7 @@ using UnityEngine;
 public static class GameRules
 {
     // Version du jeu, affichée en bas à droite du lobby.
-    public const string Version = "V0.7.28";
+    public const string Version = "V0.7.30";
 
     // V0.7.11 (9.1) : les Hubs sont numérotés en chiffres romains (Hub I, Hub II...).
     public static string Roman(int n)
@@ -277,6 +277,32 @@ public static class GameRules
     public const float PionScareRange = 7f, PionScareChance = 0.4f, PionScareCooldown = 60f;        // il "se met à courir" : vitesse de course d'un joueur
     public const float PionKnockback = 6f;
 
+    // ---------- Pions Améliorés (V0.7.29, 8.4, 8.12, 8.13) ----------
+
+    // À partir de la zone 3, chaque Pion d'un groupe peut naître dans une variante améliorée (un seul par groupe au plus).
+    public const int PionVariantMinZone = 3;
+    // V0.7.30 : 10 % de chance pour chacune des quatre variantes.
+    public const float PionDominateurChance = 0.10f, PionNerveuxChance = 0.10f, PionHypnotiseurChance = 0.10f, PionRoiCanardsChance = 0.10f;
+    // Pion Dominateur (ID 12) : 0 de dégâts ; il court 7 s en traînant le joueur soumis (laisse de 5 m : Collier à Laisse).
+    // V0.7.30 : 6 s en état curieux ; il court 2 fois plus vite que d'habitude en traînant le joueur.
+    public const int DominateurDamage = 0;
+    public const float DominateurLeadTime = 7f, DominateurCuriousDelay = 6f, DominateurLeadSpeed = 2f;
+    // Pion Nerveux (ID 13) : fusil à pompe sorti 3 à 5 s (V0.7.30 ; avant : 4 à 8 s), tir à moins de 7 m, 100 de dégâts ; 6 s
+    // en état curieux (V0.7.30). Recul et délai avant de ranger l'arme après le tir : non précisés dans le GDD.
+    public const int NerveuxDamage = 100;
+    public const float NerveuxAimMin = 3f, NerveuxAimMax = 5f, NerveuxRange = 7f, NerveuxCuriousDelay = 6f;
+    // V0.7.30 (8.14) Pion Hypnotiseur (ID 14) : 30 de dégâts, 6 s en état curieux ; pendule visible à 15 m ; regardée 7 s de suite,
+    // il attaque. Non précisés dans le GDD : 2 s sans regard avant de la ranger, 0,9 s par balancement, zoom jusqu'à 55 % du champ
+    // de vision au bout de 7 s ; en recherche, il se place à 4 m devant le joueur (dans un cône de 35°) et abandonne après 20 s.
+    public const int HypnoDamage = 30;
+    public const float HypnoCuriousDelay = 6f, HypnoRange = 15f, HypnoAttackLook = 7f, HypnoUnwatchedDelay = 2f;
+    public const float HypnoSwingTime = 0.9f, HypnoZoomFov = 0.55f, HypnoShowDistance = 4f, HypnoShowAngle = 35f, HypnoSeekTimeout = 20f;
+    // V0.7.30 (8.15) Pion Roi des Canards (ID 15) : 60 de dégâts, 10 s en état curieux ; son canard volé, 8 Pions apparaissent à
+    // 20 m du voleur et le chassent 12 s.
+    public const int RoiCanardsDamage = 60, RallyPions = 8, RoiCanardsJumps = 3;
+    public const float RoiCanardsCuriousDelay = 10f, RallyDistance = 20f, RallyChaseTime = 12f, RollingDuckRange = 4f;
+    public const float NerveuxKnockback = 7f, NerveuxHolsterDelay = 0.8f;
+
     // ---------- La Cloche (entité ID 5, Normal) ----------
 
     // V0.6 : plus de dégâts toutes les 2 secondes ; arrivée à 0,4 m de sa proie, elle explose et tue les joueurs à moins de 2 m.
@@ -322,8 +348,13 @@ public static class GameRules
     public static int MinTunnels(int zone) => zone < 2 ? 0 : 4;
     // Salles de plus de 21 m : la moitié seulement ont les grandes plateformes (au moins 10 m²).
     public const float LargePlatformChance = 0.5f;
-    // Chapitre 9.2 (V0.6.6) : les 8 premières zones sont générées à la création de la partie, derrière un écran de chargement.
-    public const int InitialZones = 8;
+    // Chapitre 9.2 (V0.6.6) : les zones sont générées à la création de la partie, derrière un écran de chargement.
+    // V0.7.30 : 6 zones seulement (avant : 8, puis d'autres au fil de la partie) ; aucune autre n'est générée. Au bout de la
+    // Zone 6, le Hub VII (ouvert par les glyphes) est un cul-de-sac : ni Balise principale, ni Bouton Rouge, ni porte au nord.
+    public const int InitialZones = 6;
+    public const int DeadEndHub = InitialZones + 1;
+    // V0.7.30 (Note 03) : une zone sans joueur met ses entités en pause au bout de ce délai.
+    public const float ZonePauseDelay = 10f;
     // Chapitre 11.2 (V0.7.11) : au moins 4 ponts suspendus par zone d'Échiquier (hors Zone 1), au moins 2 toboggans (V0.7.27) à partir
     // de la Zone 3.
     public static int BridgesInZone(int zone) => zone < 2 ? 0 : 4;
@@ -332,9 +363,9 @@ public static class GameRules
     public const float ArchChance = 0.25f;
     // Chapitre 11 (V0.7.14) : structures (Château ou Blockhaus) posées dans les zones d'Échiquier : toujours une en Zone 2, puis
     // 70 % de chance (V0.7.17 ; avant : 60 %) par zone à partir de la Zone 3 ; Château une fois sur deux. 3 entrées par rempart, 3 ponts par ravin, espacés
-    // d'au moins 30 m.
+    // d'au moins 30 m. V0.7.30 : une zone sans structure est toujours suivie d'une zone avec structure (Terrains).
     public const float StructureChance = 0.7f, ChateauChance = 0.5f;
-    public const int BothStructuresZones = 8;   // V0.7.27 : au moins 1 Château et 1 Blockhaus dans les 8 premières zones
+    public const int BothStructuresZones = 6;   // V0.7.30 : au moins 1 Château et 1 Blockhaus dans les 6 premières zones (avant : 8)
     public const int StructureCrossings = 3;
     public const float CrossingSpacing = 30f;
     // Chapitre 10.3 (V0.6.8) : renfoncements en biseau des couloirs, rambardes des très hautes salles, fenêtres brutalistes, statue.
@@ -363,8 +394,6 @@ public static class GameRules
     // Tête de chien de la statue : base du cou (fractions de l'emprise de la statue) et taille (fraction de sa hauteur).
     public const float StatueNeckHeight = 0.85f, StatueHeadBase = 0.805f, StatueNeckX = 0.5f, StatueNeckZ = 0.6f, StatueDogHeadSize = 0.18f;
     public static int SlidesInZone(int zone) => zone < 3 ? 0 : 2;   // V0.7.27 : au moins 2 toboggans (avant : 3)
-    // Chapitre 9.2 : à partir de cette zone débloquée, les zones trop en arrière sont fermées puis désactivées.
-    public const int FirstSealingZone = 7;
 
     // ---------- Glyphes (chapitre 9, V0.6) ----------
 
@@ -625,11 +654,12 @@ public static class Items
     // Texture du canard désaturée (menu "FunGame/Préparer les modèles V0.6.3"), teintée par la couleur du Hub. Le doré est
     // métallique : il ne se confond pas avec le simple canard jaune.
     // V0.7.13 (Note 01) : teinte du canard coloré, la même au sol et dans l'inventaire.
-    public static Color ColoredDuckTint(int tier) => Color.Lerp(Beacon.HubColor(tier), Color.white, 0.08f);
+    // V0.7.30 (Note 01) : couleur du Hub de la zone précédente (DuckHub), comme ses particules et son icône (cyan et orange compris).
+    public static Color ColoredDuckTint(int tier) => Color.Lerp(Beacon.HubColor(DuckHub(tier)), Color.white, 0.08f);
 
     static Material ColoredDuckMaterial(int tier)
     {
-        int colorIndex = (tier - 1) % 4;
+        int colorIndex = Beacon.ColorIndex(DuckHub(tier));
         bool gold = colorIndex == 3;
         Material m = GameArt.Lit("CanardColore" + colorIndex, ColoredDuckTint(tier) * 1.25f, Resources.Load<Texture2D>("Art/DuckGris"), gold ? 0.85f : 0.6f);
         if (gold) m.SetFloat("_Metallic", 0.9f);
@@ -723,8 +753,9 @@ public static class Items
     public static bool DestroyedOnDeath(ItemType type) =>
         type == ItemType.Balise || type == ItemType.Teleporteur || type == ItemType.Canon || type == ItemType.PostIt;
 
-    // Le Pion peut voler dans l'inventaire un objet des monticules (Os, canards).
-    public static bool Stealable(ItemType type) => type == ItemType.Os || IsDuck(type);
+    // Le Pion peut voler dans l'inventaire un objet des monticules (Os, canards). V0.7.29 (8.12) : et le Collier à Laisse (le Pion
+    // qui le vole le détruit et devient un Pion Dominateur).
+    public static bool Stealable(ItemType type) => type == ItemType.Os || IsDuck(type) || type == ItemType.Collier;
 
     public static bool LeftOnDeath(ItemType type) => type != ItemType.None && Get(type) != null && !DestroyedOnDeath(type) && !IsPlaceable(type);
     public static bool IsSecret(ItemType type) => type == ItemType.CarteMagnetique1 || type == ItemType.CarteMagnetique2 || type == ItemType.Cassette

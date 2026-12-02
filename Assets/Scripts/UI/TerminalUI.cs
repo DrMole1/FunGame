@@ -11,7 +11,8 @@ using UnityEngine.UI;
 // Tous les messages, hormis les commandes, sont traduits (Note 03).
 public class TerminalUI : MonoBehaviour
 {
-    static string Welcome => Loc.T("Bienvenue sur le Terminal !\nQue voulez-vous acheter ?");
+    // V0.7.30 : le message d'accueil donne le numéro du Hub, en chiffre romain (Terminal X).
+    string Welcome => Loc.F("Bienvenue sur le Terminal {0} !\nQue voulez-vous acheter ?", GameRules.Roman(session != null ? session.CurrentHub() : 1));
     static string Quit => "\n" + Loc.T("Faire ECHAP pour quitter.");
     const int MaxLines = 18;
     const float TypeSpeed = 90f; // caractères par seconde

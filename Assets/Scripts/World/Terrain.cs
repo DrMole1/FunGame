@@ -6,7 +6,8 @@ using UnityEngine;
 //   - Zone 1 : aucune structure ;
 //   - Zone 2 : toujours une structure (Château 50 %, Blockhaus 50 %) ;
 //   - à partir de la Zone 3 : 70 % de chance (V0.7.17) d'avoir une structure (Château 50 %, Blockhaus 50 %) ;
-//   - V0.7.27 : les 8 premières zones ont toujours au moins un Château et au moins un Blockhaus.
+//   - V0.7.27 (V0.7.30 : 6) : les premières zones ont toujours au moins un Château et au moins un Blockhaus ;
+//   - V0.7.30 : une zone qui suit une zone sans structure en a forcément une (Château 50 %, Blockhaus 50 %).
 // Le tirage ne dépend que de la graine et du numéro de la zone : tous les joueurs ont le même.
 public enum TerrainKind : byte { Echiquier = 0, Chateau = 1, Blockhaus = 2 }
 
@@ -36,7 +37,7 @@ public static class Terrains
     {
         TerrainKind kind = RawStructureOf(seed, zone);
         if (zone < 2 || zone > GameRules.BothStructuresZones) return kind;
-        // V0.7.27 (chapitre 11) : dans les 8 premières zones, au moins un Château et au moins un Blockhaus. S'il en manque un,
+        // V0.7.27 (chapitre 11) : dans les 6 premières zones (V0.7.30 ; avant : 8), au moins un Château et au moins un Blockhaus. S'il en manque un,
         // une zone tirée d'après la graine le reçoit : une des zones de l'autre structure s'il y en a au moins deux (la proportion
         // de zones avec structure ne change pas), sinon une zone sans structure.
         int chateaux = 0, blockhaus = 0;
@@ -58,12 +59,21 @@ public static class Terrains
         return kind;
     }
 
+    // V0.7.30 : jamais deux zones sans structure de suite (à partir de la Zone 2 ; la Zone 1 n'en a jamais, la Zone 2 toujours).
     static TerrainKind RawStructureOf(int seed, int zone)
     {
         if (zone < 2) return TerrainKind.Echiquier;
-        if (zone >= 3 && Hash01(seed, zone, 1) >= GameRules.StructureChance) return TerrainKind.Echiquier;
-        return Hash01(seed, zone, 2) < GameRules.ChateauChance ? TerrainKind.Chateau : TerrainKind.Blockhaus;
+        bool previousEmpty = true;
+        for (int z = 2; z < zone; z++) previousEmpty = !Structured(seed, z, previousEmpty);
+        return Structured(seed, zone, previousEmpty) ? StructureKind(seed, zone) : TerrainKind.Echiquier;
     }
+
+    // Structure tirée pour la zone (70 % à partir de la Zone 3), forcée si la zone précédente n'en a pas.
+    static bool Structured(int seed, int zone, bool previousEmpty) =>
+        zone < 3 || previousEmpty || Hash01(seed, zone, 1) < GameRules.StructureChance;
+
+    static TerrainKind StructureKind(int seed, int zone) =>
+        Hash01(seed, zone, 2) < GameRules.ChateauChance ? TerrainKind.Chateau : TerrainKind.Blockhaus;
 
     // Gabarit (0 à 11) de la structure de la zone.
     public static int TemplateOf(int seed, int zone) => Mathf.Min(Templates.Length - 1, (int)(Hash01(seed, zone, 3) * Templates.Length));

@@ -141,3 +141,11 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 93aa25fab056df443a7442667c4f4116, type: 3}
   - key: roi_chain_break
     clip: {fileID: 8300000, guid: 804b02ec1fe42d64f8f9d9a770ad0fc1, type: 3}
+  - key: shotgun
+    clip: {fileID: 8300000, guid: 6070a9ae23c75d94585119c4cd507172, type: 3}
+  - key: gun_draw
+    clip: {fileID: 8300000, guid: a8c1adae4b3cb984ea68e5494a8108e8, type: 3}
+  - key: pion_roll
+    clip: {fileID: 8300000, guid: 747f0f40524781742886369b17bc4f98, type: 3}
+  - key: pion_rally
+    clip: {fileID: 8300000, guid: a996a184380cead4f9d30eab9338b077, type: 3}

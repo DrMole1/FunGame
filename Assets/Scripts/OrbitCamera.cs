@@ -62,6 +62,7 @@ public class OrbitCamera : MonoBehaviour
         FixedView = null;
         ForcedLook = null;
         MetronomeTilt = 0f;
+        HypnoZoom = 0f;
         Dread = 0f;
         Dying = false;
         shake = 0f;
@@ -331,6 +332,7 @@ public class OrbitCamera : MonoBehaviour
         bool skinZoom = !ControlsEnabled && LobbySkinZoom.Active;
         lobbyZoom = Mathf.MoveTowards(lobbyZoom, skinZoom ? 1f : 0f, Time.deltaTime / (skinZoom ? LobbyZoomIn : LobbyZoomOut));
         wanted *= Mathf.Lerp(1f, LobbyZoomFov, Mathf.SmoothStep(0f, 1f, lobbyZoom));
+        wanted *= Mathf.Lerp(1f, GameRules.HypnoZoomFov, Mathf.SmoothStep(0f, 1f, HypnoZoom));
         cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, wanted + shake * 12f, 1f - Mathf.Exp(-10f * Time.deltaTime));
         if (zoomPunch >= 0f)
         {
@@ -565,6 +567,8 @@ public class OrbitCamera : MonoBehaviour
     const float BobLift = 0.062f, BobSway = 0.034f, BobRoll = 0.6f, BobNod = 0.45f;
     // V0.7.11 (7.12) : la caméra penche la tête à droite et à gauche au rythme d'un Métronome regardé (degrés de roulis).
     public static float MetronomeTilt;
+    // V0.7.30 (8.14) : zoom de l'hypnose (0 à 1) : le champ de vision se resserre jusqu'à GameRules.HypnoZoomFov.
+    public static float HypnoZoom;
 
     Vector3 HeadBob(PlayerController controller, Quaternion rot, out float roll, out float nod)
     {

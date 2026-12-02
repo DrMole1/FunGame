@@ -22,7 +22,7 @@ public partial class GameSession
     bool reverseWarned;
     Vector3? teleportArrival;
 
-    int CurrentHub() => NearestHub(player.transform.position).index;
+    public int CurrentHub() => NearestHub(player.transform.position).index;
 
     // Proposé au Terminal : le Téléporteur Inversé tant que ce Hub n'en a pas.
     public bool ForSale(ItemDef def)

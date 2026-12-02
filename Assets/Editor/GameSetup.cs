@@ -170,6 +170,12 @@ public static class GameSetup
         ("reveil_alarm", "Assets/Sounds/Reveil_Loop.wav"),
         // V0.7.28 : chaîne du Roi qui se brise (aiguë, réverbérée) et maillons qui tombent au sol (graves, au hasard).
         ("roi_chain_break", "Assets/Sounds/Chaine_Brise.wav"),
+        // V0.7.29 : Pion Nerveux qui tire sur un joueur, qui sort son arme (ou la range, plus grave).
+        ("shotgun", "Assets/Sounds/Shotgun.wav"),
+        ("gun_draw", "Assets/Sounds/Sortir_Gun.wav"),
+        // V0.7.30 : Pion Roi des Canards qui roule sur son canard à roulettes (boucle), canard volé : les Pions se rallient.
+        ("pion_roll", "Assets/Sounds/Pion_Roulette.wav"),
+        ("pion_rally", "Assets/Sounds/Pion_Ralliement.wav"),
     };
 
     static void CreateSounds()

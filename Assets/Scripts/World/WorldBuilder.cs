@@ -223,6 +223,8 @@ public static partial class WorldBuilder
         root.localPosition = refs.center;
         refs.root = root;
         bool entrance = index > 1;
+        // V0.7.30 : le Hub VII, au bout de la Zone 6, est un cul-de-sac : le mur fait tout le tour au nord (ni passage ni porte).
+        bool deadEnd = index == GameRules.DeadEndHub;
 
         Color red = new Color(0.72f, 0.08f, 0.1f), cream = new Color(0.95f, 0.9f, 0.78f);
         // Toile vernie : brillante comme le damier du labyrinthe, avec des aspérités.
@@ -250,7 +252,7 @@ public static partial class WorldBuilder
         float segLen = 2f * Mathf.PI * (HubRadius + 0.15f) / segments + 0.08f;
         // V0.6.14 (15.3) : au Hub 1, le pan du mur derrière l'Écran des Logs (au sud) laisse place à la bouche du tunnel.
         bool tunnel = index == 1;
-        for (int i = 1; i < segments; i++)
+        for (int i = deadEnd ? 0 : 1; i < segments; i++)
         {
             if ((entrance || tunnel) && i == segments / 2) continue;
             float angle = i * 360f / segments;
@@ -268,7 +270,7 @@ public static partial class WorldBuilder
             for (int k = 0; k < 2; k++)
             {
                 // La guirlande du bas fait tout le tour, devant la bouche du tunnel comme ailleurs (elle le masque).
-                if (k == 0 && (i == 0 || entrance && i == segments / 2)) continue;
+                if (k == 0 && (i == 0 && !deadEnd || entrance && i == segments / 2)) continue;
                 AddGarland(garlands, angle, k == 0, segLen, gold);
             }
         }
@@ -300,26 +302,30 @@ public static partial class WorldBuilder
         float zIn = HubRadius - 0.4f, zOut = HubRadius + 0.5f - Wall * 0.5f;
         float lintelIn = HubRadius - 0.15f, lintelZ = (lintelIn + zOut) * 0.5f, lintelDepth = zOut - lintelIn;
         float side = DoorWidth * 0.5f + 0.1f;
-        foreach (float sx in new[] { -side, side })
-            GameArt.Prim(PrimitiveType.Cube, root, new Vector3(sx, DoorHeight * 0.5f, (zIn + zOut) * 0.5f), new Vector3(0.2f, DoorHeight, zOut - zIn), redMat, true);
-        GameArt.Prim(PrimitiveType.Cube, root, new Vector3(0f, (DoorHeight + HubWallHeight) * 0.5f, lintelZ),
-            new Vector3(DoorWidth + 0.6f, HubWallHeight - DoorHeight, lintelDepth), creamMat, true);
-        // Seuil : couvre l'écart entre le sol rond du chapiteau et celui du dédale, à peine au-dessus d'eux, derrière la porte.
         float sillIn = HubRadius + 0.22f, sillOut = HubRadius + 0.5f + Wall * 0.5f;
         Vector3 sillCenter = new Vector3(0f, SillTop - SillDepth * 0.5f, (sillIn + sillOut) * 0.5f);
         Vector3 sillSize = new Vector3(DoorWidth, SillDepth, sillOut - sillIn);
-        GameArt.Prim(PrimitiveType.Cube, root, sillCenter, sillSize, gold);
-        // Entrée du chapiteau (modèle Meshy) : arche de cirque à colonnes, rideaux de velours, panneau à ampoules où
-        // s'affiche le Compteur de Temps. Sans le modèle : simple liseré doré au-dessus de la porte.
-        Transform arch = BuildEntrance(root);
-        if (arch == null)
-            GameArt.Prim(PrimitiveType.Cube, root, new Vector3(0f, DoorHeight + 0.1f, HubRadius - 0.2f), new Vector3(DoorWidth + 0.6f, 0.2f, 0.12f), gold);
+        Transform arch = null;
+        if (!deadEnd)
+        {
+            foreach (float sx in new[] { -side, side })
+                GameArt.Prim(PrimitiveType.Cube, root, new Vector3(sx, DoorHeight * 0.5f, (zIn + zOut) * 0.5f), new Vector3(0.2f, DoorHeight, zOut - zIn), redMat, true);
+            GameArt.Prim(PrimitiveType.Cube, root, new Vector3(0f, (DoorHeight + HubWallHeight) * 0.5f, lintelZ),
+                new Vector3(DoorWidth + 0.6f, HubWallHeight - DoorHeight, lintelDepth), creamMat, true);
+            // Seuil : couvre l'écart entre le sol rond du chapiteau et celui du dédale, à peine au-dessus d'eux, derrière la porte.
+            GameArt.Prim(PrimitiveType.Cube, root, sillCenter, sillSize, gold);
+            // Entrée du chapiteau (modèle Meshy) : arche de cirque à colonnes, rideaux de velours, panneau à ampoules où
+            // s'affiche le Compteur de Temps. Sans le modèle : simple liseré doré au-dessus de la porte.
+            arch = BuildEntrance(root);
+            if (arch == null)
+                GameArt.Prim(PrimitiveType.Cube, root, new Vector3(0f, DoorHeight + 0.1f, HubRadius - 0.2f), new Vector3(DoorWidth + 0.6f, 0.2f, 0.12f), gold);
 
-        var door = BuildHubDoor(root, new Vector3(0f, DoorHeight * 0.5f, HubRadius + 0.15f), new Vector3(DoorWidth + 0.1f, DoorHeight, 0.12f));
-        refs.door = door.AddComponent<HubDoor>();
-        refs.door.Init(DoorHeight - 0.05f);
-        // Note 06 du chapitre 16 (V0.7) : encadrement noir dans le plan de la porte coulissante, au creux du passage.
-        DoorFrame.Inset(root, new Vector3(0f, 0f, HubRadius + 0.15f), DoorWidth * 0.5f, DoorHeight, 0.18f, 0.2f);
+            var door = BuildHubDoor(root, new Vector3(0f, DoorHeight * 0.5f, HubRadius + 0.15f), new Vector3(DoorWidth + 0.1f, DoorHeight, 0.12f));
+            refs.door = door.AddComponent<HubDoor>();
+            refs.door.Init(DoorHeight - 0.05f);
+            // Note 06 du chapitre 16 (V0.7) : encadrement noir dans le plan de la porte coulissante, au creux du passage.
+            DoorFrame.Inset(root, new Vector3(0f, 0f, HubRadius + 0.15f), DoorWidth * 0.5f, DoorHeight, 0.18f, 0.2f);
+        }
 
         // Hubs 2 et suivants : passage au sud, fermé par la porte de la Neutral Room de la zone précédente.
         if (entrance)

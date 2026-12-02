@@ -509,7 +509,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     // la graine chez tous les joueurs. Identifiants : numéro de zone x 10000 + rang.
     void SpawnZoneItems(WorldBuilder.ZoneRefs zone)
     {
-        if (zone.index <= sealedZones || zone.index > itemZones || !filledZones.Add(zone.index)) return;
+        if (zone.index > itemZones || !filledZones.Add(zone.index)) return;
         // V0.7.2 : les Super Monticules d'abord ; les monticules s'en tiennent à l'écart (0,4 m de leur bord au moins).
         var supers = SpawnZoneSuperMounds(zone);
         float keepOff = WorldBuilder.SuperMoundReach + 0.6f;
@@ -780,7 +780,6 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         UpdateDarkTowerDrain();
         UpdateDespair();
         UpdateGlyphOrders();
-        UpdateSealedZones();
         AdvanceZoneBuild();
         UpdateWorldLoading();
         UpdateZoneVisibility();
@@ -1233,11 +1232,11 @@ public partial class GameSession : MonoBehaviour, IEntityHost
 
     // ================= Joueur local =================
 
-    // Autour du centre du premier Hub encore accessible (chapitre 9.2 : les Hubs trop en arrière peuvent être fermés).
+    // Autour du centre du Hub I (V0.7.30 : plus aucun Hub n'est fermé).
     Vector3 SpawnPoint()
     {
         Vector2 c = Random.insideUnitCircle.normalized * Random.Range(2.5f, 5f);
-        return WorldBuilder.HubCenter(sealedZones + 1) + new Vector3(c.x, 0.95f, c.y);
+        return WorldBuilder.HubCenter(1) + new Vector3(c.x, 0.95f, c.y);
     }
 
     public void RespawnInHub()
@@ -1282,7 +1281,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     // V0.7.11 : entrée = porte du Hub N, sortie = porte de la Neutral Room de la zone N (vers le Hub N + 1).
     public string OpenZoneDoors(int zone)
     {
-        if (!net.IsHost || zone < 1 || zone > MaxTeleportZone || zone <= sealedZones) return null;
+        if (!net.IsHost || zone < 1 || zone > MaxTeleportZone) return null;
         if (zone >= 2) openedHubs.Add(zone);
         ForceNeutralDoor(zone);
         UpdateDoors(true);
@@ -1691,6 +1690,11 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             case 8: return SpawnAt<Cavalier>(zone, rnd, GameRules.EntitySpawnClearance) != null ? Loc.F("Le Cavalier galope désormais dans la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
             case 9: return phase == Phase.Running ? SpawnReveilNearHost(rnd) : Loc.T("Impossible pour le moment.");
             case 10: return SpawnTete(net.MyId) ? Loc.T("La Tête de Cloche vous traque...") : Loc.T("Impossible pour le moment.");
+            // V0.7.29 : Pion Dominateur (12) et Pion Nerveux (13), seuls. V0.7.30 : Pion Hypnotiseur (14) et Pion Roi des Canards (15).
+            case 12: return SpawnPions(zone, rnd, Pion.Variant.Dominateur) > 0 ? Loc.F("Un Pion Dominateur s'installe dans la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
+            case 13: return SpawnPions(zone, rnd, Pion.Variant.Nerveux) > 0 ? Loc.F("Un Pion Nerveux s'installe dans la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
+            case 14: return SpawnPions(zone, rnd, Pion.Variant.Hypnotiseur) > 0 ? Loc.F("Un Pion Hypnotiseur s'installe dans la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
+            case 15: return SpawnPions(zone, rnd, Pion.Variant.RoiCanards) > 0 ? Loc.F("Un Pion Roi des Canards s'installe dans la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
             default: return Loc.F("Aucune entité n'a l'ID {0}.", id);
         }
     }
@@ -1790,10 +1794,19 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     }
 
     // "Faire apparaître un Pion", c'est faire apparaître un groupe de 1 à 3 Pions, côte à côte.
-    int SpawnPions(int zone, System.Random rnd)
+    // V0.7.29 (8.4) : à partir de la zone 3, chaque Pion du groupe a 10 % de chance de naître Pion Dominateur et 10 % Pion
+    // Nerveux ; un seul Pion Amélioré par groupe au plus. 'forced' (commande /spawn 12 ou 13) : un seul Pion, de cette variante.
+    // V0.7.30 : 10 % de plus pour le Pion Hypnotiseur et 10 % pour le Pion Roi des Canards (/spawn 14 et 15).
+    int SpawnPions(int zone, System.Random rnd, Pion.Variant forced = Pion.Variant.Normal)
     {
         var first = SpawnAt<Pion>(zone, rnd, GameRules.EntitySpawnClearance);
         if (first == null) return 0;
+        if (forced != Pion.Variant.Normal)
+        {
+            first.Breed = forced;
+            return 1;
+        }
+        var group = new List<Pion> { first };
         MazeNav nav = zones[zone - 1].nav;
         int count = 1 + rnd.Next(3);
         for (int k = 1; k < count; k++)
@@ -1805,7 +1818,19 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             pion.Zone = zone;
             pion.Home = first.Home;
             entities[pion.Id] = pion;
+            group.Add(pion);
         }
+        if (zone >= GameRules.PionVariantMinZone)
+            foreach (var pion in group)
+            {
+                double roll = rnd.NextDouble();
+                if (roll < GameRules.PionDominateurChance) pion.Breed = Pion.Variant.Dominateur;
+                else if ((roll -= GameRules.PionDominateurChance) < GameRules.PionNerveuxChance) pion.Breed = Pion.Variant.Nerveux;
+                else if ((roll -= GameRules.PionNerveuxChance) < GameRules.PionHypnotiseurChance) pion.Breed = Pion.Variant.Hypnotiseur;
+                else if ((roll -= GameRules.PionHypnotiseurChance) < GameRules.PionRoiCanardsChance) pion.Breed = Pion.Variant.RoiCanards;
+                else continue;
+                break;
+            }
         return count;
     }
 
@@ -1885,6 +1910,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         foreach (var d in entities.Values) if (d != null) Destroy(d.gameObject);
         entities.Clear();
         standbyEntities.Clear();
+        knownEntities.Clear();
         watching.Clear();
         pendingSteals.Clear();
         lastEntityTime = double.NegativeInfinity;
@@ -2036,6 +2062,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             else if (e is Cavalier cav)
                 looking = cav.Current == Cavalier.State.Chase && cav.TargetId == net.MyId && !status.Dead && cam != null
                     && CameraSeesBody(cam, cav, GameRules.CavalierChaseDistance) && FacesCavalier(cav);
+            // V0.7.30 (8.14) : chacun signale s'il regarde la pendule du Pion Hypnotiseur.
+            else if (e is Pion hypno && (hypno.PendulumOut || watching.ContainsKey(e.Id)))
+                looking = hypno.PendulumOut && LooksAtPendulum(cam, hypno);
             else continue;
             watching.TryGetValue(e.Id, out bool before);
             if (looking == before) continue;
@@ -2209,7 +2238,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         foreach (var p in PlayerPresence.All) if (p != null && p.PlayerId == barkerId) barker = p;
         if (barker == null) return;
         foreach (var e in entities.Values)
-            if (e is Pion pion && pion.Current == Pion.State.Curious
+            if (e is Pion pion && pion.Current == Pion.State.Curious && pion.Breed == Pion.Variant.Normal
                 && Vector3.Distance(pion.transform.position, barker.Position) <= GameRules.PionScareRange
                 && Random.value < GameRules.PionScareChance)
                 pion.Scare();
@@ -2665,11 +2694,11 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         string[] words = lower.Split((char[])null, System.StringSplitOptions.RemoveEmptyEntries);
         if (words.Length == 2 && words[0] == "hub" && int.TryParse(words[1], out int hubNumber))
         {
-            // Le Hub N se construit avec la zone N ; les Hubs déjà fermés ne sont plus accessibles.
-            if (hubNumber < 1 || hubNumber <= sealedZones || hubNumber > 1 && !PrepareZone(hubNumber)) return null;
+            // Le Hub N se construit avec la zone N (V0.7.30 : le Hub VII, sans Balise, avec la Zone 6).
+            if (hubNumber < 1 || hubNumber > GameRules.DeadEndHub || hubNumber > 1 && !PrepareZone(Mathf.Min(hubNumber, GameRules.InitialZones))) return null;
             Beacon hubBeacon = beacons.GetHub(hubNumber);
-            if (hubBeacon == null) return null;
-            TeleportNear(hubBeacon.transform.position);
+            if (hubBeacon != null) TeleportNear(hubBeacon.transform.position);
+            else player.Teleport(WorldBuilder.HubCenter(hubNumber) + new Vector3(0f, 0.95f, 3f), 0f);
             return Loc.F("Téléporté dans le Hub {0}.", GameRules.Roman(hubNumber));
         }
         // V0.7.14 (chapitre 4) : "/tp chateau" et "/tp blockhaus" : dans la zone la plus proche qui contient cette structure, devant
@@ -2677,11 +2706,11 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         if (lower == "chateau" || lower == "château" || lower == "blockhaus")
         {
             TerrainKind kind = lower == "blockhaus" ? TerrainKind.Blockhaus : TerrainKind.Chateau;
-            int from = Mathf.Max(sealedZones + 1, WorldBuilder.ZoneAt(here));
+            int from = Mathf.Max(1, WorldBuilder.ZoneAt(here));
             int best = 0;
             for (int d = 0; d <= MaxTeleportZone && best == 0; d++)
                 foreach (int z in new[] { from + d, from - d })
-                    if (z > sealedZones && z >= 1 && z <= MaxTeleportZone && Terrains.StructureOf(seed, z) == kind) { best = z; break; }
+                    if (z >= 1 && z <= MaxTeleportZone && Terrains.StructureOf(seed, z) == kind) { best = z; break; }
             if (best == 0 || !PrepareZone(best)) return null;
             var zr = zones[best - 1];
             Vector3 spot = zr.structureEntry ?? zr.entrance;
@@ -2697,7 +2726,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         }
         if (lower == "door")
         {
-            if (zones.Count == 0 || zones[0].door == null || sealedZones > 0) return null;
+            if (zones.Count == 0 || zones[0].door == null) return null;
             Transform door = zones[0].door.transform;
             // Côté Zone 1, face à la porte.
             Vector3 p = door.position + door.forward * 3f;
@@ -2737,7 +2766,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     // Génère au besoin les zones jusqu'à 'number' ; faux si cette zone n'est pas accessible.
     bool PrepareZone(int number)
     {
-        if (number < 1 || number > MaxTeleportZone || number <= sealedZones) return false;
+        if (number < 1 || number > MaxTeleportZone) return false;
         if (number > zoneCount)
         {
             zoneCount = number;
@@ -2772,7 +2801,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     string StateMsg() => "G|" + seed + "|" + round + "|" + quota + "|" + progress + "|" + cash + "|" + (int)phase + "|" + NetworkGame.F(timeLeft)
         // Le 13e champ (anciens sujets de test du Terminal, V0.6.10) reste vide pour ne pas décaler les suivants.
         + "|0|" + JoinIds(brokenCases) + "|1" + "|" + NetworkGame.F(valueBoost) + "|0"
-        + "|" + zoneCount + "|" + JoinIds(openedHubs) + "||" + JoinIds(activatedGlyphs) + "|" + sealedZones + "|" + JoinIds(brokenBridges) + "|" + itemZones + "|" + (timerPaused ? 1 : 0)
+        + "|" + zoneCount + "|" + JoinIds(openedHubs) + "||" + JoinIds(activatedGlyphs) + "|0|" + JoinIds(brokenBridges) + "|" + itemZones + "|" + (timerPaused ? 1 : 0)
         // V0.6.14 (chapitre 15) : Carte Magnétique 1 prise, porte de la Control Room ouverte.
         + "|" + SecretFlags
         // V0.7.5 : écran de la Control Room (caractères saisis, déverrouillé, zone des caméras).
@@ -3132,7 +3161,6 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 if (f.Length >= 14) zoneCount = Mathf.Max(1, NetworkGame.I(f[13]));
                 if (f.Length >= 15) ReadIds(f[14], openedHubs);
                 if (f.Length >= 17) ReadIds(f[16], activatedGlyphs);
-                if (f.Length >= 18) sealedZones = Mathf.Max(0, NetworkGame.I(f[17]));
                 if (f.Length >= 19) ReadIds(f[18], brokenBridges);
                 if (f.Length >= 20) itemZones = Mathf.Max(2, NetworkGame.I(f[19]));
                 timerPaused = f.Length >= 21 && f[20] == "1";
@@ -3616,6 +3644,11 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                     watchedDame.Watched = f[2] == "1";
                 else if (watched is Fou watchedFou) watchedFou.SetLooking(from, f[2] == "1");
                 else if (watched is Cavalier watchedCav && watched.TargetId == from) watchedCav.Watched = f[2] == "1";
+                else if (watched is Pion watchedPion) watchedPion.SetLooking(from, f[2] == "1");
+                break;
+            // V0.7.30 (8.15) : un joueur prend le canard à roulettes d'un Pion Roi des Canards.
+            case "RD" when host && f.Length >= 2:
+                HandleRollingDuck(from, NetworkGame.I(f[1]));
                 break;
             case "RC" when f.Length >= 3:
             {
@@ -3652,7 +3685,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 entities.TryGetValue(f.Length >= 7 ? NetworkGame.I(f[6]) : -1, out var hitter);
                 var hitKind = (EntityKind)NetworkGame.I(f[5]);
                 // Le Réveil blesse aussi dans le Hub.
-                DamageLocal(NetworkGame.I(f[1]), EntityName(hitKind), hitter, hitKind == EntityKind.Reveil);
+                // V0.7.29 : un Pion Amélioré est nommé d'après sa variante (Le Pion Nerveux).
+                string hitName = hitter is Pion hitPion ? hitPion.DisplayName : EntityName(hitKind);
+                DamageLocal(NetworkGame.I(f[1]), hitName, hitter, hitKind == EntityKind.Reveil);
                 if (!status.Dead && NetworkGame.P(f[4]) > 0f) player.Knockback(player.transform.position - from2, NetworkGame.P(f[4]));
                 break;
             }
