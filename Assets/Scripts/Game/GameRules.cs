@@ -284,9 +284,9 @@ public static class GameRules
     // V0.7.30 : 10 % de chance pour chacune des quatre variantes.
     public const float PionDominateurChance = 0.10f, PionNerveuxChance = 0.10f, PionHypnotiseurChance = 0.10f, PionRoiCanardsChance = 0.10f;
     // Pion Dominateur (ID 12) : 0 de dégâts ; il court 7 s en traînant le joueur soumis (laisse de 5 m : Collier à Laisse).
-    // V0.7.30 : 6 s en état curieux ; il court 2 fois plus vite que d'habitude en traînant le joueur.
+    // V0.7.30 : 6 s en état curieux ; il court 2 fois plus vite que d'habitude en traînant le joueur, moins 30 % (x 1,4).
     public const int DominateurDamage = 0;
-    public const float DominateurLeadTime = 7f, DominateurCuriousDelay = 6f, DominateurLeadSpeed = 2f;
+    public const float DominateurLeadTime = 7f, DominateurCuriousDelay = 6f, DominateurLeadSpeed = 2f * 0.7f;
     // Pion Nerveux (ID 13) : fusil à pompe sorti 3 à 5 s (V0.7.30 ; avant : 4 à 8 s), tir à moins de 7 m, 100 de dégâts ; 6 s
     // en état curieux (V0.7.30). Recul et délai avant de ranger l'arme après le tir : non précisés dans le GDD.
     public const int NerveuxDamage = 100;

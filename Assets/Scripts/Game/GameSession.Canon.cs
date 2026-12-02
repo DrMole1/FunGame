@@ -1,7 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Canon (GDD 7.5, V0.4.6). Un joueur à moins d'1 m d'un Canon chargé rentre dedans (s'il est libre, V0.5) : caméra forcée
+// Canon (GDD 7.5, V0.4.6). V0.7.30 : plus relié aux Balises, utilisable dès qu'il est posé ; il ne se ramasse plus ; détruit par
+// les explosions et les Jetons Noirs (le joueur qui est dedans en ressort). Un joueur à moins d'1 m d'un Canon rentre dedans (s'il est libre, V0.5) : caméra forcée
 // à la première personne, légèrement zoomée, viseur en rond blanc, inventaire caché ; le fût suit sa visée. Sauter ou bouger
 // le fait sortir ; il y est invincible et aucune entité ne peut le prendre pour cible (V0.5). Un clic gauche le projette en boulet de canon, en légère cloche, vers son
 // curseur : il ne peut plus rien faire, la caméra fixe son point d'arrivée, il est invincible. Les joueurs percutés sont
@@ -89,14 +90,14 @@ public partial class GameSession
         presence.InCannon = Hidden;
     }
 
-    // Note 01 du 7.5 (V0.5) : plus besoin de sauter dessus, il suffit d'être à moins d'1 m du Canon chargé (du bord de son
+    // Note 01 du 7.5 (V0.5) : plus besoin de sauter dessus, il suffit d'être à moins d'1 m du Canon (du bord de son
     // corps, compté depuis l'axe du fût) ; on demande alors à l'hôte d'y entrer.
     void TryEnterCannon()
     {
         if (status.Dead || PlayerController.InputLocked || InKennel || localDig >= 0 || Time.time - cannonLeftAt < CannonReentryDelay) return;
         foreach (var b in beacons.Placed)
         {
-            if (b == null || b.Kind != DeviceKind.Canon || !b.Charged || !NearCannon(b)) continue;
+            if (b == null || b.Kind != DeviceKind.Canon || !NearCannon(b)) continue;
             cannon = b;
             cannonState = CannonState.Entering;
             cannonEnterAt = Time.time;
@@ -138,11 +139,6 @@ public partial class GameSession
         else if (cannonMoveArmed) { LeaveCannon(true); return; }
         bool click = Controls.Pressed(GameAction.Interact);
         if (!click) return;
-        if (!cannon.Charged)
-        {
-            hud.Toast(Loc.T("Le Canon n'est plus chargé : il n'est plus relié à une Balise chargée."));
-            return;
-        }
         Fire();
     }
 
@@ -261,7 +257,11 @@ public partial class GameSession
         }
     }
 
-    // Impact : le joueur retrouve son état normal, debout au sol près du point d'arrivée.
+    // Impact : le joueur retrouve son état normal, là où le boulet s'est arrêté (V0.7.30 : plus posé directement au sol). Contre
+    // un mur en hauteur, il réapparaît à cette hauteur, contre le mur, puis tombe avec la gravité (dégâts de chute habituels).
+    // Le corps (0,95 m sous et au-dessus de son centre) ne doit entrer ni dans le sol ni dans un plafond.
+    const float BodyHalfHeight = 0.95f;
+
     void Land()
     {
         cannonState = CannonState.None;
@@ -271,10 +271,13 @@ public partial class GameSession
         Vector3 at = flightGoal;
         GameAudio.Play3D("cannon_impact", at, 1f, 30f, 0.1f);
         Fx.Burst(at, Fx.Dirt, 18, 4f, 0.1f);
-        Vector3 feet = Physics.Raycast(at + Vector3.up * 0.3f, Vector3.down, out RaycastHit ground, 40f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-            ? ground.point : at;
+        Vector3 center = at;
+        if (Physics.Raycast(at + Vector3.up * 0.3f, Vector3.down, out RaycastHit ground, BodyHalfHeight + 0.3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            center.y = ground.point.y + BodyHalfHeight;
+        else if (Physics.Raycast(at, Vector3.up, out RaycastHit ceiling, BodyHalfHeight, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            center.y = ceiling.point.y - BodyHalfHeight;
         player.SetFrozen(false);
-        player.Teleport(feet + Vector3.up * 0.95f, player.transform.eulerAngles.y);
+        player.Teleport(center, player.transform.eulerAngles.y);
         avatar.SetHidden(false);
         hud.SetCannonMode(false);
     }

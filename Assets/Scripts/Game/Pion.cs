@@ -445,7 +445,7 @@ public class Pion : Entity
             // V0.7.29 (8.12) : le Pion Dominateur court 7 s dans une direction, le joueur soumis traîné derrière lui ; puis le
             // collier et la chaîne se brisent et il rentre en courant dans sa zone d'habitat.
             case State.Lead:
-                // V0.7.30 : deux fois plus vite que sa course habituelle.
+                // V0.7.30 : deux fois plus vite que sa course habituelle, moins 30 % (x 1,4).
                 Speed = GameRules.BaseSpeed * GameRules.PionRushMultiplier * GameRules.DominateurLeadSpeed;
                 if (PathDone) PlanPath(NodeAround(leadDirection, 12f, 40f), 0f);
                 FollowPath(dt);
@@ -997,7 +997,8 @@ public class Pion : Entity
     // monture disparaît, le Pion saute 3 fois mâchoire ouverte et Pion_Ralliement retentit (chez chacun, au changement d'état).
     const float CrownWidth = 0.36f, CrownHeight = 0.33f, CrownSink = 0.1f;
     const float DuckRideHeight = 0.62f, WheelSize = 0.17f, SeatLift = 0.2f, SitLegs = -78f, SitSpread = 12f;
-    const float WheelX = 0.17f, WheelZ = 0.2f;
+    // Roues deux fois plus épaisses que le modèle ; collées au flanc du canard (WheelGap entre les deux), sans y entrer.
+    const float WheelZ = 0.2f, WheelThicken = 2f, WheelGap = 0.004f;
     Transform ride, crown;
     readonly List<Transform> wheels = new List<Transform>();
     float wheelAngle;
@@ -1066,18 +1067,37 @@ public class Pion : Entity
         if (GameArt.SpawnModel(Items.ModelName(duck), duckHolder, DuckRideHeight) != null) Items.ApplyLook(duckHolder, duck);
         else GameArt.Prim(PrimitiveType.Sphere, duckHolder, new Vector3(0f, DuckRideHeight * 0.4f, 0f), new Vector3(0.4f, DuckRideHeight * 0.6f, 0.6f),
             GameArt.Lit("Item" + duck, Items.ColoredDuckTint(Items.DuckTier(duck)), null, 0.6f));
-        foreach (float x in new[] { -WheelX, WheelX })
-            foreach (float z in new[] { -WheelZ, WheelZ })
+        // Points du canard dans le repère de la monture (flancs mesurés à l'emplacement de chaque roue).
+        var duckPoints = new List<Vector3>();
+        foreach (var mf in duckHolder.GetComponentsInChildren<MeshFilter>())
+        {
+            if (mf.sharedMesh == null) continue;
+            foreach (var v in mf.sharedMesh.vertices) duckPoints.Add(ride.InverseTransformPoint(mf.transform.TransformPoint(v)));
+        }
+        float zFront = 0f, zBack = 0f;
+        foreach (var q in duckPoints) { zFront = Mathf.Max(zFront, q.z); zBack = Mathf.Min(zBack, q.z); }
+        foreach (int side in new[] { -1, 1 })
+            foreach (float zWanted in new[] { -WheelZ, WheelZ })
             {
+                // Sous le canard, jamais au-delà de 70 % de sa longueur vers l'avant ou l'arrière.
+                float z = Mathf.Clamp(zWanted, zBack * 0.7f, zFront * 0.7f);
                 var axle = new GameObject("Roulette").transform;
                 axle.SetParent(ride, false);
-                axle.localPosition = new Vector3(x, WheelSize * 0.5f, z);
-                if (GameArt.SpawnModelFit("RouePion", axle, WheelSize) == null)
+                var wheel = new GameObject("Roue").transform;
+                wheel.SetParent(axle, false);
+                if (GameArt.SpawnModelFit("RouePion", wheel, WheelSize) == null)
                 {
-                    var disc = GameArt.Prim(PrimitiveType.Cylinder, axle, Vector3.zero, new Vector3(WheelSize, 0.015f, WheelSize),
+                    var disc = GameArt.Prim(PrimitiveType.Cylinder, wheel, Vector3.zero, new Vector3(WheelSize, 0.02f, WheelSize),
                         GameArt.Lit("RoueBois", new Color(0.5f, 0.32f, 0.18f), null, 0.2f));
                     disc.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
                 }
+                wheel.localScale = new Vector3(WheelThicken, 1f, 1f);
+                float half = GameArt.LocalBounds(wheel).extents.x * WheelThicken;
+                // Flanc du canard dans la tranche qu'occupe la roue (sa hauteur et sa largeur avant-arrière).
+                float flank = 0f;
+                foreach (var q in duckPoints)
+                    if (q.y <= WheelSize && Mathf.Abs(q.z - z) <= WheelSize * 0.5f) flank = Mathf.Max(flank, q.x * side);
+                axle.localPosition = new Vector3(side * (flank + half + WheelGap), WheelSize * 0.5f, z);
                 wheels.Add(axle);
             }
         foreach (var c in ride.GetComponentsInChildren<Collider>()) Destroy(c);

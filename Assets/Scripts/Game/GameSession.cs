@@ -3428,8 +3428,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             {
                 int id = NetworkGame.I(f[1]);
                 Beacon device = beacons.Get(id);
-                // Un Canon occupé ne se ramasse pas.
-                if (device != null && !CannonOccupied(id) && beaconMessages.Remove(id))
+                // V0.7.30 : un Canon posé ne se ramasse plus.
+                if (device != null && device.Kind != DeviceKind.Canon && beaconMessages.Remove(id))
                 {
                     noiseAt[from] = Time.time;
                     net.ToAll("BZ|" + id);
@@ -3442,6 +3442,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             {
                 Beacon b = beacons.Get(NetworkGame.I(f[1]));
                 if (b != null) GameAudio.Play3D("pop", b.transform.position, 0.8f, 15f, 0.1f);
+                // V0.7.30 : un Canon détruit libère sa place (le joueur qui était dedans en ressort, UpdateInsideCannon).
+                cannonOccupants.Remove(NetworkGame.I(f[1]));
                 beacons.Remove(NetworkGame.I(f[1]));
                 break;
             }

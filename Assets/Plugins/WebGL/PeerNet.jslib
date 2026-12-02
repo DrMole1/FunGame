@@ -100,6 +100,15 @@ var PeerNetLib = {
     if (!peer) return;
     PN.peer = peer;
     peer.on('connection', function (conn) { PN.setup(conn); });
+    // V0.7.30 : onglet de l'hôte fermé ou rechargé : les clients sont prévenus aussitôt (ils reviennent au lobby).
+    if (!PN.unloadHooked) {
+      PN.unloadHooked = true;
+      window.addEventListener('pagehide', function () {
+        if (!PN.isHost) return;
+        for (var k in PN.conns) { try { if (PN.conns[k].open) PN.conns[k].send('HQ'); } catch (e) {} }
+        PN.reset();
+      });
+    }
   },
 
   PeerNet_Join: function (hostIdPtr) {

@@ -22,6 +22,10 @@ public class NetworkGame : MonoBehaviour
     // Image plus longue que ceci chez l'hôte : son onglet était probablement en arrière-plan.
     const float HostStallWarning = 3f;
     const float ConnectTimeout = 15f;
+    // V0.7.30 : hôte déconnecté = tous les clients déconnectés. Un client qui ne reçoit plus rien de l'hôte pendant ce délai
+    // (onglet fermé, plantage, coupure réseau : la fermeture WebRTC n'est pas toujours signalée) revient au lobby.
+    const float HostSilenceTimeout = 15f;
+    float lastHostDataAt;
     public const int FlagDead = 1, FlagSneak = 2, FlagTeleport = 4, FlagHidden = 8, FlagCannonball = 16, FlagTerminal = 32, FlagCorpseGone = 64;
     // V0.6.13 : Protocole en main, assis à l'arrivée dans la partie (il se relève), bras tendu vers un glyphe neutre.
     public const int FlagProtocol = 128, FlagSitting = 256, FlagGlyphArm = 512, FlagSeated = 1024;
@@ -138,6 +142,17 @@ public class NetworkGame : MonoBehaviour
         }
         if (state != State.InGame) return;
 
+        if (!isHost)
+        {
+            // Onglet du client lui-même figé un moment : on ne compte pas ce temps-là.
+            if (Time.unscaledDeltaTime > 1f) lastHostDataAt = Time.unscaledTime;
+            else if (Time.unscaledTime - lastHostDataAt > HostSilenceTimeout)
+            {
+                ReturnToLobby(Loc.T("La connexion avec l'hôte a été perdue."));
+                return;
+            }
+        }
+
         // Le navigateur fige un onglet en arrière-plan : chez l'hôte, La Dame et le relais s'arrêtent pour tous.
         if (isHost && roster.Count > 1 && Time.unscaledDeltaTime > HostStallWarning)
             session.Toast(Loc.T("Votre onglet était en arrière-plan : la partie était figée pour les autres joueurs. Gardez-le au premier plan."));
@@ -231,7 +246,12 @@ public class NetworkGame : MonoBehaviour
         PeerNet.Join(hostId);
     }
 
-    public void LeaveGame() => ReturnToLobby("");
+    // V0.7.30 : l'hôte qui quitte prévient d'abord tous les clients (HQ), qui reviennent au lobby.
+    public void LeaveGame()
+    {
+        if (isHost && state == State.InGame) PeerNet.Broadcast("HQ");
+        ReturnToLobby("");
+    }
 
     public void CopyInviteLink() => PeerNet.CopyText(InviteLink());
 
@@ -334,12 +354,8 @@ public class NetworkGame : MonoBehaviour
             }
             RemoveRemote(peerId);
         }
-        else if (peerId == hostId)
-        {
-            // Tous morts : l'écran de GAME OVER reste affiché, chacun revient au lobby avec le bouton.
-            if (session.WipedOut || session.IsGameOver) return;
-            ReturnToLobby(Loc.T("L'hôte a quitté la partie."));
-        }
+        // V0.7.30 : même pendant l'écran de GAME OVER, l'hôte parti déconnecte tous les clients.
+        else if (peerId == hostId) ReturnToLobby(Loc.T("L'hôte a quitté la partie."));
     }
 
     void OnNetData(string payload)
@@ -349,6 +365,7 @@ public class NetworkGame : MonoBehaviour
         // Un client n'accepte que les messages de l'hôte.
         string from = payload.Substring(0, nl);
         if (!isHost && from != hostId) return;
+        if (!isHost) lastHostDataAt = Time.unscaledTime;
         Dispatch(from, payload.Substring(nl + 1));
     }
 
@@ -412,6 +429,9 @@ public class NetworkGame : MonoBehaviour
                     session.OnPlayerLeft(f[1], left.name);
                 }
                 RemoveRemote(f[1]);
+                break;
+            case "HQ" when !isHost:
+                ReturnToLobby(Loc.T("L'hôte a quitté la partie."));
                 break;
             case "KK" when !isHost:
                 ReturnToLobby(Loc.T("Vous avez été expulsé de la partie par l'hôte."));
@@ -494,6 +514,7 @@ public class NetworkGame : MonoBehaviour
     {
         state = State.InGame;
         sendTimer = 0f;
+        lastHostDataAt = Time.unscaledTime;
         myName = me.name;
 
         GameObject go = localPlayer.gameObject;

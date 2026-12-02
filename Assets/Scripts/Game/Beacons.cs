@@ -31,8 +31,9 @@ public enum DeviceKind : byte
 // elles partagent la même charge.
 // V0.7.10 : nouveau modèle (pion d'échecs blanc) ; un orbe fantomatique, à la couleur du flux, flotte au niveau de la boule blanche
 // d'une Balise chargée (aucun orbe sur une Balise non chargée). Les Balises des Hubs, plus grandes, ont le même modèle : leur orbe,
-// toujours présent, prend la couleur du Hub. Plus de Balise Améliorée. Téléporteur (7.2) et Canon (7.3) :
-// chargés s'ils voient une Balise chargée. Le Canon de cirque tourne avec la visée du joueur qui est dedans, et recule en crachant des confettis au tir.
+// toujours présent, prend la couleur du Hub. Plus de Balise Améliorée. Téléporteur (7.2) : chargé s'il voit une Balise chargée.
+// V0.7.30 : le Canon (7.3) n'est plus relié aux Balises (ni flux, ni charge) : utilisable dès qu'il est posé ; il ne se ramasse
+// plus ; les explosions (Cloche, Réveil) et les Jetons Noirs en mouvement le détruisent. Le Canon de cirque tourne avec la visée du joueur qui est dedans, et recule en crachant des confettis au tir.
 // Note 03 du chapitre 7 (V0.4.7) : un objet posé au sol joue une légère animation rapide (il s'écrase puis rebondit).
 public class Beacon : Interactable
 {
@@ -70,11 +71,11 @@ public class Beacon : Interactable
     public static Color HubColor(int hub) => HubColors[ColorIndex(hub)];
     // Hub dont provient le flux qui alimente cet appareil (0 : aucun).
     public int FluxHub { get; private set; }
-    // Balises : elles relaient l'énergie ; Téléporteur et Canon ne font que la recevoir.
+    // Balises : elles relaient l'énergie ; le Téléporteur ne fait que la recevoir.
     public bool Relays => Kind == DeviceKind.Beacon;
     // Relié au réseau d'énergie (chargé s'il voit une Balise chargée) : ni la Télévision (V0.7.8), ni le Trampoline, ni la
-    // Cloche Décorative, ni les peluches, ni la Boule de Disco.
-    public bool Networked => Kind < DeviceKind.Television;
+    // Cloche Décorative, ni les peluches, ni la Boule de Disco ; V0.7.30 : ni le Canon.
+    public bool Networked => Kind < DeviceKind.Television && Kind != DeviceKind.Canon;
     public bool IsDisco => IsDiscoKind(Kind);
     // V0.7.3 : une Boule de Disco ne s'allume (lumière, musique) qu'une fois posée par un joueur.
     DiscoBall disco;
@@ -587,14 +588,14 @@ public class Beacon : Interactable
         }
     }
 
-    // V0.7.2 : plus de Chargeur, la Balise du Hub n'est jamais interactive.
-    public override bool CanInteract => !IsHub;
+    // V0.7.2 : plus de Chargeur, la Balise du Hub n'est jamais interactive. V0.7.30 : un Canon posé ne se ramasse plus.
+    public override bool CanInteract => !IsHub && Kind != DeviceKind.Canon;
     public override void Interact() => GameSession.Instance.InteractBeacon(this);
 }
 
 // Ensemble des Balises d'une partie : charge des Balises principales des Hubs, propagation de la charge (vision directe,
 // aucun mur entre deux Balises) et rayons d'énergie bleus, qui circulent des Balises éloignées vers leur Hub.
-// Téléporteurs et Canons se chargent en voyant une Balise chargée, sans relayer l'énergie.
+// Les Téléporteurs se chargent en voyant une Balise chargée, sans relayer l'énergie (V0.7.30 : plus les Canons).
 // V0.6 : une Balise reliée à deux Balises principales se rattache à celle du Hub le plus haut.
 // Les lignes de vue sont gardées en mémoire : les Balises ne bougent pas. Elles sont revérifiées quelques-unes par image, et bien plus
 // vite juste après un changement du décor (porte, pont cassé) ; le réseau n'est recalculé que si quelque chose a changé.
@@ -782,7 +783,7 @@ public class BeaconNetwork : MonoBehaviour
                 }
             }
         }
-        // Téléporteurs et Canons : reliés à la Balise chargée la plus proche qu'ils voient.
+        // Téléporteurs : reliés à la Balise chargée la plus proche qu'ils voient.
         foreach (var leaf in leaves)
         {
             Beacon best = null;

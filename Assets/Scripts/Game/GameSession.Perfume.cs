@@ -99,13 +99,17 @@ public partial class GameSession
     }
 
     // Volutes vers chaque joueur parfumé à moins de 50 m (hors du joueur local lui-même).
+    // V0.7.30 : seulement si les deux joueurs sont dans le même Hub, ou tous les deux hors des Hubs : un joueur dans un Hub ne
+    // sent plus le parfum d'un joueur dehors, et inversement.
     void UpdateScentTrails()
     {
         Vector3 me = player.transform.position;
+        int myHub = WorldBuilder.HubAt(me);
         foreach (var p in PlayerPresence.All)
         {
             if (p == null || p.IsLocal || string.IsNullOrEmpty(p.PlayerId)) continue;
-            bool wanted = PerfumeLeft(p.PlayerId) > 0f && p.isActiveAndEnabled && !status.Dead && (p.Position - me).sqrMagnitude < PerfumeRange * PerfumeRange;
+            bool wanted = PerfumeLeft(p.PlayerId) > 0f && p.isActiveAndEnabled && !status.Dead && (p.Position - me).sqrMagnitude < PerfumeRange * PerfumeRange
+                && WorldBuilder.HubAt(p.Position) == myHub;
             if (!scentTrails.TryGetValue(p.PlayerId, out var trail))
             {
                 if (!wanted) continue;

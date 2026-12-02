@@ -272,7 +272,7 @@ public partial class GameSession
     }
 
     // Explosion (hôte) : les joueurs dans le rayon (Hub compris) sont blessés et repoussés ; hors du Hub, les objets posés
-    // ou à ramasser sont détruits.
+    // ou à ramasser sont détruits (V0.7.30 : les Canons aussi, même occupés).
     public void Explode(Entity entity, Vector3 center, float radius, int damage, float knockback, bool destroyObjects = true)
     {
         foreach (var p in PlayerPresence.All)
@@ -280,7 +280,7 @@ public partial class GameSession
         if (!destroyObjects || WorldBuilder.IsInHub(center)) return;
         foreach (var b in new List<Beacon>(beacons.Placed))
         {
-            if (b == null || b.IsHub || WorldBuilder.IsInHub(b.transform.position) || CannonOccupied(b.Id)) continue;
+            if (b == null || b.IsHub || WorldBuilder.IsInHub(b.transform.position)) continue;
             if (Vector3.Distance(b.transform.position, center) > radius + 0.5f || !beaconMessages.Remove(b.Id)) continue;
             net.ToAll("BZ|" + b.Id);
         }

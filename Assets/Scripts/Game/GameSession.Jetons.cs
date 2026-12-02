@@ -192,7 +192,8 @@ public partial class GameSession
         float reach = JetonNoir.Radius + 0.35f;
         foreach (var b in new List<Beacon>(beacons.Placed))
         {
-            if (b == null || b.IsHub || CannonOccupied(b.Id)) continue;
+            // V0.7.30 : les Canons aussi, même occupés.
+            if (b == null || b.IsHub) continue;
             Vector3 d = b.transform.position - at;
             if (d.y < -0.6f || d.y > JetonNoir.Height || Flat(d) > reach + 0.2f) continue;
             // La Balise visée éclate à l'arrivée ; les autres dès qu'il les touche.
@@ -317,6 +318,7 @@ public partial class GameSession
                     if (explode) Fx.Burst(p + Vector3.up * 0.4f, Fx.Dirt, 14, 3f, 0.1f);
                     JetonNoir.PlayBreak(f.Length >= 4 ? NetworkGame.I(f[3]) : -1, p + Vector3.up * 0.3f);
                 }
+                cannonOccupants.Remove(id);
                 beacons.Remove(id);
                 return true;
             }

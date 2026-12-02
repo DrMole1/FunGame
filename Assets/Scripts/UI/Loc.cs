@@ -201,6 +201,7 @@ public static class Loc
         R("Message refusé : il contient un mot interdit.", "Message refused: it contains a forbidden word.", "Mensaje rechazado: contiene una palabra prohibida.", "Сообщение отклонено: оно содержит запрещённое слово."),
         R("Entrez le code de la partie à rejoindre.", "Enter the code of the game to join.", "Introduce el código de la partida a la que quieres unirte.", "Введите код игры, к которой хотите присоединиться."),
         R("Connexion à la partie {0}…", "Connecting to game {0}…", "Conectando a la partida {0}…", "Подключение к игре {0}…"),
+        R("La connexion avec l'hôte a été perdue.", "The connection to the host was lost.", "Se ha perdido la conexión con el anfitrión.", "Соединение с хостом потеряно."),
         R("L'hôte a quitté la partie.", "The host left the game.", "El anfitrión ha abandonado la partida.", "Хост покинул игру."),
         R("Vous avez été expulsé de la partie par l'hôte.", "You were kicked from the game by the host.", "El anfitrión te ha expulsado de la partida.", "Хост исключил вас из игры."),
         R("La partie est complète ({0} joueurs maximum).", "The game is full ({0} players max).", "La partida está completa ({0} jugadores como máximo).", "Игра заполнена (максимум игроков: {0})."),
@@ -306,8 +307,6 @@ public static class Loc
         R("La Tête de Cloche vous traque...", "La Tête de Cloche is hunting you...", "La Tête de Cloche te está cazando...", "La Tête de Cloche охотится на вас..."),
 
         // ---------- Partie ----------
-        R("Le Canon n'est plus chargé : il n'est plus relié à une Balise chargée.", "The Cannon is no longer charged: it is no longer linked to a charged Beacon.",
-            "El Cañón ya no está cargado: ya no está conectado a una Baliza cargada.", "Пушка разряжена: она больше не связана с заряженным маяком."),
         R("Quelqu'un est déjà dans ce Canon.", "Someone is already in this Cannon.", "Ya hay alguien en este Cañón.", "В этой пушке уже кто-то есть."),
         R("Un autre joueur peut vous réanimer depuis votre Chenil, dans le Hub.", "Another player can revive you from your Kennel, in the Hub.",
             "Otro jugador puede reanimarte desde tu Caseta, en el Hub.", "Другой игрок может оживить вас у вашей будки в Хабе."),
