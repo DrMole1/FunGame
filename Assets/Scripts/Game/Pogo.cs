@@ -140,7 +140,7 @@ public class Pogo : Interactable
     }
 
     // Position des yeux peints dans le repère de la tête (réglée sur le modèle Meshy).
-    const float EyeHeight = 0.52f, EyeDepth = 0.36f, EyeSpacing = 0.115f;
+    const float EyeHeight = 0.437f, EyeDepth = 0.325f, EyeSpacing = 0.115f;
 
     // Visage de Pogo : la caméra de sa victime vient s'y coller (Note 04 du chapitre 4).
     public Transform Head => head;

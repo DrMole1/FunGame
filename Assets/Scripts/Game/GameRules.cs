@@ -4,7 +4,7 @@ using UnityEngine;
 public static class GameRules
 {
     // Version du jeu, affichée en bas à droite du lobby.
-    public const string Version = "V0.7.30";
+    public const string Version = "V0.7.31";
 
     // V0.7.11 (9.1) : les Hubs sont numérotés en chiffres romains (Hub I, Hub II...).
     public static string Roman(int n)
@@ -27,6 +27,8 @@ public static class GameRules
     public const float CalmSerenityRegenPerSecond = 2f;
     public const float RoundDuration = 15f * 60f;
     public const int InventorySize = 5;
+    // V0.7.31 (O20) : une Sacoche donne une 6e case au joueur qui la prend.
+    public const int MaxInventorySize = 6;
     public const int LogLines = 8;
     public const float Gravity = -9.81f;
     // Chute du personnage plus rapide : +30 %, puis encore +30 % (1,3 × 1,3) ; la montée du saut est inchangée.
@@ -493,6 +495,8 @@ public enum ItemType
     Cassette = 46,
     // V0.7.27 (17.4, S4) : Liste des Sujets, dans un casier du Vestiaire ; se lit en main comme le Protocole.
     ListeSujets = 47,
+    // V0.7.31 : Sacoche (O20, une case de plus, jamais dans l'inventaire), Notice 2 (O21), Clef à Molette (17.4, S5).
+    Sacoche = 48, Notice2 = 49, ClefMolette = 50,
     // V0.7.11 (7.9) : Parfum Odorant, acheté au Terminal : il parfume l'acheteur (pas d'objet dans l'inventaire).
     ParfumOdorant = 32,
     // V0.7.11 (7.11 à 7.17) : objets des Super Monticules (O13 à O17), Sac à Os et Notice du Hub II (O18, O19).
@@ -614,6 +618,9 @@ public static class Items
         // O18 : Sac à Os (Hub II), il ne se vend pas (ses Os, si) ; O19 : Notice (Hub II), prix de vente 1.
         new ItemDef { type = ItemType.SacOs, otherId = "O18", name = "Sac à Os", shortName = "Sac à Os", buyPrice = 0, sellPrice = 0, sellable = false, color = new Color(0.55f, 0.42f, 0.28f) },
         new ItemDef { type = ItemType.Notice, otherId = "O19", name = "Notice", shortName = "Notice", buyPrice = 0, sellPrice = 1, color = new Color(0.86f, 0.8f, 0.64f) },
+        // V0.7.31 : O20, Sacoche (Hubs III à VII) : prise, elle ajoute une case à l'inventaire ; O21, Notice 2 (Hub III).
+        new ItemDef { type = ItemType.Sacoche, otherId = "O20", name = "Sacoche", shortName = "Sacoche", buyPrice = 0, sellPrice = 0, sellable = false, color = new Color(0.4f, 0.22f, 0.15f), inventory = false },
+        new ItemDef { type = ItemType.Notice2, otherId = "O21", name = "Notice 2", shortName = "Notice 2", buyPrice = 0, sellPrice = 1, color = new Color(0.86f, 0.8f, 0.64f) },
         // 17.5 : vieux Journaux (Zone 1, 5 premières manches), 15 croquettes chez Pogo.
         new ItemDef { type = ItemType.Journal1, otherId = "J1", name = "Journal", shortName = "Journal", buyPrice = 0, sellPrice = 15, color = new Color(0.8f, 0.7f, 0.5f) },
         new ItemDef { type = ItemType.Journal2, otherId = "J2", name = "Journal", shortName = "Journal", buyPrice = 0, sellPrice = 15, color = new Color(0.8f, 0.7f, 0.5f) },
@@ -625,6 +632,7 @@ public static class Items
         new ItemDef { type = ItemType.CarteMagnetique2, otherId = "S2", name = "Carte Magnétique 2", shortName = "Carte 2", buyPrice = 0, sellPrice = 0, color = new Color(0.75f, 0.82f, 0.95f) },
         new ItemDef { type = ItemType.Cassette, otherId = "S3", name = "Cassette", shortName = "Cassette", buyPrice = 0, sellPrice = 0, color = new Color(0.12f, 0.12f, 0.13f) },
         new ItemDef { type = ItemType.ListeSujets, otherId = "S4", name = "Liste des Sujets", shortName = "Liste", buyPrice = 0, sellPrice = 0, color = new Color(0.4f, 0.24f, 0.16f) },
+        new ItemDef { type = ItemType.ClefMolette, otherId = "S5", name = "Clef à Molette", shortName = "Clef", buyPrice = 0, sellPrice = 0, color = new Color(0.45f, 0.28f, 0.18f) },
     };
 
     // Note 06 du chapitre 7 : une peluche vaut une part du quota de la manche en cours au moment où elle est vendue :
@@ -678,7 +686,7 @@ public static class Items
     public static ItemType JournalOf(int index) => ItemType.Journal1 + Mathf.Clamp(index, 0, 4);
     // V0.7.11 : objets qu'on tient entre ses mains pour les lire (Notice, Journaux).
     // V0.7.27 : la Liste des Sujets aussi.
-    public static bool IsReadable(ItemType type) => type == ItemType.Notice || IsJournal(type) || type == ItemType.ListeSujets;
+    public static bool IsReadable(ItemType type) => type == ItemType.Notice || type == ItemType.Notice2 || IsJournal(type) || type == ItemType.ListeSujets;
     public static bool IsDiscoBall(ItemType type) => type == ItemType.BouleDisco;
     // Objet précieux (peluches, Boule de Disco) : à terre, il scintille de petites particules.
     public static bool IsPrize(ItemType type) => IsPlush(type) || IsDiscoBall(type);
@@ -759,7 +767,7 @@ public static class Items
 
     public static bool LeftOnDeath(ItemType type) => type != ItemType.None && Get(type) != null && !DestroyedOnDeath(type) && !IsPlaceable(type);
     public static bool IsSecret(ItemType type) => type == ItemType.CarteMagnetique1 || type == ItemType.CarteMagnetique2 || type == ItemType.Cassette
-        || type == ItemType.ListeSujets;
+        || type == ItemType.ListeSujets || type == ItemType.ClefMolette;
 
     public static ItemDef Get(ItemType type)
     {
@@ -795,7 +803,7 @@ public static class Items
     // Posés au sol comme une Balise, Hub compris : objets uniques, peluches et boules à facettes (V0.6.1), canards (V0.6.3).
     // V0.7.11 : Métronome, Super Balle, Sac à Os, Notice et Journaux aussi (pas le Mégaphone, le Collier ni les Lunettes).
     public static bool IsPlaceable(ItemType type) => IsUnique(type) || IsPlush(type) || IsDiscoBall(type) || IsDuck(type) || type == ItemType.Protocole
-        || type == ItemType.Metronome || type == ItemType.SuperBalle || IsBoneBag(type) || IsReadable(type) || type == ItemType.Cassette;
+        || type == ItemType.Metronome || type == ItemType.SuperBalle || IsBoneBag(type) || IsReadable(type) || type == ItemType.Cassette || type == ItemType.ClefMolette;
 
     // Ils se balancent près d'une Boule de Disco posée.
     public static bool Dances(ItemType type) => IsDuck(type) || IsPlush(type);

@@ -2,10 +2,10 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
-// Enseignes "Neutral Room", "Acquisition Room" (V0.6) et "Control Room" (V0.6.14) : mots en 3D générés par Meshy (police soviétique), nettoyés ici.
+// Enseignes "Neutral Room" (V0.6) et "Control Room" (V0.6.14) : mots en 3D générés par Meshy (police soviétique), nettoyés ici.
 // Meshy a ajouté un socle sous chaque mot (retiré, le bas des lettres aplani) et écrit "NEEUTRAL" (le E en trop est retiré). Les mots sont mis
 // bout à bout, à la hauteur de capitale 1, lisibles depuis -Z (sens de lecture +X), base en y = 0, centrés en x.
-// Résultat : Resources/Art/Decor/EnseigneNeutralRoom.asset et EnseigneAcquisitionRoom.asset. Les FBX bruts sont rangés
+// Résultat : Resources/Art/Decor/EnseigneNeutralRoom.asset et EnseigneControlRoom.asset. Les FBX bruts sont rangés
 // dans Assets/Models/Meshy (hors Resources : ils ne partent pas dans le build).
 public static class NeonSignsSetup
 {
@@ -22,7 +22,6 @@ public static class NeonSignsSetup
 
     static readonly Word Neutral = new Word { file = "TexteNeutral", baseCut = -0.118f, removeFrom = 0.492f, removeTo = 0.706f };
     static readonly Word Room = new Word { file = "TexteRoom", baseCut = -0.275f, removeFrom = 1f, removeTo = 1f };
-    static readonly Word Acquisition = new Word { file = "TexteAcquisition", baseCut = -0.004f, removeFrom = 1f, removeTo = 1f };
     // V0.6.14 (chapitre 15.3) : "CONTROL", généré par Meshy depuis une image composée des lettres des autres enseignes (sans socle).
     static readonly Word Control = new Word { file = "TexteControl", baseCut = -10f, removeFrom = 1f, removeTo = 1f, depth = 8f };
 
@@ -30,10 +29,9 @@ public static class NeonSignsSetup
     public static void Build()
     {
         Save(Combine(Neutral, Room), "EnseigneNeutralRoom");
-        Save(Combine(Acquisition, Room), "EnseigneAcquisitionRoom");
         BuildControlRoom();
         if (!AssetDatabase.IsValidFolder("Assets/Models/Meshy")) AssetDatabase.CreateFolder("Assets/Models", "Meshy");
-        foreach (var w in new[] { Neutral, Room, Acquisition, Control })
+        foreach (var w in new[] { Neutral, Room, Control })
             if (AssetDatabase.LoadAssetAtPath<GameObject>(Raw + w.file + ".fbx") != null)
                 AssetDatabase.MoveAsset(Raw + w.file + ".fbx", Stored + w.file + ".fbx");
         AssetDatabase.SaveAssets();
@@ -231,7 +229,7 @@ public static class NeonSignsSetup
     // V0.7.4 (chapitre 15.3) : "L.I.V." sur la porte du Bureau, généré par Meshy depuis une image des lettres (police Ruslan
     // Display). Le modèle brut est couché : redressé (lisible depuis -Z, lecture vers +X), Meshy a soudé le haut des lettres
     // par une plaque (coupée en y > LivCut, le haut des lettres aplani), hauteur ramenée à 1, centré.
-    // Résultat : Resources/Art/Decor/EnseigneLIV.asset (chargé par LivDoor).
+    // Résultat : Resources/Art/Decor/EnseigneLIV.asset (plus utilisée en jeu : retirée de Resources).
     const string LivSource = Stored + "TexteLIV.fbx";
     const float LivCut = 0.127f;
     static readonly Quaternion LivUpright = Quaternion.Euler(90f, 0f, 180f);

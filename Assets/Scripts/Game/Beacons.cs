@@ -23,6 +23,8 @@ public enum DeviceKind : byte
     Cassette = 148,
     // V0.7.27 (17.4, S4) : Liste des Sujets posée (dans un casier du Vestiaire au début de la partie).
     ListeSujets = 149,
+    // V0.7.31 : Sacoche (O20), Notice 2 (O21) et Clef à Molette (S5) posées.
+    Sacoche = 166, Notice2 = 167, ClefMolette = 168,
 }
 
 // Balise (GDD 7.1) : petite borne posée au sol, ramassable. La Balise du Hub, plus grande, ne se ramasse pas : elle est
@@ -47,8 +49,10 @@ public class Beacon : Interactable
     // V0.7.11 : Métronome, Super Balle ("légèrement plus petite que la taille d'un joueur"), Sac à Os posé.
     public const float MetronomeHeight = 0.6f, SuperBallSize = 1.4f, BagHeight = 0.65f;
     // V0.7.24 : Cassette VHS couchée à plat (19 x 10 x 2,5 cm, un peu agrandie pour rester visible).
+    // V0.7.31 : Sacoche debout ; Clef à Molette couchée au sol, ou dans la gueule du chien empaillé du Bureau L.I.V.
+    public const float SatchelHeight = 0.5f, WrenchLength = 0.4f;
     public const float CassetteLength = 0.28f, CassetteThickness = 0.04f;
-    public static bool IsPaperKind(DeviceKind kind) => kind == DeviceKind.Notice || kind >= DeviceKind.Journal1 && kind <= DeviceKind.Journal5
+    public static bool IsPaperKind(DeviceKind kind) => kind == DeviceKind.Notice || kind == DeviceKind.Notice2 || kind >= DeviceKind.Journal1 && kind <= DeviceKind.Journal5
         || kind == DeviceKind.ListeSujets;
     public static bool IsBagKind(DeviceKind kind) => kind >= DeviceKind.SacOs && kind <= DeviceKind.SacOsPlein;
     static readonly Color ChargedTint = Color.white, DischargedTint = new Color(0.42f, 0.42f, 0.46f);
@@ -90,6 +94,8 @@ public class Beacon : Interactable
     public SuperBall Ball => ball;
 
     public const float ProtocolHeight = 0.06f;
+    // Liste des Sujets dressée dans son casier : inclinaison vers l'arrière (degrés).
+    public const float LeanAngle = 14f;
     // Boule à facettes suspendue au plafond (point de pose au plafond).
     public bool Hanging { get; private set; }
     // Télévision : son écran (sans signal, décompte ou vidéo).
@@ -112,6 +118,7 @@ public class Beacon : Interactable
         if (kind == DeviceKind.Notice) return ItemType.Notice;
         if (kind == DeviceKind.Cassette) return ItemType.Cassette;
         if (kind == DeviceKind.ListeSujets) return ItemType.ListeSujets;
+        if (kind >= DeviceKind.Sacoche && kind <= DeviceKind.ClefMolette) return (ItemType)((int)ItemType.Sacoche + (kind - DeviceKind.Sacoche));
         if (kind >= DeviceKind.CanardColore && kind <= LastKind) return ItemType.CanardColore + (kind - DeviceKind.CanardColore + 1);
         switch (kind)
         {
@@ -144,6 +151,7 @@ public class Beacon : Interactable
         if (item == ItemType.Notice) return DeviceKind.Notice;
         if (item == ItemType.Cassette) return DeviceKind.Cassette;
         if (item == ItemType.ListeSujets) return DeviceKind.ListeSujets;
+        if (item >= ItemType.Sacoche && item <= ItemType.ClefMolette) return (DeviceKind)((int)DeviceKind.Sacoche + (item - ItemType.Sacoche));
         for (var k = DeviceKind.Beacon; k <= DeviceKind.Canard; k++) if (ItemOf(k) == item) return k;
         return DeviceKind.Beacon;
     }
@@ -156,6 +164,8 @@ public class Beacon : Interactable
         if (kind == DeviceKind.SuperBalle) return SuperBallSize;
         if (IsBagKind(kind)) return BagHeight;
         if (kind == DeviceKind.Cassette) return CassetteThickness;
+        if (kind == DeviceKind.Sacoche) return SatchelHeight;
+        if (kind == DeviceKind.ClefMolette) return 0.05f;
         if (kind >= DeviceKind.CanardColore) return ColoredDuckHeight;
         switch (kind)
         {
@@ -188,6 +198,8 @@ public class Beacon : Interactable
     {
         // (Modèles Meshy des objets uniques, sans socle : Resources/Art/Television, Trampoline et ClocheDecorative.)
         bool hub = id < 0;
+        bool inMouth = hanging && kind == DeviceKind.ClefMolette;
+        bool leaning = hanging && kind == DeviceKind.ListeSujets;
         var go = new GameObject(hub ? "Balise du Hub " + -id : kind + " " + id);
         go.transform.SetParent(parent, false);
         go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
@@ -224,6 +236,12 @@ public class Beacon : Interactable
                 BuildCassette(visual);
             }
         }
+        else if (kind == DeviceKind.Sacoche)
+        {
+            if (GameArt.SpawnModel("Sacoche", visual, height) == null)
+                GameArt.Prim(PrimitiveType.Cube, visual, new Vector3(0f, height * 0.5f, 0f), new Vector3(height * 0.8f, height, height * 0.3f), GameArt.Lit("SacocheCuir", new Color(0.35f, 0.2f, 0.14f), null, 0.3f));
+        }
+        else if (kind == DeviceKind.ClefMolette) BuildWrench(visual, inMouth);
         else if (kind == DeviceKind.Protocole || IsPaperKind(kind))
         {
             // À plat sur le sol, le texte vers le ciel, le haut de la feuille vers l'avant de l'appareil.
@@ -231,6 +249,12 @@ public class Beacon : Interactable
                 : ProtocolBoard.KindOf(ItemOf(kind)));
             board.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
             board.transform.localPosition = new Vector3(0f, ProtocolBoard.Thickness * 0.5f + 0.004f, ProtocolBoard.Height * 0.5f);
+            // Liste des Sujets dans son casier ('hanging') : dressée, le haut appuyé en arrière contre le fond, le texte vers la porte.
+            if (leaning)
+            {
+                board.transform.localRotation = Quaternion.Euler(-LeanAngle, 0f, 0f);
+                board.transform.localPosition = new Vector3(0f, 0.004f, 0f);
+            }
         }
         else if (IsBellKind(kind))
         {
@@ -324,8 +348,12 @@ public class Beacon : Interactable
             solid.height = height;
             solid.radius = 0.22f;
         }
-        beacon.FitTrigger(kind == DeviceKind.Protocole || IsPaperKind(kind) ? new Vector3(ProtocolBoard.Width + 0.1f, 0.2f, ProtocolBoard.Height + 0.1f)
+        beacon.FitTrigger(leaning ? new Vector3(ProtocolBoard.Width + 0.1f, ProtocolBoard.Height, 0.2f)
+            : kind == DeviceKind.Protocole || IsPaperKind(kind) ? new Vector3(ProtocolBoard.Width + 0.1f, 0.2f, ProtocolBoard.Height + 0.1f)
             : kind == DeviceKind.SuperBalle ? Vector3.one * SuperBallSize * 1.05f
+            : inMouth ? new Vector3(WrenchLength, 0.14f, 0.14f)
+            : kind == DeviceKind.ClefMolette ? new Vector3(WrenchLength + 0.06f, 0.14f, 0.2f)
+            : kind == DeviceKind.Sacoche ? new Vector3(0.45f, height, 0.35f)
             : kind == DeviceKind.Cassette ? new Vector3(CassetteLength + 0.08f, 0.14f, CassetteLength + 0.08f)
             : kind == DeviceKind.Teleporter ? new Vector3(0.9f, 0.4f, 0.9f) : kind == DeviceKind.Canon ? new Vector3(1.76f, CanonHeight, 1.76f)
             : kind == DeviceKind.Trampoline ? new Vector3(1.2f, height, 1.2f) : beacon.IsDisco ? new Vector3(0.9f, 0.9f, 0.9f) : new Vector3(0.6f, height, 0.6f));
@@ -370,6 +398,28 @@ public class Beacon : Interactable
     // Au-delà de cette distance, la Balise passe à son modèle simplifié (Resources/Art/BaliseLoin, menu "Préparer la Balise simplifiée").
     const float FarModelDistance = 15f;
     static Mesh farModel;
+
+    // Clef à Molette : son manche le long de X, à plat au sol ; dans la gueule du chien, centrée sur l'appareil, en travers.
+    static void BuildWrench(Transform visual, bool centered)
+    {
+        var holder = GameArt.SpawnModelFit("ClefMolette", visual, WrenchLength);
+        if (holder == null)
+            holder = GameArt.Prim(PrimitiveType.Cube, visual, Vector3.zero, new Vector3(WrenchLength, 0.02f, 0.06f), GameArt.Lit("ClefRouille", new Color(0.4f, 0.25f, 0.16f), null, 0.3f));
+        Vector3 size = GameArt.LocalBounds(visual).size;
+        // La plus grande dimension sur X, la plus petite sur Y.
+        if (size.y >= size.x && size.y >= size.z) holder.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+        else if (size.z >= size.x) holder.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+        size = GameArt.LocalBounds(visual).size;
+        if (size.y > size.z) holder.transform.localRotation = Quaternion.Euler(90f, 0f, 0f) * holder.transform.localRotation;
+        Bounds b = GameArt.LocalBounds(visual);
+        // Le manche du modèle est fendu sur ses tranches : une âme pleine le bouche.
+        var core = GameArt.Prim(PrimitiveType.Cube, visual, b.center, new Vector3(WrenchLength * 0.66f, b.size.y * 0.3f, WrenchLength * 0.1f), GameArt.Lit("ClefRouille", new Color(0.24f, 0.16f, 0.12f), null, 0.3f));
+        foreach (var c in core.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        core.transform.SetParent(holder.transform, true);
+        holder.transform.localPosition -= centered ? b.center : new Vector3(b.center.x, b.min.y, b.center.z);
+        // Dans la gueule, le plat de la clef se voit de face.
+        if (centered) visual.localRotation = Quaternion.Euler(60f, 0f, 0f);
+    }
 
     static void AddFarModel(Transform visual, float height)
     {
@@ -506,8 +556,9 @@ public class Beacon : Interactable
         if (halo != null) halo.SetActive(on);
         if (glow != null) glow.enabled = on;
         if (block == null) block = new MaterialPropertyBlock();
-        // La Boule de Disco, les canards colorés et le Protocole (papier noirci, V0.7.2) gardent leur teinte.
-        if (IsDisco || IsDuck || Kind == DeviceKind.Protocole) return;
+        // La Boule de Disco, les canards colorés et les planches au papier noirci (Protocole, Notices, Liste des Sujets) gardent leur teinte.
+        if (IsDisco || IsDuck || Kind == DeviceKind.Protocole || IsPaperKind(Kind)
+            || Kind >= DeviceKind.Sacoche && Kind <= DeviceKind.ClefMolette) return;
         block.SetColor("_Color", on || !Networked ? ChargedTint : DischargedTint);
         foreach (var r in bodies) if (r != null) r.SetPropertyBlock(block);
     }
@@ -582,6 +633,8 @@ public class Beacon : Interactable
         get
         {
             if (IsHub) return "";
+            // V0.7.31 (O20) : aucun texte sur la Sacoche.
+            if (Kind == DeviceKind.Sacoche) return "";
             // V0.7.24 : la Cassette en main, viser la Télévision la lui fait lire (pas de texte, GDD 18 Note 10).
             if (Kind == DeviceKind.Television && GameSession.Instance != null && GameSession.Instance.SelectedItem == ItemType.Cassette) return "";
             return Loc.F("Ramasser {0}", Items.Get(Item).name);
@@ -589,7 +642,8 @@ public class Beacon : Interactable
     }
 
     // V0.7.2 : plus de Chargeur, la Balise du Hub n'est jamais interactive. V0.7.30 : un Canon posé ne se ramasse plus.
-    public override bool CanInteract => !IsHub && Kind != DeviceKind.Canon;
+    public override bool CanInteract => !IsHub && Kind != DeviceKind.Canon
+        && (Kind != DeviceKind.Sacoche || GameSession.Instance != null && GameSession.Instance.CanTakeSatchel);
     public override void Interact() => GameSession.Instance.InteractBeacon(this);
 }
 

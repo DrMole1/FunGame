@@ -526,6 +526,22 @@ public static class Lockers
     static readonly Vector3[] compartments = new Vector3[TotalDoors];
     static readonly float[] compartmentYaw = new float[TotalDoors];
     static readonly bool[] compartmentBuilt = new bool[TotalDoors];
+    // Fond visible du modèle (jusqu'à 0,265 m, au-dessus du bas de l'ouverture) et milieu de chaque compartiment (les cloisons ne
+    // sont pas régulières), mesurés sur le maillage CasiersBati.
+    const float ShelfTop = 0.267f, LeanDepth = 0.53f;
+    static readonly float[] CompartmentShift = { 0.1f, 0.05f, 0f };
+    static readonly Vector3[] leaningPoints = new Vector3[TotalDoors];
+
+    // Pied d'une planche dressée contre le fond du compartiment, et son cap (face à la porte).
+    public static bool LeaningPoint(int door, out Vector3 point, out float yaw)
+    {
+        bool ok = CompartmentPoint(door, out point, out yaw);
+        if (!ok) return false;
+        point = leaningPoints[door];
+        yaw -= 90f;
+        return true;
+    }
+
     public static bool CompartmentPoint(int door, out Vector3 point, out float yaw)
     {
         bool ok = door >= 0 && door < TotalDoors && compartmentBuilt[door];
@@ -600,7 +616,8 @@ public static class Lockers
             }
             LockerDoor.Create(holder, set * Count + i, hinge, w - Post * 2f, doorTop - doorBottom, paint);
             int door = set * Count + i;
-            compartments[door] = holder.TransformPoint(new Vector3(-Width * 0.5f + (i + 0.5f) * w, doorBottom + 0.005f, -Depth * 0.45f));
+            compartments[door] = holder.TransformPoint(new Vector3(-Width * 0.5f + (i + 0.5f) * w, ShelfTop, -Depth * 0.45f));
+            leaningPoints[door] = holder.TransformPoint(new Vector3(-Width * 0.5f + (i + 0.5f) * w + CompartmentShift[i], ShelfTop, -LeanDepth));
             compartmentYaw[door] = holder.eulerAngles.y + 90f;
             compartmentBuilt[door] = true;
         }

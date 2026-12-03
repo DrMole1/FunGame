@@ -34,7 +34,7 @@ public partial class GameSession
     // Case du Sac à Os dans l'inventaire (-1 : aucun) et nombre d'Os qu'il contient.
     int BoneBagSlot()
     {
-        for (int i = 0; i < GameRules.InventorySize; i++) if (Items.IsBoneBag(status[i])) return i;
+        for (int i = 0; i < GameRules.MaxInventorySize; i++) if (Items.IsBoneBag(status[i])) return i;
         return -1;
     }
 
@@ -59,7 +59,7 @@ public partial class GameSession
     {
         int slot = BoneBagSlot();
         if (slot < 0) return;
-        for (int i = 0; i < GameRules.InventorySize && Items.BonesIn(status[slot]) < Items.BoneBagMax; i++)
+        for (int i = 0; i < GameRules.MaxInventorySize && Items.BonesIn(status[slot]) < Items.BoneBagMax; i++)
             if (status[i] == ItemType.Os)
             {
                 status.RemoveAt(i);
@@ -89,6 +89,7 @@ public partial class GameSession
         ClearV725();
         ClearCollars();
         hubTwoItemsPlaced = false;
+        ClearV731();
         OrbitCamera.MetronomeTilt = 0f;
         GameAudio.PeaceMode = false;
     }
@@ -428,6 +429,7 @@ public partial class GameSession
             }
         }
         PlaceHubTwoItems();
+        PlaceV731Items();
         ReleaseLostLeashes();
     }
 

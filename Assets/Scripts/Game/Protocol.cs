@@ -8,19 +8,21 @@ using UnityEngine;
 // posé par le jeu sur la feuille, pour rester net et traduit. V0.7.2 : la feuille est noircie et le texte écrit en blanc
 // (lisible en blanc sur fond noir). V0.7.9 : chaque règle finit, sur la même ligne, par l'image de son glyphe, sans arrière-plan,
 // à l'encre blanche comme le texte (rester assis : glyphe 1 ; aboyer : glyphe 3 ; aller à la niche : glyphe 2).
-// V0.7.11 : la même planche sert à la Notice du Hub II (7.17 : même modèle, texte "Pour porter les os." et l'image Notice), et
+// V0.7.11 : la même planche sert à la Notice du Hub II (7.17 : même modèle, texte l'image Notice, sans texte depuis la V0.7.31), et
 // une feuille de journal, sans plaque, sert aux vieux Journaux J1 à J5 (17.5 : texte manuscrit à l'encre noire).
 // V0.7.27 (17.4, S4) : la Liste des Sujets, sur la planche du Protocole (encre blanche sur la feuille noircie), en 7 (3 bits réseau).
-public enum DocumentKind { Protocole = 0, Notice = 1, Journal1 = 2, Journal2 = 3, Journal3 = 4, Journal4 = 5, Journal5 = 6, ListeSujets = 7 }
+// V0.7.31 : Notice 2 (O21) en 8 (4e bit : NetworkGame.FlagDocumentHigh) ; les deux Notices ne portent plus que leur image, centrée.
+public enum DocumentKind { Protocole = 0, Notice = 1, Journal1 = 2, Journal2 = 3, Journal3 = 4, Journal4 = 5, Journal5 = 6, ListeSujets = 7, Notice2 = 8 }
 
 public static class ProtocolBoard
 {
     public static bool IsDocument(ItemType type) => type == ItemType.Protocole || Items.IsReadable(type);
 
     public static DocumentKind KindOf(ItemType type) =>
-        type == ItemType.Notice ? DocumentKind.Notice : Items.IsJournal(type) ? DocumentKind.Journal1 + (type - ItemType.Journal1)
+        type == ItemType.Notice ? DocumentKind.Notice : type == ItemType.Notice2 ? DocumentKind.Notice2 : Items.IsJournal(type) ? DocumentKind.Journal1 + (type - ItemType.Journal1)
         : type == ItemType.ListeSujets ? DocumentKind.ListeSujets : DocumentKind.Protocole;
 
+    static bool IsNotice(DocumentKind kind) => kind == DocumentKind.Notice || kind == DocumentKind.Notice2;
     static bool IsJournal(DocumentKind kind) => kind >= DocumentKind.Journal1 && kind <= DocumentKind.Journal5;
     // Plaque : largeur x hauteur (m), le papier un peu plus petit.
     public const float Width = 0.4f, Height = 0.58f, Thickness = 0.012f;
@@ -72,7 +74,7 @@ public static class ProtocolBoard
 
     public static string Text(DocumentKind kind)
     {
-        if (kind == DocumentKind.Notice) return Loc.T("Pour porter les os.");
+        if (IsNotice(kind)) return "";
         if (kind == DocumentKind.ListeSujets) return SubjectList.Text();
         if (IsJournal(kind)) return Journals.Text(kind - DocumentKind.Journal1);
         return Text();
@@ -100,7 +102,8 @@ public static class ProtocolBoard
         return glyphInk[type];
     }
 
-    static Material journalPaper, noticeImage;
+    static Material journalPaper;
+    static readonly Material[] noticeImages = new Material[2];
 
     // Planche dressée : la face avec le texte regarde vers +Z (local), le bas à y = 0. 'scale' : 1 au sol ou en main.
     public static GameObject Build(Transform parent, float scale = 1f, bool castShadows = true, DocumentKind kind = DocumentKind.Protocole)
@@ -123,7 +126,7 @@ public static class ProtocolBoard
             journalPaper = sheetMat != null ? new Material(sheetMat) { name = "PapierJournal", color = new Color(0.86f, 0.76f, 0.58f) }
                                             : GameArt.Lit("PapierJournal", new Color(0.8f, 0.7f, 0.52f), null, 0.05f);
         }
-        var root = new GameObject(kind == DocumentKind.Protocole ? "Protocole" : kind == DocumentKind.Notice ? "Notice"
+        var root = new GameObject(kind == DocumentKind.Protocole ? "Protocole" : IsNotice(kind) ? kind.ToString()
             : kind == DocumentKind.ListeSujets ? "ListeSujets" : "Journal");
         root.transform.SetParent(parent, false);
         root.transform.localScale = Vector3.one * scale;
@@ -155,13 +158,14 @@ public static class ProtocolBoard
         text.color = journal ? new Color(0.04f, 0.035f, 0.03f) : Ink;
         text.lineSpacing = 0.95f;
         text.gameObject.AddComponent<ProtocolText>().Init(text, sheet, kind);
-        // Notice : l'image (Assets/Sprite/Notice.png) à l'encre blanche, juste sous le texte (V0.7.12, Note 04 : plus haut sur le papier).
-        if (kind == DocumentKind.Notice)
+        // Notices : l'image (Assets/Sprite/Notice.png, Notice_02.png) à l'encre blanche. V0.7.31 (Note 04) : seule, au milieu de la feuille.
+        if (IsNotice(kind))
         {
-            if (noticeImage == null)
-                noticeImage = new Material(Shader.Find("Sprites/Default")) { name = "ImageNotice", color = Ink, mainTexture = Resources.Load<Texture2D>("Art/Protocole/Notice") };
-            float iw = PaperW * 0.8f, ih = iw * 392f / 627f;
-            var image = GameArt.Prim(PrimitiveType.Quad, sheet, new Vector3(0f, hy - 0.11f - ih * 0.5f, 0.0015f), new Vector3(iw, ih, 1f), noticeImage);
+            int n = kind == DocumentKind.Notice2 ? 1 : 0;
+            if (noticeImages[n] == null)
+                noticeImages[n] = new Material(Shader.Find("Sprites/Default")) { name = "Image" + kind, color = Ink, mainTexture = Resources.Load<Texture2D>("Art/Protocole/" + kind) };
+            float iw = PaperW * 0.8f, ih = iw * (n == 1 ? 469f / 618f : 392f / 627f);
+            var image = GameArt.Prim(PrimitiveType.Quad, sheet, new Vector3(0f, 0f, 0.0015f), new Vector3(iw, ih, 1f), noticeImages[n]);
             image.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             foreach (var c in image.GetComponentsInChildren<Collider>()) Object.Destroy(c);
             image.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

@@ -94,7 +94,7 @@ public class RemotePlayer : MonoBehaviour
     {
         bool dead = (flags & NetworkGame.FlagDead) != 0;
         // V0.6.13 : Protocole en main, bras tendu vers un glyphe, assis à l'arrivée (il se relève).
-        avatar.SetHolding((flags & NetworkGame.FlagProtocol) != 0 && !dead, (DocumentKind)((flags >> NetworkGame.FlagDocumentShift) & 7));
+        avatar.SetHolding((flags & NetworkGame.FlagProtocol) != 0 && !dead, (DocumentKind)(((flags >> NetworkGame.FlagDocumentShift) & 7) + ((flags & NetworkGame.FlagDocumentHigh) != 0 ? 8 : 0)));
         // V0.7.11 : Lunettes PEACE, Sac à Os et Mégaphone, vus sur le personnage.
         avatar.SetEquipment((flags & NetworkGame.FlagGlasses) != 0, (flags & NetworkGame.FlagBoneBag) != 0, (flags & NetworkGame.FlagMegaphone) != 0 && !dead);
         HasBoneBag = (flags & NetworkGame.FlagBoneBag) != 0;

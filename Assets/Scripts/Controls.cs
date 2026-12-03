@@ -4,7 +4,7 @@ using UnityEngine;
 public enum GameAction
 {
     Forward, Back, Left, Right, Run, Sneak, Jump, Bark, Interact,
-    Slot1, Slot2, Slot3, Slot4, Slot5, Dance1, Dance2, Dance3,
+    Slot1, Slot2, Slot3, Slot4, Slot5, Slot6, Dance1, Dance2, Dance3,
 }
 
 // Touches du jeu, modifiables dans le menu pause ("Modifier Contrôles") et retenues d'une partie à l'autre.
@@ -54,6 +54,7 @@ public static class Controls
             case GameAction.Slot3: return new[] { KeyCode.Alpha3 };
             case GameAction.Slot4: return new[] { KeyCode.Alpha4 };
             case GameAction.Slot5: return new[] { KeyCode.Alpha5 };
+            case GameAction.Slot6: return new[] { KeyCode.Alpha6 };
             case GameAction.Dance1: return new[] { KeyCode.I };
             case GameAction.Dance2: return new[] { KeyCode.O };
             default: return new[] { KeyCode.P };
@@ -85,9 +86,13 @@ public static class Controls
             case GameAction.Slot3: return KeyCode.Keypad3;
             case GameAction.Slot4: return KeyCode.Keypad4;
             case GameAction.Slot5: return KeyCode.Keypad5;
+            case GameAction.Slot6: return KeyCode.Keypad6;
             default: return KeyCode.None;
         }
     }
+
+    // V0.7.31 : la 6e case apparaît (ou disparaît) dans les listes de contrôles.
+    public static void NotifyChanged() => Changed?.Invoke();
 
     public static bool IsCustom(GameAction a)
     {

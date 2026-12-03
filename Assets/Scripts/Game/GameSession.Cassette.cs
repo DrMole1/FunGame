@@ -24,12 +24,13 @@ public partial class GameSession
     void PlaceSubjectList()
     {
         int door = Random.Range(0, Lockers.Count);
-        if (!Lockers.CompartmentPoint(door, out Vector3 point, out float yaw))
+        if (!Lockers.LeaningPoint(door, out Vector3 point, out float yaw))
         {
             Debug.LogWarning("Liste des Sujets : casiers du Vestiaire introuvables.");
             return;
         }
-        PlaceDevice(DeviceKind.ListeSujets, point, yaw + Random.Range(-8f, 8f), "");
+        // 'hanging' : dressée contre le fond du casier, face à la porte (reposée par un joueur, elle est à plat).
+        PlaceDevice(DeviceKind.ListeSujets, point, yaw + Random.Range(-3f, 3f), "", true);
     }
 
     void UseCassette(Beacon tv)

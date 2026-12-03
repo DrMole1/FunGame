@@ -267,6 +267,9 @@ public static partial class ControlWing
             l.shadows = LightShadows.None;
         }
 
+        // V0.7.31 (17.3) : chien empaillé sur sa plinthe noire, dans l'angle derrière le bureau (en face du lampadaire).
+        BuildStuffedDog(office, new Vector3(x1 - 0.86f, 0f, zs + 0.86f), box);
+
         // V0.7.27 (Note 13) : feuilles A4 grisées, cinq fois plus nombreuses, au sol et sur le bureau ; elles s'envolent quand on
         // passe dessus (avant : 4 tas de papiers Meshy). Pas sous le bureau, la chaise, le casier ni le lampadaire.
         var avoid = new List<Rect>
@@ -274,6 +277,7 @@ public static partial class ControlWing
             new Rect(chair.localPosition.x - 0.35f, chair.localPosition.z - 0.35f, 0.7f, 0.7f),
             new Rect(x0 + OfficeLockerX - 1f, zn - 0.8f, 2f, 0.8f),
             new Rect(x1 - 0.85f, zn - 0.85f, 0.85f, 0.85f),
+            new Rect(x1 - 1.4f, zs, 1.4f, 1.4f),
         };
         if (desk != null) avoid.Add(new Rect(deskBounds.min.x - 0.05f, deskBounds.min.z - 0.05f, deskBounds.size.x + 0.1f, deskBounds.size.z + 0.1f));
         ScatterSheets(office, new Rect(x0, zs, x1 - x0, zn - zs), deskBounds, avoid, rnd);
@@ -281,6 +285,27 @@ public static partial class ControlWing
         // Portrait de Pavlov dans un cadre du Château, penché de 20° vers la droite. V0.7.27 (Note 10) : derrière le bureau, sur le
         // mur du fond, en face de la porte (avant : au mur sud).
         Portrait(office, new Vector3(x1, 1.75f, z), Vector3.left);
+    }
+
+    // Chien empaillé (Meshy, plinthe comprise) : 0,7 fois la taille d'un personnage, tourné vers la pièce, la gueule entrouverte.
+    const float StuffedDogHeight = 0.7f * 1.8f;
+    // Gueule, en fractions du modèle (x, z : depuis son centre, rapportés à sa hauteur ; y : depuis le sol).
+    static readonly Vector3 DogMouthAt = new Vector3(0f, 0.742f, 0.42f);
+    public static Transform DogMouth { get; private set; }
+
+    static void BuildStuffedDog(Transform office, Vector3 at, System.Action<Vector3, Vector3> box)
+    {
+        var dog = GameArt.SpawnModel("ChienEmpaille", office, StuffedDogHeight);
+        if (dog == null) return;
+        dog.transform.localPosition = at;
+        dog.transform.localRotation = Quaternion.Euler(0f, -45f, 0f);
+        foreach (var c in dog.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        // Collision sous la gueule seulement : la Clef à Molette reste visable.
+        float low = StuffedDogHeight * 0.6f;
+        box(at + Vector3.up * low * 0.5f, new Vector3(0.95f, low, 0.95f));
+        DogMouth = new GameObject("GueuleChien").transform;
+        DogMouth.SetParent(dog.transform, false);
+        DogMouth.localPosition = DogMouthAt * StuffedDogHeight;
     }
 
     const float PortraitTilt = 20f, PortraitHeight = 1.25f;

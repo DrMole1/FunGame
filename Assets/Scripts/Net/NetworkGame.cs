@@ -34,6 +34,8 @@ public class NetworkGame : MonoBehaviour
     public const int FlagDocumentShift = 11, FlagGlasses = 1 << 14, FlagBoneBag = 1 << 15, FlagMegaphone = 1 << 16;
     // Nombre d'Os du Sac à Os (4 bits, 0 à 15).
     public const int FlagBonesShift = 17;
+    // V0.7.31 : 4e bit du document tenu (Notice 2 = 8).
+    public const int FlagDocumentHigh = 1 << 21;
 
     enum State { Lobby, Hosting, Joining, InGame }
 
@@ -172,7 +174,7 @@ public class NetworkGame : MonoBehaviour
                 | (GameSession.Hidden ? FlagHidden : 0) | (GameSession.CannonFlying ? FlagCannonball : 0) | (TerminalUI.IsOpen ? FlagTerminal : 0) | (GameSession.CorpseGone ? FlagCorpseGone : 0)
                 | (GameSession.HoldingProtocol ? FlagProtocol : 0) | (GameSession.SittingUp ? FlagSitting : 0) | (GameSession.ArmToGlyph ? FlagGlyphArm : 0)
                 | (PlayerController.SeatedOnFloor ? FlagSeated : 0)
-                | ((int)GameSession.HeldDocument << FlagDocumentShift) | (GameSession.WearingGlasses ? FlagGlasses : 0)
+                | (((int)GameSession.HeldDocument & 7) << FlagDocumentShift) | ((int)GameSession.HeldDocument > 7 ? FlagDocumentHigh : 0) | (GameSession.WearingGlasses ? FlagGlasses : 0)
                 | (GameSession.WearingBoneBag ? FlagBoneBag : 0) | (GameSession.HoldingMegaphone ? FlagMegaphone : 0)
                 | (GameSession.LocalBagBones << FlagBonesShift);
 

@@ -1,10 +1,9 @@
 using UnityEditor;
 using UnityEngine;
 
-// V0.6.6 : pièces Meshy du pont suspendu (parcelle, bâton, corde) et de l'arche, générées sans texture. Mises ici à leurs
+// V0.6.6 : pièces Meshy du pont suspendu (parcelle, bâton, corde), générées sans texture. Mises ici à leurs
 // dimensions de jeu, avec les coordonnées de texture qui y dessinent le damier noir et blanc.
-// Résultat : Resources/Art/Decor/PontParcelle.asset, PontBaton.asset, PontCorde.asset et Arche.asset (l'arche tient dans un
-// cube de 1 m, base en y = 0, centrée en x et z).
+// Résultat : Resources/Art/Decor/PontParcelle.asset, PontBaton.asset et PontCorde.asset.
 public static class V066Setup
 {
     const string Raw = "Assets/Models/Meshy/", Out = "Assets/Resources/Art/Decor/";
@@ -18,7 +17,6 @@ public static class V066Setup
         Save("PontBaton", p => new Vector3(p.x * 0.14f, (p.y + 0.5f) * 1.25f, p.z * 0.14f), p => new Vector2(0.25f, p.y / 1.25f * 2f));
         // Corde le long de Z, 1 m de long (étirée à la pose).
         Save("PontCorde", p => new Vector3(p.z * 0.06f, p.y * 0.06f, p.x), p => new Vector2(0.25f, p.z + 0.5f));
-        Save("Arche", p => new Vector3(p.x, p.y + 0.5f, p.z), p => Vector2.zero);
         // Tronçon de toboggan : rayon extérieur 1, le long de Z de 0 à 1 (plié le long du trajet à la génération).
         Save("TobogganTroncon", p => new Vector3(p.x * 2f, p.y * 2f, p.z + 0.5f), p => Vector2.zero);
         AssetDatabase.SaveAssets();

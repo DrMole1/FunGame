@@ -532,13 +532,16 @@ public class LobbyUI : MonoBehaviour
     }
 
     // Liste des contrôles du menu pause, avec les touches choisies par le joueur.
-    void RefreshControlsList()
+    public void RefreshControlsList()
     {
         string L(GameAction a) => Controls.Label(a);
         string move = L(GameAction.Forward) + L(GameAction.Left) + L(GameAction.Back) + L(GameAction.Right);
         if (move.Length != 4) move = L(GameAction.Forward) + " / " + L(GameAction.Left) + " / " + L(GameAction.Back) + " / " + L(GameAction.Right);
         var slots = new[] { L(GameAction.Slot1), L(GameAction.Slot2), L(GameAction.Slot3), L(GameAction.Slot4), L(GameAction.Slot5) };
-        string slotKeys = string.Join("", slots) == "12345" ? Loc.F("{0} à {1}", "1", "5") : string.Join(" / ", slots);
+        // V0.7.31 (O20) : la 6e case, seulement une fois la Sacoche prise.
+        bool satchel = GameSession.Instance != null && GameSession.Instance.HasSatchel;
+        if (satchel) slots = new[] { slots[0], slots[1], slots[2], slots[3], slots[4], L(GameAction.Slot6) };
+        string slotKeys = satchel && string.Join("", slots) == "123456" ? Loc.F("{0} à {1}", "1", "6") : string.Join("", slots) == "12345" ? Loc.F("{0} à {1}", "1", "5") : string.Join(" / ", slots);
         string[] text =
         {
             Loc.F("{0} : se déplacer", move),

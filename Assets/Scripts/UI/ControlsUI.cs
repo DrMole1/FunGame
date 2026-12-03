@@ -20,11 +20,14 @@ public class ControlsUI : MonoBehaviour
         (GameAction.Forward, "Avancer"), (GameAction.Back, "Reculer"), (GameAction.Left, "Gauche"), (GameAction.Right, "Droite"),
         (GameAction.Run, "Courir"), (GameAction.Sneak, "Marcher discrètement"), (GameAction.Jump, "Sauter"), (GameAction.Bark, "Aboyer"),
         (GameAction.Interact, "Interagir / utiliser l'objet"), (GameAction.Slot1, "Objet 1"), (GameAction.Slot2, "Objet 2"), (GameAction.Slot3, "Objet 3"),
-        (GameAction.Slot4, "Objet 4"), (GameAction.Slot5, "Objet 5"), (GameAction.Dance1, "Danse 1"), (GameAction.Dance2, "Danse 2"),
+        (GameAction.Slot4, "Objet 4"), (GameAction.Slot5, "Objet 5"), (GameAction.Slot6, "Objet 6"), (GameAction.Dance1, "Danse 1"), (GameAction.Dance2, "Danse 2"),
         (GameAction.Dance3, "Danse 3"),
     };
 
     GameObject panel;
+    // V0.7.31 (O20) : la ligne "Objet 6" n'apparaît qu'une fois la Sacoche prise.
+    GameObject sixthRow;
+    static bool SixthSlot => GameSession.Instance != null && GameSession.Instance.HasSatchel;
     readonly Dictionary<GameAction, (Image image, Text label)> keys = new Dictionary<GameAction, (Image, Text)>();
     GameAction? capturing;
     int captureFrame;
@@ -93,6 +96,7 @@ public class ControlsUI : MonoBehaviour
     {
         var (action, name) = Rows[index];
         var row = UiKit.Row(parent, 36, 10);
+        if (action == GameAction.Slot6) sixthRow = row.gameObject;
         var label = UiKit.Label(row.transform, name, 15, FontStyle.Bold, Color.white, 36, TextAnchor.MiddleLeft);
         label.GetComponent<LayoutElement>().flexibleWidth = 1;
         var button = UiKit.Button(row.transform, "", KeyGrey, 36, () => StartCapture(action));
@@ -110,6 +114,7 @@ public class ControlsUI : MonoBehaviour
         IsOpen = true;
         capturing = null;
         Refresh();
+        if (sixthRow != null) sixthRow.SetActive(SixthSlot);
         panel.SetActive(true);
         GameAudio.Play2D("pop", 0.6f);
     }

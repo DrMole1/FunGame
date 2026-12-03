@@ -19,6 +19,7 @@ public partial class GameSession
         PlaceDevice(DeviceKind.Protocole, hubCenter + new Vector3(0.9f, 0f, -1.1f), 200f, "");
         PlaceCassette();
         PlaceSubjectList();
+        PlaceWrench();
     }
 
     // Hôte : pose un appareil, annoncé à tous et gardé pour les joueurs qui arrivent ; 'placer' : joueur qui l'a posé
@@ -254,6 +255,12 @@ public partial class GameSession
             return Loc.T("Vous êtes parfumé.");
         }
 
+        // V0.7.31 : la Sacoche donne la 6e case.
+        if (def.type == ItemType.Sacoche)
+        {
+            GainSatchel();
+            return Loc.F("Vous avez reçu : {0}.", def.name);
+        }
         if (!HasFreeSlot) return Loc.F("Votre inventaire est plein ! Impossible de recevoir {0}.", def.name);
         status.Add(def.type);
         return Loc.F("Vous avez reçu : {0}.", def.name);

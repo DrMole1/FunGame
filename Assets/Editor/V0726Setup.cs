@@ -3,14 +3,14 @@ using UnityEditor;
 using UnityEngine;
 
 // V0.7.26 : préparation des nouveautés dans l'éditeur.
-// - Nouveaux modèles Meshy (Resources/Art) : boîtier électrique et diode grillagée de l'Ascenseur, vieux bureau et papiers
+// - Nouveaux modèles Meshy (Resources/Art) : boîtier électrique et diode grillagée de l'Ascenseur, vieux bureau
 //   du Bureau L.I.V. Seuls ces modèles sont importés (GameSetup.ImportModel).
 // - Portrait de Pavlov (Note 11) : Assets/Sprite/Pavlov.png copié dans Resources/Art/Decor/PortraitPavlov.png.
 // - Penderie (Note 09) : le modèle Meshy portait une chemise noire sur son cintre ; on n'en garde que le meuble
 //   (Resources/Art/Decor/PenderieVide.asset : la pièce du maillage la plus étendue, qui va du sol au haut du meuble).
 public static class V0726Setup
 {
-    static readonly string[] NewModels = { "BoitierAscenseur", "DiodeAscenseur", "BureauLIV", "PapiersSol" };
+    static readonly string[] NewModels = { "BoitierAscenseur", "DiodeAscenseur", "BureauLIV" };
     const string EmptyRackPath = "Assets/Resources/Art/Decor/PenderieVide.asset";
 
     [MenuItem("FunGame/Installer la V0.7.26")]

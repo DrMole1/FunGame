@@ -76,6 +76,18 @@ public static class IconRenderer
         ConfigureSprite(IconDir + "/" + ItemType.Cassette + ".png");
     }
 
+    // V0.7.31 : icône de la Clef à Molette ; la Notice 2 reprend celle de la Notice.
+    [MenuItem("FunGame/Générer les icônes V0.7.31")]
+    public static void RenderV731()
+    {
+        Render("ClefMolette", ItemType.ClefMolette, new Vector3(0f, 180f, 45f), 0f);
+        string notice = IconDir + "/" + ItemType.Notice2 + ".png";
+        if (!System.IO.File.Exists(notice)) AssetDatabase.CopyAsset(IconDir + "/" + ItemType.Notice + ".png", notice);
+        AssetDatabase.Refresh();
+        ConfigureSprite(IconDir + "/" + ItemType.ClefMolette + ".png");
+        ConfigureSprite(notice);
+    }
+
     public static Vector3 CassetteView = new Vector3(15f, -160f, 0f);
 
     // V0.7.27 (17.4, S4) : la Liste des Sujets reprend l'icône du Protocole (même plaque).

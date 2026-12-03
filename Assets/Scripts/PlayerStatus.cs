@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// Points de vie, faim, sérénité et inventaire (5 cases) du joueur local.
+// Points de vie, faim, sérénité et inventaire (5 cases, 6 avec une Sacoche) du joueur local.
 public class PlayerStatus : MonoBehaviour
 {
     public int Hp { get; private set; } = GameRules.MaxHp;
@@ -11,7 +11,21 @@ public class PlayerStatus : MonoBehaviour
     // Note 10 (V0.4.3) : une case est toujours sélectionnée, la case 1 par défaut.
     public int Selected { get; private set; }
 
-    readonly ItemType[] slots = new ItemType[GameRules.InventorySize];
+    readonly ItemType[] slots = new ItemType[GameRules.MaxInventorySize];
+
+    // V0.7.31 (O20) : 5 cases, 6 pour un joueur qui a pris une Sacoche (jusqu'à la fin de la partie, même après une mort).
+    public int Capacity { get; private set; } = GameRules.InventorySize;
+    public bool HasSatchel => Capacity > GameRules.InventorySize;
+
+    public void SetSatchel(bool on)
+    {
+        int capacity = on ? GameRules.MaxInventorySize : GameRules.InventorySize;
+        if (capacity == Capacity) return;
+        Capacity = capacity;
+        for (int i = capacity; i < slots.Length; i++) slots[i] = ItemType.None;
+        if (Selected >= capacity) Selected = 0;
+        Changed?.Invoke();
+    }
 
     public event System.Action Changed;
 
@@ -27,11 +41,11 @@ public class PlayerStatus : MonoBehaviour
         }
     }
 
-    public int FreeSlots => GameRules.InventorySize - ItemCount;
+    public int FreeSlots => Capacity - ItemCount;
 
     public int Add(ItemType type)
     {
-        for (int i = 0; i < slots.Length; i++)
+        for (int i = 0; i < Capacity; i++)
             if (slots[i] == ItemType.None)
             {
                 slots[i] = type;
@@ -56,10 +70,10 @@ public class PlayerStatus : MonoBehaviour
         Changed?.Invoke();
     }
 
-    // Touche 1 à 5 : sélectionne la case (V0.4.3 : on ne peut plus la désélectionner).
+    // Touche 1 à 5 (6 avec une Sacoche) : sélectionne la case (V0.4.3 : on ne peut plus la désélectionner).
     public void Select(int slot)
     {
-        if (Selected == slot) return;
+        if (Selected == slot || slot >= Capacity) return;
         Selected = slot;
         Changed?.Invoke();
     }

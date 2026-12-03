@@ -58,6 +58,7 @@ public static partial class WorldBuilder
 
     internal class ChateauPlan
     {
+        public int seed;   // V0.7.31 : graine de la partie
         public StructureSite site;
         public System.Random rnd;
         public readonly HashSet<Vector2Int> moat = new HashSet<Vector2Int>(), rampart = new HashSet<Vector2Int>();
@@ -73,7 +74,7 @@ public static partial class WorldBuilder
     // Avant l'Échiquier : structure, douve, rempart, entrées, Tours et Donjon, puis les salles et corridors du Château.
     static ChateauPlan PlanChateau(Maze m, int seed, int zone)
     {
-        var plan = new ChateauPlan { rnd = new System.Random(seed * 37 + zone * 6151) };
+        var plan = new ChateauPlan { seed = seed, rnd = new System.Random(seed * 37 + zone * 6151) };
         var rnd = plan.rnd;
         var site = plan.site = MarkStructure(m, TerrainKind.Chateau, Terrains.TemplateOf(seed, zone));
         int n = m.N;
@@ -733,7 +734,7 @@ public static partial class WorldBuilder
         switch (model)
         {
             case "Grille": case "Latrines": case "TonneauGros": return Spot.Wall;
-            case "Menottes": case "Autel": case "Tonneau": return Spot.Near;
+            case "Autel": case "Tonneau": return Spot.Near;
             case "Cadre": return Spot.Hung;
             default: return Spot.Floor;
         }
@@ -748,7 +749,6 @@ public static partial class WorldBuilder
         switch (model)
         {
             case "Grille": return 2.8f;
-            case "Menottes": return 0.8f;
             case "Latrines": return 1.4f;
             case "Cible": return 1.6f;
             case "Mannequin": return 1.8f;
@@ -1425,7 +1425,7 @@ public static partial class WorldBuilder
                 if (against)
                 {
                     // Le dos de l'objet contre le mur (un peu d'écart pour les objets "près d'un mur").
-                    float gap = model == "Menottes" || model == "Autel" || model == "Tonneau" ? 0.25f : 0.03f;
+                    float gap = model == "Autel" || model == "Tonneau" ? 0.25f : 0.03f;
                     Bounds wb = WorldBounds(go.transform);
                     float reach = Vector3.Dot(wb.center, back) + Mathf.Abs(back.x) * wb.extents.x + Mathf.Abs(back.z) * wb.extents.z;
                     float target = backX ? wallCoord * back.x : wallCoord * back.z;

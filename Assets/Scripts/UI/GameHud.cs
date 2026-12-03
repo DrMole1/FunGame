@@ -42,12 +42,12 @@ public class GameHud : MonoBehaviour
     int orderShown = -1;
     float orderShownAt, orderHiddenAt = -100f;
     const float OrderIconSize = 112f, OrderBlinkPeriod = 0.36f, OrderBlinks = 3f, OrderFadeOut = 1.2f, OrderAlpha = 0.85f;
-    readonly Image[] slotBg = new Image[GameRules.InventorySize];
-    readonly Text[] slotName = new Text[GameRules.InventorySize];
-    readonly Text[] slotNumber = new Text[GameRules.InventorySize];
+    readonly Image[] slotBg = new Image[GameRules.MaxInventorySize];
+    readonly Text[] slotName = new Text[GameRules.MaxInventorySize];
+    readonly Text[] slotNumber = new Text[GameRules.MaxInventorySize];
     // V0.7.12 (Note 02) : compteur d'Os du Sac à Os, en bas à droite de la case (40 % plus grand que le nom d'un objet).
-    readonly Text[] slotCount = new Text[GameRules.InventorySize];
-    readonly Image[] slotIcon = new Image[GameRules.InventorySize];
+    readonly Text[] slotCount = new Text[GameRules.MaxInventorySize];
+    readonly Image[] slotIcon = new Image[GameRules.MaxInventorySize];
     // Icônes d'inventaire (Resources/Icons/<ItemType>, créées par "FunGame/Générer les icônes d'inventaire").
     readonly System.Collections.Generic.Dictionary<ItemType, Sprite> icons = new System.Collections.Generic.Dictionary<ItemType, Sprite>();
     float toastTimer;
@@ -158,7 +158,7 @@ public class GameHud : MonoBehaviour
 
     // ================= Construction =================
 
-    static readonly GameAction[] SlotActions = { GameAction.Slot1, GameAction.Slot2, GameAction.Slot3, GameAction.Slot4, GameAction.Slot5 };
+    static readonly GameAction[] SlotActions = { GameAction.Slot1, GameAction.Slot2, GameAction.Slot3, GameAction.Slot4, GameAction.Slot5, GameAction.Slot6 };
 
     // Chaque case affiche la touche qui la sélectionne (1 à 5 par défaut).
     void RefreshSlotKeys()
@@ -241,20 +241,18 @@ public class GameHud : MonoBehaviour
 
         // Inventaire : 5 cases arrondies sur une barre.
         Sprite rounded = RoundedSprite(48, 10, 2.5f, 0.35f);
-        const float size = 72f, gap = 8f;
-        float barWidth = GameRules.InventorySize * (size + gap) + gap;
-        var bar = UiKit.Panel(r, "Inventaire", new Vector2(barWidth, size + gap * 2f), new Color(0.27f, 0.32f, 0.27f, 0.9f));
+        const float size = SlotSize, gap = SlotGap;
+        var bar = UiKit.Panel(r, "Inventaire", new Vector2(100f, size + gap * 2f), new Color(0.27f, 0.32f, 0.27f, 0.9f));
         UiKit.Place(bar, new Vector2(0.5f, 0f), new Vector2(0, 16));
         inventoryBar = bar;
         var barImage = bar.GetComponent<Image>();
         barImage.sprite = rounded;
         barImage.type = Image.Type.Sliced;
         barImage.raycastTarget = false;
-        for (int i = 0; i < GameRules.InventorySize; i++)
+        for (int i = 0; i < GameRules.MaxInventorySize; i++)
         {
             var slot = UiKit.Panel(bar.transform, "Case" + (i + 1), new Vector2(size, size), SlotColor);
-            float x = (i - (GameRules.InventorySize - 1) * 0.5f) * (size + gap);
-            UiKit.Place(slot, new Vector2(0.5f, 0.5f), new Vector2(x, 0));
+            UiKit.Place(slot, new Vector2(0.5f, 0.5f), Vector2.zero);
             slotBg[i] = slot.GetComponent<Image>();
             slotBg[i].sprite = rounded;
             slotBg[i].type = Image.Type.Sliced;
@@ -286,6 +284,7 @@ public class GameHud : MonoBehaviour
             countShadow.effectDistance = new Vector2(1f, -1f);
         }
 
+        LayOutSlots(GameRules.InventorySize);
         RefreshSlotKeys();
         Controls.Changed += RefreshSlotKeys;
         Loc.Changed += RefreshSlotKeys;
@@ -532,9 +531,27 @@ public class GameHud : MonoBehaviour
         return tex;
     }
 
+    const float SlotSize = 72f, SlotGap = 8f;
+    int slotsShown;
+
+    // V0.7.31 (O20) : 5 cases, 6 avec la Sacoche ; la barre reste centrée à l'écran.
+    void LayOutSlots(int count)
+    {
+        if (count == slotsShown) return;
+        slotsShown = count;
+        var bar = (RectTransform)inventoryBar.transform;
+        bar.sizeDelta = new Vector2(count * (SlotSize + SlotGap) + SlotGap, SlotSize + SlotGap * 2f);
+        for (int i = 0; i < slotBg.Length; i++)
+        {
+            slotBg[i].gameObject.SetActive(i < count);
+            slotBg[i].rectTransform.anchoredPosition = new Vector2((i - (count - 1) * 0.5f) * (SlotSize + SlotGap), 0f);
+        }
+    }
+
     public void SetInventory(PlayerStatus status)
     {
-        for (int i = 0; i < GameRules.InventorySize; i++)
+        LayOutSlots(status.Capacity);
+        for (int i = 0; i < GameRules.MaxInventorySize; i++)
         {
             ItemType t = status[i];
             ItemDef def = Items.Get(t);

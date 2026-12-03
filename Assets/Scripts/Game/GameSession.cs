@@ -167,6 +167,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     public int Cash => cash;
     public bool IsHost => net.IsHost;
     public bool IsGameOver => phase == Phase.GameOver;
+    // V0.7.31 (O20) : 6e case de l'inventaire.
+    public bool HasSatchel => status.HasSatchel;
+    public bool CanTakeSatchel => !status.HasSatchel && !satchelPending;
     public bool HasFreeSlot => status.FreeSlots - pendingPickups > 0;
     public ItemType SelectedItem => status.Selected >= 0 ? status[status.Selected] : ItemType.None;
     public IEnumerable<Entity> Entities => entities.Values;
@@ -353,6 +356,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         hud.Show(true);
         hud.HideGameOver();
         status.ClearInventory();
+        ResetSatchel();
         GiveStartingItems();
         pendingPickups = 0;
         ResetHunger();
@@ -422,6 +426,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         EndTeleport(false);
         ResetHubFixtures();
         status.ClearInventory();
+        ResetSatchel();
         // V0.7.13 (Note 10) : de retour au lobby, plus de Lunettes PEACE, de Sac à Os, de Mégaphone ni de Collier.
         WearingGlasses = WearingBoneBag = HoldingMegaphone = false;
         if (avatar != null)
@@ -1367,7 +1372,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         var left = new List<ItemType>();
         var unique = new List<ItemType>();
         if (cause != null)
-            for (int i = 0; i < GameRules.InventorySize; i++)
+            for (int i = 0; i < GameRules.MaxInventorySize; i++)
                 if (Items.LeftOnDeath(status[i])) left.Add(status[i]);
                 else if (Items.IsPlaceable(status[i])) unique.Add(status[i]);
         status.ClearInventory();
@@ -1450,6 +1455,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             case ItemType.Metronome:
             case ItemType.SuperBalle:
             case ItemType.Notice:
+            // V0.7.31 : la Notice 2 et la Clef à Molette aussi.
+            case ItemType.Notice2:
+            case ItemType.ClefMolette:
             // V0.7.27 (17.4, S4) : la Liste des Sujets se remet au sol.
             case ItemType.ListeSujets:
             // V0.7.27 : la Cassette aussi se pose au sol en visant le sol (17.4).
@@ -1574,6 +1582,12 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     {
         // V0.7.2 : plus de Chargeur, les Balises des Hubs ne s'actionnent pas.
         if (beacon.IsHub || Eating) return;
+        // V0.7.31 (O20) : la Sacoche ne prend pas de place, elle en donne ; aucun message.
+        if (beacon.Kind == DeviceKind.Sacoche)
+        {
+            TakeSatchel(beacon);
+            return;
+        }
         // V0.7.24 (17.4, S3) : la Cassette en main, la Télévision visée la lit au lieu d'être ramassée.
         if (beacon.Kind == DeviceKind.Television && SelectedItem == ItemType.Cassette)
         {
@@ -3117,6 +3131,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         hud.HideGameOver();
         dropped.Clear();
         status.ClearInventory();
+        ResetSatchel();
         GiveStartingItems();
         pendingPickups = 0;
         ClearNotes();
@@ -3237,6 +3252,11 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             {
                 pendingPickups = Mathf.Max(0, pendingPickups - 1);
                 var type = (ItemType)NetworkGame.I(f[1]);
+                if (type == ItemType.Sacoche)
+                {
+                    GainSatchel();
+                    break;
+                }
                 if (type != ItemType.None && !status.Dead)
                 {
                     // V0.7.11 (7.16) : un Os ramassé avec le Sac à Os (qui a de la place) va dans le sac.
@@ -3545,7 +3565,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             case "OU" when f.Length >= 2:
             {
                 int slot = NetworkGame.I(f[1]);
-                if (slot >= 0 && slot < GameRules.InventorySize && status[slot] == ItemType.Cle)
+                if (slot >= 0 && slot < GameRules.MaxInventorySize && status[slot] == ItemType.Cle)
                     status.RemoveAt(slot);
                 else if (slot == -2) hud.Toast(Loc.T("Ce boîtier ne peut pas être brisé."));
                 break;
@@ -3729,7 +3749,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             {
                 // Le Pion vous vole un objet ramassable (le premier trouvé dans l'inventaire).
                 int slot = -1;
-                for (int i = 0; i < GameRules.InventorySize && slot < 0; i++)
+                for (int i = 0; i < GameRules.MaxInventorySize && slot < 0; i++)
                     if (Items.Stealable(status[i])) slot = i;
                 ItemType stolen = slot >= 0 && !status.Dead ? status.RemoveAt(slot) : ItemType.None;
                 net.ToHost("PT|" + f[1] + "|" + (int)stolen);

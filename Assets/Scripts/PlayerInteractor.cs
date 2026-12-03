@@ -5,7 +5,7 @@ public class PlayerInteractor : MonoBehaviour
 {
     static readonly GameAction[] SlotActions =
     {
-        GameAction.Slot1, GameAction.Slot2, GameAction.Slot3, GameAction.Slot4, GameAction.Slot5,
+        GameAction.Slot1, GameAction.Slot2, GameAction.Slot3, GameAction.Slot4, GameAction.Slot5, GameAction.Slot6,
     };
 
     PlayerStatus status;

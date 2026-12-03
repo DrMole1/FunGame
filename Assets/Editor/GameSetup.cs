@@ -256,7 +256,7 @@ public static class GameSetup
     // V0.7.25 : bougies (flammes repérées sur le maillage), cible humaine (bras de la cible truquée, EE3).
     static readonly string[] ReadableArt = { "Tringle", "SuperMonticule1", "SuperMonticule2", "SuperMonticule3", "SuperMonticule4", "PogoCouvercle", "PorteChapiteau", "Trampoline", "MasseCavalier", "ToitKremlin",
         "Bougie01", "Bougie02", "Bougie03", "Bougie04", "Bougie05", "Bougie06", "Bougie07", "Bougie08", "Bougie09", "Bougie10", "CibleHumaine" };
-    static readonly string[] LargeArt = { "EntreeChapiteau", "Rideau", "PorteBlindee", "PogoCouvercle", "PorteChapiteau", "ToitKremlin" };
+    static readonly string[] LargeArt = { "EntreeChapiteau", "Rideau", "PorteBlindee", "PogoCouvercle", "PorteChapiteau", "ToitKremlin", "Pogo" };
 
     internal static void ImportArt()
     {

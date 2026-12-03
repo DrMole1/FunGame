@@ -23,11 +23,10 @@ public static partial class WorldBuilder
 
     static bool NarrowRoom(Room room, float limit) => room != null && Mathf.Min(room.rect.width, room.rect.height) * Cell < limit - 0.01f;
 
-    // Variantes d'un objet après son apparition : à plat, plus gros, tête de chien. À appeler avant de le placer (sa taille compte).
+    // Variantes d'un objet après son apparition : plus gros, tête de chien. À appeler avant de le placer (sa taille compte).
     static void DressProp(GameObject go, string model, System.Random rnd)
     {
         if (go == null) return;
-        if (model == "Menottes") LayFlat(go);
         bool canGrow = model.StartsWith("Tonneau") || model == "CibleHumaine" || model == "Cible" || model == "CroixOrthodoxe"
             || model == "Mannequin" || model.StartsWith("PierreTombale");
         if (canGrow && rnd.NextDouble() < BigPropChance)
@@ -102,6 +101,7 @@ public static partial class WorldBuilder
         var cells = new List<Vector2Int>(plan.yards);
         cells.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y));
         var placed = new List<(Vector3 p, float r)>();
+        var steles = new List<GameObject>();
         foreach (var cell in cells)
         {
             if (landings.Contains(cell)) continue;
@@ -130,11 +130,14 @@ public static partial class WorldBuilder
                 }
                 placed.Add((new Vector3(wb.center.x, p.y, wb.center.z), r));
                 AddPropCollider(go);
+                if (model == Stele) steles.Add(go);
                 wanted--;
                 // V0.7.21 : les monticules du cimetière sont au pied des croix et des pierres tombales (et contiennent un Os).
                 if (rnd.NextDouble() < CemeteryMoundChance) CemeteryMoundAt(m, plan, cell, go, placed, refs, rnd);
             }
         }
+        // V0.7.31 (17.4) : initiales des sujets de l'expérience 113 sur des stèles.
+        EngraveSteles(m, plan, props, cells, landings, placed, steles, new System.Random(rnd.Next()));
         // V0.7.23 : cailloux et rochers au pied des murs (WorldBuilder.Chateau723). Tirage à part : les tombes ne bougent pas.
         BuildCemeteryRocks(m, plan, props, placed, new System.Random(rnd.Next()));
     }
