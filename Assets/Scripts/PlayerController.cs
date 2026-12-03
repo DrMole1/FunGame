@@ -252,6 +252,19 @@ public class PlayerController : MonoBehaviour
         {
             knockTimer -= Time.fixedDeltaTime;
             move = knockVelocity * Mathf.Clamp01(knockTimer / KnockDuration);
+            // V0.7.32 : projection violente (Cloche de Combat) : jamais à travers un mur, même à grande vitesse ; il glisse le long.
+            for (int k = 0; k < 2; k++)
+            {
+                float step = move.magnitude * Time.fixedDeltaTime;
+                if (step < 0.1f || !rb.SweepTest(move.normalized, out RaycastHit wall, step + 0.05f, QueryTriggerInteraction.Ignore)
+                    || Mathf.Abs(wall.normal.y) > 0.6f) break;
+                Vector3 n = new Vector3(wall.normal.x, 0f, wall.normal.z).normalized;
+                float into = Vector3.Dot(move, n);
+                if (into < 0f) move -= n * into;
+                else { move = Vector3.zero; break; }
+                if (k == 1 && rb.SweepTest(move.normalized, out _, move.magnitude * Time.fixedDeltaTime, QueryTriggerInteraction.Ignore)) move = Vector3.zero;
+            }
+            knockVelocity = move / Mathf.Max(0.05f, Mathf.Clamp01(knockTimer / KnockDuration));
         }
 
         if (grounded && !Pull.HasValue && Time.frameCount - carryFrame <= 1) move += carry;

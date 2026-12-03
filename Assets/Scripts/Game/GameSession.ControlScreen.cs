@@ -44,7 +44,7 @@ public partial class GameSession
         }
     }
 
-    string ControlState => controlCount + "." + (controlUnlocked ? 1 : 0) + "." + controlZone;
+    string ControlState => controlCount + "." + (controlUnlocked ? 1 : 0) + "." + controlZone + "." + DogField;
 
     void ApplyControlState(string field)
     {
@@ -52,11 +52,13 @@ public partial class GameSession
         controlCount = p.Length > 0 ? Mathf.Clamp(NetworkGame.I(p[0]), 0, ControlScreen.PasswordLength) : 0;
         controlUnlocked = p.Length > 1 && p[1] == "1";
         controlZone = p.Length > 2 ? Mathf.Clamp(NetworkGame.I(p[2]), 1, ControlScreen.MaxZone) : 1;
+        ApplyDogField(p, 3);
         RefreshControlScreen();
     }
 
     void ResetControlScreen()
     {
+        ResetV732();
         controlEntry.Clear();
         controlCount = 0;
         controlUnlocked = false;
@@ -149,11 +151,18 @@ public partial class GameSession
         if (controlZone == feedsZone && all.Length == feedsEyeCount) return;
         feedsZone = controlZone;
         feedsEyeCount = all.Length;
+        var chosen = ChooseFeedEyes(all, controlZone);
+        cs.SetFeeds(chosen);
+    }
+
+    // Yeux choisis parmi ceux de la zone (les mêmes chez tous).
+    List<Transform> ChooseFeedEyes(Eye[] all, int zoneIndex)
+    {
         // D'abord les yeux des murs (une vue de face), puis ceux du sol et du plafond.
         var wall = new List<Transform>();
         var other = new List<Transform>();
         foreach (var e in all) (Mathf.Abs(e.transform.forward.y) < 0.5f ? wall : other).Add(e.transform);
-        var rnd = new System.Random(seed * 31 + controlZone * 7919);
+        var rnd = new System.Random(seed * 31 + zoneIndex * 7919);
         Shuffle(wall, rnd);
         Shuffle(other, rnd);
         wall.AddRange(other);
@@ -166,7 +175,7 @@ public partial class GameSession
             foreach (var c in chosen) if ((c.position - t.position).sqrMagnitude < min) { far = false; break; }
             if (far) chosen.Add(t);
         }
-        cs.SetFeeds(chosen);
+        return chosen;
     }
 
     // ---------- Actions du joueur local ----------
@@ -276,7 +285,7 @@ public partial class GameSession
                 // Le son du bouton ne résonne que dans la pièce.
                 if (inRoom) PlayControlSound(glyph, 0.4f);
                 controlCount = Mathf.Clamp(NetworkGame.I(f[2]), 0, ControlScreen.PasswordLength);
-                if (result == 2) { controlUnlocked = true; controlZone = 1; }
+                if (result == 2) { controlUnlocked = true; controlZone = 1; OnPasswordFound(host); }
                 if (inRoom && result == 1) GameAudio.Play2DReverb("error", 0.4f);
                 if (inRoom && result == 2) GameAudio.Play2DReverb("beep", 0.35f);
                 RefreshControlScreen();

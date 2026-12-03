@@ -284,7 +284,11 @@ public static partial class ControlWing
 
         // Portrait de Pavlov dans un cadre du Château, penché de 20° vers la droite. V0.7.27 (Note 10) : derrière le bureau, sur le
         // mur du fond, en face de la porte (avant : au mur sud).
-        Portrait(office, new Vector3(x1, 1.75f, z), Vector3.left);
+        FallingPortrait.Attach(Portrait(office, new Vector3(x1, 1.75f, z), Vector3.left), GameSession.LivDoorPushed);
+
+        // V0.7.32 (Note 02) : affiche Bureau_LIV_01 (à même le mur) et diplôme Bureau_LIV_02 (encadré), au mur sud.
+        Poster(office, TableauxArt.Bureau01, new Vector3(cx - 1.2f, 1.75f, zs), Vector3.forward, 1.3f);
+        Portrait(office, new Vector3(cx + 0.6f, 1.75f, zs), Vector3.forward, TableauxArt.Bureau02, "TableauDiplome", 0f, 1f, 0.8f);
     }
 
     // Chien empaillé (Meshy, plinthe comprise) : 0,7 fois la taille d'un personnage, tourné vers la pièce, la gueule entrouverte.
@@ -310,16 +314,29 @@ public static partial class ControlWing
 
     const float PortraitTilt = 20f, PortraitHeight = 1.25f;
 
-    static void Portrait(Transform parent, Vector3 wallPoint, Vector3 inward)
+    static void Poster(Transform parent, Texture2D image, Vector3 wallPoint, Vector3 inward, float height)
     {
-        var image = Resources.Load<Texture2D>("Art/Decor/PortraitPavlov");
-        var pivot = new GameObject("PortraitPavlov").transform;
+        if (image == null) return;
+        var quad = GameArt.Prim(PrimitiveType.Quad, parent, wallPoint + inward * 0.006f, new Vector3(height * image.width / image.height, height, 1f),
+            GameArt.Lit("AfficheBureau", Color.white, image, 0.1f));
+        quad.name = "Affiche";
+        quad.transform.localRotation = Quaternion.LookRotation(-inward) * Quaternion.Euler(0f, 0f, 1.5f);
+        foreach (var c in quad.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        quad.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
+    static Transform Portrait(Transform parent, Vector3 wallPoint, Vector3 inward) =>
+        Portrait(parent, wallPoint, inward, Resources.Load<Texture2D>("Art/Decor/PortraitPavlov"), "TableauPavlov", PortraitTilt, PortraitHeight, 0.7f);
+
+    static Transform Portrait(Transform parent, Vector3 wallPoint, Vector3 inward, Texture2D image, string key, float tilt, float height, float inner)
+    {
+        var pivot = new GameObject(key).transform;
         pivot.SetParent(parent, false);
         pivot.localPosition = wallPoint + inward * 0.03f;
         // Face vers la pièce ; vu de face, le haut du tableau part vers la droite.
-        pivot.localRotation = Quaternion.LookRotation(inward) * Quaternion.Euler(0f, 0f, PortraitTilt);
-        var frame = GameArt.SpawnModel("Cadre", pivot, PortraitHeight);
-        if (frame == null) return;
+        pivot.localRotation = Quaternion.LookRotation(inward) * Quaternion.Euler(0f, 0f, tilt);
+        var frame = GameArt.SpawnModel("Cadre", pivot, height);
+        if (frame == null) return pivot;
         foreach (var c in frame.GetComponentsInChildren<Collider>()) Object.Destroy(c);
         Bounds b = GameArt.LocalBounds(frame.transform);
         if (image != null && b.size.y > 0.01f && image.height > 0)
@@ -334,11 +351,11 @@ public static partial class ControlWing
         Bounds inPivot = BoundsIn(pivot, frame);
         frame.transform.localPosition -= new Vector3(inPivot.center.x, inPivot.center.y, inPivot.min.z);
         b = GameArt.LocalBounds(frame.transform);
-        Material mat = image != null ? GameArt.Lit("TableauPavlov", Color.white, image, 0.2f) : GameArt.Lit("PortraitSombre", new Color(0.12f, 0.1f, 0.1f), null, 0.2f);
-        const float inner = 0.7f;
+        Material mat = image != null ? GameArt.Lit(key, Color.white, image, 0.2f) : GameArt.Lit("PortraitSombre", new Color(0.12f, 0.1f, 0.1f), null, 0.2f);
         var quad = GameArt.Prim(PrimitiveType.Quad, frame.transform, new Vector3(b.center.x, b.center.y, b.max.z - 0.02f), new Vector3(b.size.x * inner, b.size.y * inner, 1f), mat);
         quad.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         foreach (var c in quad.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        return pivot;
     }
 
     // ---------- Textures ----------

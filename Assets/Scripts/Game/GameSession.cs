@@ -793,6 +793,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         UpdateHunger();
         UpdateAmbienceCues();
         UpdateControlScreen();
+        UpdateV732();
         UpdateWatching();
         UpdateDread();
         UpdateCorpseDrag();
@@ -1709,6 +1710,11 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             case 13: return SpawnPions(zone, rnd, Pion.Variant.Nerveux) > 0 ? Loc.F("Un Pion Nerveux s'installe dans la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
             case 14: return SpawnPions(zone, rnd, Pion.Variant.Hypnotiseur) > 0 ? Loc.F("Un Pion Hypnotiseur s'installe dans la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
             case 15: return SpawnPions(zone, rnd, Pion.Variant.RoiCanards) > 0 ? Loc.F("Un Pion Roi des Canards s'installe dans la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
+            // V0.7.32 : Cloches Améliorées.
+            case 16: return SpawnAt<ClocheAilee>(zone, rnd, GameRules.EntitySpawnClearance) != null ? Loc.F("Une Cloche Ailée survole désormais la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
+            case 17: return SpawnAt<ClocheRessort>(zone, rnd, GameRules.EntitySpawnClearance) != null ? Loc.F("Une Cloche à Ressort bondit désormais dans la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
+            case 18: return SpawnAt<ClocheAlerte>(zone, rnd, GameRules.EntitySpawnClearance) != null ? Loc.F("Une Cloche d'Alerte arpente désormais la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
+            case 19: return SpawnAt<ClocheCombat>(zone, rnd, GameRules.EntitySpawnClearance) != null ? Loc.F("Une Cloche de Combat arpente désormais la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
             default: return Loc.F("Aucune entité n'a l'ID {0}.", id);
         }
     }
@@ -1804,7 +1810,19 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     void SpawnNormal(int zone, System.Random rnd)
     {
         if (rnd.Next(2) == 0) SpawnPions(zone, rnd);
-        else SpawnAt<Cloche>(zone, rnd, GameRules.EntitySpawnClearance);
+        else SpawnCloche(zone, rnd);
+    }
+
+    // V0.7.32 (8.5) : à partir de la zone 3, une Cloche a 10 % de chance de naître dans chacune des quatre variantes améliorées.
+    void SpawnCloche(int zone, System.Random rnd)
+    {
+        EntityKind kind = EntityKind.Cloche;
+        if (zone >= GameRules.ClocheVariantMinZone)
+        {
+            int k = (int)(rnd.NextDouble() / GameRules.ClocheVariantChance);
+            if (k < 4) kind = (EntityKind)((int)EntityKind.ClocheAilee + k);
+        }
+        SpawnKind(kind, zone, rnd);
     }
 
     // "Faire apparaître un Pion", c'est faire apparaître un groupe de 1 à 3 Pions, côte à côte.
@@ -1886,6 +1904,10 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             case EntityKind.Tour: return Entity.Create<Tour>(entitiesRoot, id, pos, yaw, nav);
             case EntityKind.Pion: return Entity.Create<Pion>(entitiesRoot, id, pos, yaw, nav);
             case EntityKind.Cloche: return Entity.Create<Cloche>(entitiesRoot, id, pos, yaw, nav);
+            case EntityKind.ClocheAilee: return Entity.Create<ClocheAilee>(entitiesRoot, id, pos, yaw, nav);
+            case EntityKind.ClocheRessort: return Entity.Create<ClocheRessort>(entitiesRoot, id, pos, yaw, nav);
+            case EntityKind.ClocheAlerte: return Entity.Create<ClocheAlerte>(entitiesRoot, id, pos, yaw, nav);
+            case EntityKind.ClocheCombat: return Entity.Create<ClocheCombat>(entitiesRoot, id, pos, yaw, nav);
             case EntityKind.Fou: return Entity.Create<Fou>(entitiesRoot, id, pos, yaw, nav);
             case EntityKind.Roi: return Entity.Create<Roi>(entitiesRoot, id, pos, yaw, nav);
             case EntityKind.Cavalier: return Entity.Create<Cavalier>(entitiesRoot, id, pos, yaw, nav);
@@ -1902,6 +1924,10 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             case EntityKind.Tour: return "La Tour";
             case EntityKind.Pion: return "Le Pion";
             case EntityKind.Cloche: return "La Cloche";
+            case EntityKind.ClocheAilee: return "La Cloche Ailée";
+            case EntityKind.ClocheRessort: return "La Cloche à Ressort";
+            case EntityKind.ClocheAlerte: return "La Cloche d'Alerte";
+            case EntityKind.ClocheCombat: return "La Cloche de Combat";
             case EntityKind.Fou: return "Le Fou";
             case EntityKind.Roi: return "Le Roi";
             case EntityKind.Cavalier: return "Le Cavalier";
@@ -1924,6 +1950,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         foreach (var d in entities.Values) if (d != null) Destroy(d.gameObject);
         entities.Clear();
         standbyEntities.Clear();
+        bellPulses.Clear();
         knownEntities.Clear();
         watching.Clear();
         pendingSteals.Clear();
@@ -2202,6 +2229,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     // perd 20 de sérénité (plus de dégâts toutes les 2 secondes).
     readonly HashSet<int> obsessedBy = new HashSet<int>();
     readonly List<int> obsessedNow = new List<int>();
+    readonly Dictionary<int, int> bellPulses = new Dictionary<int, int>();
 
     void UpdateCloches()
     {
@@ -2218,8 +2246,12 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 }
         // Une Cloche qui vient de l'obnubiler (la Tête de Cloche, elle, à chacun de ses coups : voir WatchTete).
         foreach (int id in obsessedNow)
-            if (!obsessedBy.Contains(id) && entities.TryGetValue(id, out var e) && e is Cloche)
+            if (entities.TryGetValue(id, out var e) && e is Cloche ringer)
             {
+                // V0.7.32 : la Cloche d'Alerte et la Cloche de Combat frappent de nouveau à chaque tintement.
+                bool again = ringer.RingsAgain && bellPulses.TryGetValue(id, out int heard) && heard != ringer.Pulse;
+                bellPulses[id] = ringer.Pulse;
+                if (obsessedBy.Contains(id) && !again) continue;
                 LoseBellSerenity();
                 OrbitCamera.BellStrike();
             }
@@ -2228,7 +2260,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         // Une Tête de Cloche dont le joueur s'est libéré pourra de nouveau lui donner le zoom brusque.
         if (teteStruck.Count > 0) teteStruck.RemoveWhere(id => !obsessedBy.Contains(id));
         Vector3? bell = BellLook() ?? TvLook();
-        OrbitCamera.ForcedLook = nearest != null ? nearest.transform.position + Vector3.up * (nearest is TeteDeCloche ? nearest.EyesLocal.y : nearest.ChestHeight) : bell;
+        OrbitCamera.ForcedLook = nearest is Cloche look ? look.LookPoint : nearest != null ? nearest.transform.position + Vector3.up * nearest.EyesLocal.y : bell;
         FilmGrain.Obsessed = OrbitCamera.ForcedLook.HasValue;
         // Note 13 (V0.6.13) : l'attention attirée par un double aboiement passe après les Cloches.
         if (!OrbitCamera.ForcedLook.HasValue) OrbitCamera.ForcedLook = AttentionLook();
@@ -2767,6 +2799,13 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             if (!placed) TeleportNear(corpse.position);
             return Loc.T("Téléporté près de la Tête de Cloche inanimée.");
         }
+        // V0.7.32 (17.6) : près du chien (Perso 9), s'il est présent.
+        if (lower == "chien")
+        {
+            if (dogState != DogPresent || !PrepareZone(GameRules.SecretDogZone)) return null;
+            TeleportNear(dogPos);
+            return Loc.T("Téléporté près du chien.");
+        }
         foreach (var rp in net.Remotes.Values)
         {
             if (rp == null || !string.Equals(rp.PlayerName, target, System.StringComparison.OrdinalIgnoreCase)) continue;
@@ -3156,6 +3195,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         if (HandleReverseMessage(from, f, host)) return;
         if (HandleSecretMessage(from, f, host)) return;
         if (HandleControlMessage(from, f, host)) return;
+        if (HandleV732Message(from, f, host)) return;
         if (HandlePerfumeMessage(from, f, host)) return;
         if (HandleNewItemsMessage(from, f, host)) return;
         if (HandleV725Message(from, f, host)) return;

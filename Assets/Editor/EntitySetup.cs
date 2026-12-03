@@ -85,6 +85,10 @@ public static class EntitySetup
         AssetDatabase.SaveAssets();
     }
 
+    // La Cloche de Combat (V0.7.32) : marche boiteuse 3, course et uppercut.
+    public static void SetupClocheCombat() =>
+        SetupCreature("ClocheCombat", 1.95f, new[] { ("Walk", true), ("Run", true), ("Attack", false) });
+
     // Le Réveil (V0.4.7) : marche et course sur ses petites pattes ; de la taille du Pion.
     [MenuItem("FunGame/Installer Le Réveil")]
     public static void SetupReveil()

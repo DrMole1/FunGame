@@ -13,22 +13,32 @@ using UnityEngine;
 // et sa cloche-tête a la couleur de la Cloche Décorative (laiton doré, ClocheSetup).
 public class Cloche : Entity
 {
-    public enum State : byte { Idle = 0, Approach = 1, Search = 2, Explode = 3 }
+    public enum State : byte { Idle = 0, Approach = 1, Search = 2, Explode = 3, Alert = 4, Punch = 5 }
 
     // V0.7.28 : 30 % plus grande (modèle de 1 m agrandi en jeu ; hauteurs ci-dessous à cette taille).
-    const float Size = 1.3f;
-    const float EyeHeight = 0.7f * Size;
+    protected const float Size = 1.3f;
+    protected virtual float EyeHeight => 0.7f * Size;
     protected override float ModelScale => Size;
 
     public override EntityKind Kind => EntityKind.Cloche;
     public override string DisplayName => "La Cloche";
     public override float ChestHeight => 0.65f * Size;
-    public State Current { get => (State)state; private set => state = (byte)value; }
+    public State Current { get => (State)state; protected set => state = (byte)value; }
 
     // Joueurs obnubilés, dans l'ordre où ils l'ont été.
-    readonly List<string> obsessed = new List<string>();
-    readonly List<string> scratch = new List<string>();
-    float searchTimer, explodeTimer;
+    protected readonly List<string> obsessed = new List<string>();
+    protected readonly List<string> scratch = new List<string>();
+    protected float searchTimer, explodeTimer;
+
+    // V0.7.32 : Cloches Améliorées (ClochesAmeliorees.cs) : point que leurs proies sont forcées de regarder ; chaque tintement
+    // (Pulse) frappe de nouveau un joueur déjà obnubilé (Cloche d'Alerte, Cloche de Combat).
+    public virtual Vector3 LookPoint => transform.position + Vector3.up * ChestHeight;
+    public virtual bool RingsAgain => false;
+    protected virtual string RingClip => "cloche_ring";
+    protected virtual float RingPitch => 1.35f;
+    protected virtual int BlastDamage => GameRules.ClocheDamage;
+    protected virtual Vector3 BlastCenter => transform.position + Vector3.up * 0.5f * Size;
+
 
     public bool Obsesses(string playerId) => obsessed.Contains(playerId);
 
@@ -43,24 +53,19 @@ public class Cloche : Entity
         released[playerId] = Time.time + ReleaseImmunity;
     }
 
-    bool Released(string playerId) => released.TryGetValue(playerId, out float until) && Time.time < until;
+    protected bool Released(string playerId) => released.TryGetValue(playerId, out float until) && Time.time < until;
 
 
 
     // Scintillement.
-    Light flash;
+    protected Light flash;
     Renderer[] bodies;
     MaterialPropertyBlock block;
-    float shimmer;
+    protected float shimmer;
 
     protected override void BuildVisual()
     {
-        if (!LoadCreature("ClocheArt"))
-        {
-            Material bronze = GameArt.Lit("ClocheBronze", new Color(0.72f, 0.6f, 0.32f), null, 0.7f);
-            GameArt.Prim(PrimitiveType.Sphere, transform, new Vector3(0f, 0.7f, 0f), new Vector3(0.5f, 0.55f, 0.5f), bronze);
-            GameArt.Prim(PrimitiveType.Cylinder, transform, new Vector3(0f, 0.25f, 0f), new Vector3(0.12f, 0.25f, 0.12f), bronze);
-        }
+        BuildModel();
         bodies = GetComponentsInChildren<Renderer>();
         block = new MaterialPropertyBlock();
         flash = new GameObject("Scintillement").AddComponent<Light>();
@@ -71,6 +76,16 @@ public class Cloche : Entity
         flash.range = 5f;
         flash.shadows = LightShadows.None;
         flash.enabled = false;
+    }
+
+    protected virtual void BuildModel()
+    {
+        if (!LoadCreature("ClocheArt"))
+        {
+            Material bronze = GameArt.Lit("ClocheBronze", new Color(0.72f, 0.6f, 0.32f), null, 0.7f);
+            GameArt.Prim(PrimitiveType.Sphere, transform, new Vector3(0f, 0.7f, 0f), new Vector3(0.5f, 0.55f, 0.5f), bronze);
+            GameArt.Prim(PrimitiveType.Cylinder, transform, new Vector3(0f, 0.25f, 0f), new Vector3(0.12f, 0.25f, 0.12f), bronze);
+        }
     }
 
     // ================= Simulation (hôte) =================
@@ -132,10 +147,15 @@ public class Cloche : Entity
             return;
         }
         // Tout contre sa proie : elle explose. V0.7.10 (Note 01) : comme Le Réveil, son explosion fait disparaître les objets au sol.
+        Detonate();
+    }
+
+    protected void Detonate()
+    {
         Current = State.Explode;
         Speed = 0f;
         explodeTimer = 0f;
-        Host?.Explode(this, transform.position + Vector3.up * 0.5f * Size, GameRules.ClocheBlastRadius, GameRules.ClocheDamage, GameRules.ClocheKnockback);
+        Host?.Explode(this, BlastCenter, GameRules.ClocheBlastRadius, BlastDamage, GameRules.ClocheKnockback);
     }
 
     void BeginSearch()
@@ -166,7 +186,7 @@ public class Cloche : Entity
     protected override void OnStateChanged(byte previous, byte next)
     {
         if ((State)next != State.Explode) return;
-        Vector3 at = transform.position + Vector3.up * 0.5f * Size;
+        Vector3 at = BlastCenter;
         GameAudio.Play3D("explosion", at, 1f, 40f, 0.05f);   // V0.7.28 : son Explosion, comme Le Réveil
         Vector3 ground = Physics.Raycast(at, Vector3.down, out RaycastHit hit, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
             ? hit.point : transform.position;
@@ -187,7 +207,7 @@ public class Cloche : Entity
         if (Time.time - lastRing < RingInterval) return;
         lastRing = Time.time;
         // GDD 12 (V0.6.1) : le son de cloche, tiré vers les aigus.
-        GameAudio.Play3D("cloche_ring", transform.position + Vector3.up * EyeHeight, 1f, 40f, 0.04f, 1.35f);
+        GameAudio.Play3D(RingClip, LookPoint, 1f, 40f, 0.04f, RingPitch);
     }
 
     protected override void Animate(float dt)
@@ -202,6 +222,11 @@ public class Cloche : Entity
             block.SetColor("_Color", Color.Lerp(Color.white, new Color(2.2f, 1.9f, 1.3f), k));
             foreach (var r in bodies) if (r != null) r.SetPropertyBlock(block);
         }
+        AnimateBody(dt);
+    }
+
+    protected virtual void AnimateBody(float dt)
+    {
         if (animator == null) return;
         string wanted = visualSpeed < 0.3f ? "Idle" : Current == State.Search ? "Run" : "Walk";
         PlayAnim(wanted);

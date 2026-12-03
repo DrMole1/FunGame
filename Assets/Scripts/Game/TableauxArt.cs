@@ -6,9 +6,23 @@ using UnityEngine;
 public class TableauxArt : ScriptableObject
 {
     public Texture2D[] images;
+    // V0.7.32 (Note 02) : images des murs du Bureau L.I.V. (Assets/Sprite/Bureau_LIV_01 et 02).
+    public Texture2D bureau01, bureau02;
 
     static TableauxArt cached;
     static bool loaded;
+
+    static TableauxArt Art
+    {
+        get
+        {
+            var _ = Images;
+            return cached;
+        }
+    }
+
+    public static Texture2D Bureau01 => Art != null ? cached.bureau01 : null;
+    public static Texture2D Bureau02 => Art != null ? cached.bureau02 : null;
 
     public static Texture2D[] Images
     {

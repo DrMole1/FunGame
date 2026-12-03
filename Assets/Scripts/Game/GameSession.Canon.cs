@@ -307,6 +307,10 @@ public partial class GameSession
             case EntityKind.Tour: SpawnAt<Tour>(zone, rnd, clearance); break;
             case EntityKind.Pion: SpawnAt<Pion>(zone, rnd, clearance); break;
             case EntityKind.Cloche: SpawnAt<Cloche>(zone, rnd, clearance); break;
+            case EntityKind.ClocheAilee: SpawnAt<ClocheAilee>(zone, rnd, clearance); break;
+            case EntityKind.ClocheRessort: SpawnAt<ClocheRessort>(zone, rnd, clearance); break;
+            case EntityKind.ClocheAlerte: SpawnAt<ClocheAlerte>(zone, rnd, clearance); break;
+            case EntityKind.ClocheCombat: SpawnAt<ClocheCombat>(zone, rnd, clearance); break;
             case EntityKind.Fou: SpawnAt<Fou>(zone, rnd, clearance); break;
             case EntityKind.Roi: SpawnAt<Roi>(zone, rnd, clearance); break;
             case EntityKind.Cavalier: SpawnAt<Cavalier>(zone, rnd, clearance); break;

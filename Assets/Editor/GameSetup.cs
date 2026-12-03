@@ -176,9 +176,15 @@ public static class GameSetup
         // V0.7.30 : Pion Roi des Canards qui roule sur son canard à roulettes (boucle), canard volé : les Pions se rallient.
         ("pion_roll", "Assets/Sounds/Pion_Roulette.wav"),
         ("pion_rally", "Assets/Sounds/Pion_Ralliement.wav"),
+        // V0.7.32 : Cloches Améliorées (ailes en boucle, saut du ressort, cloche de la Cloche de Combat).
+        ("cloche_wing", "Assets/Sounds/Cloche_Aile.wav"),
+        ("cloche_spring", "Assets/Sounds/Cloche_Ressort.wav"),
+        ("cloche_combat", "Assets/Sounds/Cloche_Combat.wav"),
+        // Coup de poing de la Cloche de Combat (à la place de Shotgun).
+        ("cloche_punch", "Assets/Sounds/Cloche_Coup.wav"),
     };
 
-    static void CreateSounds()
+    internal static void CreateSounds()
     {
         const string path = "Assets/Resources/GameSounds.asset";
         var sounds = AssetDatabase.LoadAssetAtPath<GameSounds>(path);

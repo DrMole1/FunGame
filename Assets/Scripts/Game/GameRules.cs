@@ -4,7 +4,7 @@ using UnityEngine;
 public static class GameRules
 {
     // Version du jeu, affichée en bas à droite du lobby.
-    public const string Version = "V0.7.31";
+    public const string Version = "V0.7.32";
 
     // V0.7.11 (9.1) : les Hubs sont numérotés en chiffres romains (Hub I, Hub II...).
     public static string Roman(int n)
@@ -316,6 +316,24 @@ public static class GameRules
     public const float ClocheSearchMin = 50f, ClocheSearchMax = 70f;
     public const float ClocheSearchMultiplier = 1.5f;
 
+    // ---------- Cloches Améliorées (V0.7.32, 8.5 et 8.16 à 8.19) ----------
+
+    public const int ClocheVariantMinZone = 3;
+    public const float ClocheVariantChance = 0.10f;       // pour chacune des quatre variantes
+    // Cloche Ailée (ID 16) et Cloche à Ressort (ID 17) : 70 de dégâts ; plus personne d'obnubilé : 5 s sans obnubiler.
+    public const int ClocheAmelioreeDamage = 70;
+    public const float ClocheRecoverTime = 5f;
+    public const float AileeMaxHeight = 10f;              // au-dessus du niveau du Hub
+    public const float RessortHopMin = 2f, RessortHopMax = 4f, RessortHighCeiling = 10f, RessortHighMin = 4f, RessortHighMax = 8f;
+    // Cloche d'Alerte (ID 18) : approche (vitesse x1,5, non précisée) jusqu'à 12 m, perd sa proie à 25 m, alerte de 10 s (un
+    // aller-retour par seconde), Cauchemars attirés à 60 m. Portée du regard forcé pendant l'alerte : 60 m (non précisée).
+    public const float AlerteApproach = 1.5f, AlerteActivate = 12f, AlerteLose = 25f, AlerteDuration = 10f, AlerteSwing = 1f, AlerteLure = 60f;
+    // Cloche de Combat (ID 19) : 40 de dégâts, vue à 15 m, 5 s de chasse (10 dans le GDD), tintement toutes les 3 s, coup à 1 m. Vitesse de course,
+    // force de la projection et durée du coup : non précisées.
+    public const int CombatDamage = 40;
+    public const float CombatSight = 15f, CombatChase = 5f, CombatRing = 3f, CombatReach = 1f, CombatRun = 1.6f, CombatKnockback = 36f;
+    public const float CombatHitTime = 0.45f, CombatPunchTime = 1f, CombatHurlTime = 1.5f, CombatHurlReach = 0.8f;
+
     // Une action bruyante (aboiement, saut, objet ramassé ou posé) trahit un joueur accroupi pendant ce délai.
     public const float NoiseMemory = 0.6f;
 
@@ -378,6 +396,12 @@ public static class GameRules
     // ---------- Scénarisation (chapitre 15, V0.6.14) ----------
     // EE2 : à chaque nouvelle partie, 2 % de chance que le premier œil vu par le joueur se change en caméra (1,5 s).
     public const float EyeCameraChance = 0.02f, EyeCameraDuration = 1.5f;
+    // V0.7.32 (17.7) : zone du chien (Perso 9) et de la Carte Magnétique 2 ; caméra brouillée 2 secondes ; texte six fois plus grand que
+    // "L.I.V." sur sa porte (trois fois dans le GDD, doublé ensuite).
+    public const int SecretDogZone = 4;
+    // Chien à 5 m au plus de la caméra qu'il fixe.
+    public const float SecretDogMaxDistance = 5f;
+    public const float SecretDogBlur = 2f, SecretDogTextScale = 6f;
     // 15.3 (V0.7) : le cadavre de Tête de Cloche (Carte Magnétique 1) est sur le plus haut terrain de la Zone 3 atteignable
     // par un escalier ; une seconde après qu'on a pris la carte, sa tête, ses bras et ses jambes s'agitent et il crache des
     // étincelles pendant 1 seconde. Un joueur proche (CorpseScareRange) qui le regarde a des pulsations cardiaques et perd

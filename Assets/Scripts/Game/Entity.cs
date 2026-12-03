@@ -4,7 +4,9 @@ using UnityEngine;
 // Identifiants du GDD (chapitre 8) ; le Laser (ID 1) est un piège du décor, pas une entité mobile. V0.6.14 : L'Araignée est
 // supprimée, les ID suivants sont décalés d'un cran. V0.7.29 : le Pion Dominateur (ID 12) et le Pion Nerveux (ID 13) sont des
 // variantes du Pion (Pion.Breed), de même type réseau : un Pion peut devenir Dominateur en cours de partie.
-public enum EntityKind : byte { Dame = 2, Tour = 3, Pion = 4, Cloche = 5, Fou = 6, Roi = 7, Cavalier = 8, Reveil = 9, TeteDeCloche = 10 }
+public enum EntityKind : byte { Dame = 2, Tour = 3, Pion = 4, Cloche = 5, Fou = 6, Roi = 7, Cavalier = 8, Reveil = 9, TeteDeCloche = 10,
+    // V0.7.32 (8.16 à 8.19) : Cloches Améliorées.
+    ClocheAilee = 16, ClocheRessort = 17, ClocheAlerte = 18, ClocheCombat = 19 }
 
 // Ce que les entités demandent au jeu (implémenté par GameSession, chez l'hôte).
 public interface IEntityHost
@@ -35,6 +37,10 @@ public interface IEntityHost
     // Le Réveil (ou La Cloche, V0.6) explose : dégâts et recul aux joueurs dans le rayon (Hub compris) ; objets au sol détruits
     // (hors Hub ; V0.7.10 : pour La Cloche aussi).
     void Explode(Entity entity, Vector3 center, float radius, int damage, float knockback, bool destroyObjects = true);
+    // V0.7.32 (8.18) : la Cloche d'Alerte attire vers elle les Cauchemars de sa zone à moins de 'range' mètres.
+    void LureNightmares(Entity entity, float range, float seconds);
+    // V0.7.32 (8.19) : projeté par la Cloche de Combat, ce joueur brise les Balises qu'il heurte.
+    void Hurled(string targetId);
 }
 
 // Entité mobile : l'hôte simule (Simulate) et envoie position, état, cible, compteur d'événements et données propres
@@ -164,7 +170,7 @@ public abstract class Entity : MonoBehaviour
 
     // V0.7.11 : repoussée (onde de choc du Mégaphone, Super Balle lancée) : glisse sur la grille de navigation dans la direction
     // donnée, sans jamais quitter le sol praticable, puis reprend son chemin (hôte).
-    Vector3 shove;
+    protected Vector3 shove;
 
     public void Shove(Vector3 velocity)
     {
@@ -174,7 +180,7 @@ public abstract class Entity : MonoBehaviour
         repathTimer = 0f;
     }
 
-    public void ApplyShove(float dt)
+    public virtual void ApplyShove(float dt)
     {
         if (shove.sqrMagnitude < 0.04f || nav == null) { shove = Vector3.zero; return; }
         Vector3 next = transform.position + shove * dt;
@@ -474,9 +480,22 @@ public abstract class Entity : MonoBehaviour
         else FollowPath(dt);
     }
 
+    // V0.7.32 (8.18) : attirée vers une Cloche d'Alerte ; une entité qui se promène ('Wander') s'y rend, une chasse en cours continue.
+    Vector3 lurePoint;
+    float lureUntil = float.NegativeInfinity;
+    bool Lured => Time.time < lureUntil;
+
+    public void Lure(Vector3 point, float seconds)
+    {
+        if (!Lured && !IsHunting) ClearPath();
+        lurePoint = point;
+        lureUntil = Time.time + seconds;
+    }
+
     // Promenade au hasard dans la zone de l'entité.
     protected void Wander(float dt, float minDistance = 10f, float maxDistance = 40f)
     {
+        if (Lured && pathIndex >= path.Count && Horizontal(lurePoint - transform.position).magnitude > 4f) PlanPath(nav.NodeAt(lurePoint), 0f);
         if (pathIndex >= path.Count)
         {
             int node = nav.NodeAt(transform.position);

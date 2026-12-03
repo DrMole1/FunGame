@@ -149,3 +149,11 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 747f0f40524781742886369b17bc4f98, type: 3}
   - key: pion_rally
     clip: {fileID: 8300000, guid: a996a184380cead4f9d30eab9338b077, type: 3}
+  - key: cloche_wing
+    clip: {fileID: 8300000, guid: 21c678842b5efb94ea3921bad7934aa4, type: 3}
+  - key: cloche_spring
+    clip: {fileID: 8300000, guid: 44f00c9ecf802024ab3c950ac357ae8c, type: 3}
+  - key: cloche_combat
+    clip: {fileID: 8300000, guid: 5a99d07dad567df4f8c2aa8222080242, type: 3}
+  - key: cloche_punch
+    clip: {fileID: 8300000, guid: f3d0028073905b74488152e7f7a1a98d, type: 3}

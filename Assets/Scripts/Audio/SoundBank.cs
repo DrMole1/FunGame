@@ -61,6 +61,8 @@ public static class SoundBank
         "shotgun", "gun_draw",
         // V0.7.30 (14) : Pion Roi des Canards sur son canard à roulettes (boucle), canard volé (enregistrés seulement).
         "pion_roll", "pion_rally",
+        // V0.7.32 (14) : Cloches Améliorées (enregistrés seulement).
+        "cloche_wing", "cloche_spring", "cloche_combat", "cloche_punch",
     };
 
     // Synthèse des sons étalée sur les premières images : le jeu ne se fige pas au lancement. Un son demandé avant son tour est

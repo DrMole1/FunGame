@@ -20,3 +20,5 @@ MonoBehaviour:
   - {fileID: 2800000, guid: 3c6df45835582cd4ca88dd468653ca22, type: 3}
   - {fileID: 2800000, guid: de0418466528a704d8737ece18c483d8, type: 3}
   - {fileID: 2800000, guid: 392ad080dafff2e4aa2d7d0e279837d7, type: 3}
+  bureau01: {fileID: 2800000, guid: 6a351437b90825a478a75c4fbea00831, type: 3}
+  bureau02: {fileID: 2800000, guid: 4b5c4e9d79fb98d42b92d1859713655b, type: 3}

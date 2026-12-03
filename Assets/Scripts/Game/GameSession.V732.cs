@@ -1,0 +1,241 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// V0.7.32 : secret du chien (17.7), Cauchemars attirés par la Cloche d'Alerte (8.18), Balises brisées par un joueur projeté (8.19).
+// L'état du chien voyage avec celui de l'écran de la Control Room (message G, entiers en centimètres séparés par des points). Seul
+// message nouveau, envoyé une fois : XV (joueur -> hôte : il a vu le chien). Aucun coût réseau notable.
+public partial class GameSession
+{
+    const int DogNone = 0, DogArmed = 1, DogPresent = 2, DogFound = 3;
+    int dogState, dogArmedRound;
+    Vector3 dogPos, dogTextPos;
+    float dogYaw, dogTextYaw;
+    GameObject dogObject, dogText;
+    int dogShown;
+    float dogTimer, dogSentAt = -10f;
+
+    static string Cm(float v) => Mathf.RoundToInt(v * 100f).ToString();
+
+    string DogField => string.Join(".", dogState.ToString(), Cm(dogPos.x), Cm(dogPos.y), Cm(dogPos.z), Cm(dogYaw),
+        Cm(dogTextPos.x), Cm(dogTextPos.y), Cm(dogTextPos.z), Cm(dogTextYaw));
+
+    void ApplyDogField(string[] p, int at)
+    {
+        if (p.Length < at + 9) return;
+        float V(int k) => NetworkGame.I(p[at + k]) / 100f;
+        dogState = NetworkGame.I(p[at]);
+        dogPos = new Vector3(V(1), V(2), V(3));
+        dogYaw = V(4);
+        dogTextPos = new Vector3(V(5), V(6), V(7));
+        dogTextYaw = V(8);
+    }
+
+    void ResetV732()
+    {
+        dogState = DogNone;
+        dogPos = dogTextPos = Vector3.zero;
+        dogYaw = dogTextYaw = 0f;
+        hurled.Clear();
+        ClearDogObjects();
+    }
+
+    void ClearDogObjects()
+    {
+        if (dogObject != null) Destroy(dogObject);
+        if (dogText != null) Destroy(dogText);
+        dogObject = dogText = null;
+        dogShown = DogNone;
+    }
+
+    void OnPasswordFound(bool host)
+    {
+        if (!host || dogState != DogNone) return;
+        dogState = DogArmed;
+        dogArmedRound = round;
+        BroadcastState();
+    }
+
+    void UpdateV732()
+    {
+        if (net.IsHost)
+        {
+            UpdateHurled();
+            if (dogState == DogArmed && phase == Phase.Running && round > dogArmedRound)
+            {
+                dogTimer -= Time.deltaTime;
+                if (dogTimer <= 0f)
+                {
+                    dogTimer = 2f;
+                    if (PlaceDog())
+                    {
+                        dogState = DogPresent;
+                        BroadcastState();
+                    }
+                }
+            }
+        }
+        ShowDog();
+        if (dogState != DogPresent || status.Dead || Time.time - dogSentAt < 3f) return;
+        Camera cam = Camera.main;
+        if (cam == null || player == null || WorldBuilder.IsInHub(player.transform.position)
+            || WorldBuilder.ZoneAt(player.transform.position) != GameRules.SecretDogZone) return;
+        float range = cam.farClipPlane;
+        if (!EasterEggs.Seen(cam, dogPos + Vector3.up * 1.5f, range) && !EasterEggs.Seen(cam, dogPos + Vector3.up * 0.9f, range)) return;
+        dogSentAt = Time.time;
+        CameraStatic.Play(GameRules.SecretDogBlur);
+        net.ToHost("XV");
+    }
+
+    bool HandleV732Message(string from, string[] f, bool host)
+    {
+        if (f[0] != "XV") return false;
+        if (host && dogState == DogPresent)
+        {
+            dogState = DogFound;
+            AddDropped(ItemType.CarteMagnetique2, dogPos + Vector3.up * 0.05f, -1);
+            BroadcastState();
+        }
+        return true;
+    }
+
+    // Le chien disparu, la vue de l'écran de contrôle se brouille 2 s.
+    void ShowDog()
+    {
+        if (dogShown == dogState) return;
+        bool wasThere = dogShown == DogPresent;
+        if (dogState == DogPresent)
+        {
+            ClearDogObjects();
+            dogObject = SecretDog.Create(dogPos, dogYaw);
+        }
+        else if (dogState == DogFound)
+        {
+            ClearDogObjects();
+            if (wasThere && ControlScreen.Current != null && controlFeedZone == GameRules.SecretDogZone)
+                ControlScreen.Current.BlurNear(dogPos, GameRules.SecretDogBlur);
+            dogText = SecretDog.CreateText(dogTextPos, dogTextYaw);
+        }
+        else ClearDogObjects();
+        dogShown = dogState;
+    }
+
+    // ---------- Hôte : place du chien ----------
+
+    bool PlaceDog()
+    {
+        WorldBuilder.ZoneRefs zone = null;
+        foreach (var z in zones) if (z.index == GameRules.SecretDogZone && z.root != null && z.root.activeInHierarchy) zone = z;
+        if (zone == null) return false;
+        if (!zone.nav.Ready) zone.nav.BuildAll();
+        if (!zone.nav.Ready) return false;
+        // Les caméras de l'écran (6 yeux) dans un ordre au hasard.
+        var eyes = ChooseFeedEyes(zone.root.GetComponentsInChildren<Eye>(true), GameRules.SecretDogZone);
+        var rnd = new System.Random();
+        Shuffle(eyes, rnd);
+        // Toujours à moins de 5 m de la caméra. D'abord bien cadré (caméra basse, chien proche du centre), puis entier dans le champ,
+        // enfin, à défaut, au moins la tête.
+        for (int pass = 0; pass < 3; pass++)
+        foreach (var eye in eyes)
+            for (float d = 2f; d <= GameRules.SecretDogMaxDistance; d += 0.25f)
+            {
+                Vector3 cam = eye.position + eye.forward * (0.45f * eye.lossyScale.x);
+                Vector3 flat = new Vector3(eye.forward.x, 0f, eye.forward.z);
+                if (flat.sqrMagnitude < 0.2f) continue;
+                Vector3 p = cam + flat.normalized * d;
+                if (!Physics.Raycast(p, Vector3.down, out RaycastHit floor, 8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || floor.normal.y < 0.9f) continue;
+                p = floor.point;
+                Vector3 head = p + Vector3.up * 1.5f;
+                if (Vector3.Distance(cam, head) > GameRules.SecretDogMaxDistance || Vector3.Distance(eye.position, p) > GameRules.SecretDogMaxDistance) continue;
+                int node = zone.nav.NodeAt(p);
+                if (node < 0 || Vector3.Distance(zone.nav.Position(node), p) > 0.6f || WorldBuilder.IsInHub(p)) continue;
+                // Tout entier dans le champ de la caméra, sans rien devant.
+                if (pass == 0 && (Vector3.Angle(eye.forward, head - cam) > 14f || Mathf.Abs(head.y - cam.y) > 1.6f)) continue;
+                if (Vector3.Angle(eye.forward, head - cam) > (pass < 2 ? 30f : 35f) || pass < 2 && Vector3.Angle(eye.forward, p + Vector3.up * 0.3f - cam) > 36f) continue;
+                if (Physics.Linecast(cam, head, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                if (Physics.CheckSphere(p + Vector3.up * 0.8f, 0.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                if (!FindTextWall(p, out Vector3 wall, out float yaw)) continue;
+                dogPos = p;
+                dogYaw = Quaternion.LookRotation(-flat).eulerAngles.y;
+                dogTextPos = wall;
+                dogTextYaw = yaw;
+                return true;
+            }
+        return false;
+    }
+
+    // Mur plat le plus proche (texte de 1,6 m sur 1 m), à moins de 8 m du chien.
+    static bool FindTextWall(Vector3 p, out Vector3 at, out float yaw)
+    {
+        at = p;
+        yaw = 0f;
+        float best = 8f;
+        Vector3 from = p + Vector3.up * 1.5f;
+        for (int k = 0; k < 24; k++)
+        {
+            Vector3 dir = Quaternion.Euler(0f, k * 15f, 0f) * Vector3.forward;
+            if (!Physics.Raycast(from, dir, out RaycastHit hit, best, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || Mathf.Abs(hit.normal.y) > 0.05f) continue;
+            Vector3 n = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized, side = Vector3.Cross(Vector3.up, n);
+            bool flat = true;
+            for (int i = -3; i <= 3 && flat; i++)
+                for (int j = -2; j <= 2 && flat; j++)
+                {
+                    Vector3 o = hit.point + n * 0.25f + side * (i * 0.3f) + Vector3.up * (j * 0.28f);
+                    flat = Physics.Raycast(o, -n, out RaycastHit h, 0.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && Mathf.Abs(h.distance - 0.25f) < 0.04f;
+                }
+            if (!flat) continue;
+            best = hit.distance;
+            at = hit.point + n * 0.015f;
+            yaw = Quaternion.LookRotation(-n).eulerAngles.y;
+        }
+        return best < 8f;
+    }
+
+    // ---------- Cloches Améliorées (hôte) ----------
+
+    public void LureNightmares(Entity entity, float range, float seconds)
+    {
+        foreach (var e in entities.Values)
+            if (e != null && e.Nightmare && e.Zone == entity.Zone && Vector3.Distance(e.transform.position, entity.transform.position) < range)
+                e.Lure(entity.transform.position, seconds);
+    }
+
+    readonly Dictionary<string, float> hurled = new Dictionary<string, float>();
+    readonly List<string> hurledDone = new List<string>();
+
+    readonly Dictionary<string, Vector3> hurledFrom = new Dictionary<string, Vector3>();
+
+    public void Hurled(string targetId)
+    {
+        hurled[targetId] = Time.time + GameRules.CombatHurlTime;
+        hurledFrom.Remove(targetId);
+    }
+
+    // Projeté par la Cloche de Combat, le joueur brise la Balise qu'il heurte (pas les Canons, ni les Balises des Hubs).
+    void UpdateHurled()
+    {
+        if (hurled.Count == 0) return;
+        hurledDone.Clear();
+        foreach (var kv in hurled)
+        {
+            if (Time.time > kv.Value) { hurledDone.Add(kv.Key); continue; }
+            foreach (var p in PlayerPresence.All)
+            {
+                if (p == null || p.PlayerId != kv.Key) continue;
+                // Tout le trajet parcouru depuis la dernière image : à cette vitesse, il pourrait sauter par-dessus une Balise.
+                Vector3 to = p.Position, start = hurledFrom.TryGetValue(kv.Key, out Vector3 last) ? last : to;
+                hurledFrom[kv.Key] = to;
+                Vector2 way = new Vector2(to.x - start.x, to.z - start.z);
+                foreach (var b in new List<Beacon>(beacons.Placed))
+                {
+                    if (b == null || b.IsHub || b.Kind != DeviceKind.Beacon) continue;
+                    Vector3 d = b.transform.position - start;
+                    Vector2 flat = new Vector2(d.x, d.z);
+                    float k = way.sqrMagnitude > 1e-4f ? Mathf.Clamp01(Vector2.Dot(flat, way) / way.sqrMagnitude) : 0f;
+                    if ((flat - way * k).magnitude > GameRules.CombatHurlReach || Mathf.Abs(b.transform.position.y - Mathf.Lerp(start.y, to.y, k)) > 1.6f || !beaconMessages.Remove(b.Id)) continue;
+                    net.ToAll("BZ|" + b.Id);
+                }
+            }
+        }
+        foreach (string id in hurledDone) hurled.Remove(id);
+    }
+}

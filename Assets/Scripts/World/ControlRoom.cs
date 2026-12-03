@@ -756,6 +756,8 @@ public class LivDoor : Interactable
 {
     public static LivDoor Current { get; private set; }
     const float AjarAngle = 38f, PushedAngle = 102f, SwingTime = 0.9f;
+    // Taille des caractères de "L.I.V." (V0.7.32 : le texte du secret en dépend, SecretDogTextScale).
+    public static float SignCharSize { get; private set; } = 0.005f;
     bool pushed;
     float angle = AjarAngle;
 
@@ -830,6 +832,7 @@ public class LivDoor : Interactable
         // Plus petit, et toujours dans l'écriteau : la taille est mesurée sur le texte lui-même (police manuscrite, ou celle de
         // secours), puis ramenée à l'intérieur de l'écriteau, marge et légère inclinaison comprises.
         text.characterSize = FitCharSize(text, SignWidth * SignFill, SignHeight * SignFill, SignTilt);
+        SignCharSize = text.characterSize;
         text.transform.localRotation = Quaternion.Euler(0f, 0f, SignTilt);
         Current = door;
         door.SetPushed(GameSession.LivDoorPushed, false);
@@ -846,6 +849,8 @@ public class LivDoor : Interactable
     public void SetPushed(bool value, bool animate)
     {
         if (value && !pushed && animate) GameAudio.Play3D("door_open", transform.position + Vector3.up, 1f, 15f, 0.05f);   // V0.7.26 (14) : Ouvrir_Porte
+        // V0.7.32 (Note 02) : 2 s après, le portrait de Pavlov tombe.
+        if (value != pushed || !value) FallingPortrait.Current?.Set(value, animate);
         pushed = value;
         if (!animate) angle = pushed ? PushedAngle : AjarAngle;
         Apply();

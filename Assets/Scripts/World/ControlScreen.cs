@@ -258,6 +258,54 @@ public class ControlScreen : MonoBehaviour
         }
     }
 
+    // V0.7.32 (17.7) : vue brouillée (neige) pendant 'seconds' secondes ; 'near' : caméra la plus proche de ce point.
+    float blurUntil = -1f;
+    int blurred = -1;
+    static Texture2D snow;
+
+    public void BlurNear(Vector3 near, float seconds)
+    {
+        float best = 400f;
+        blurred = -1;
+        for (int i = 0; i < FeedCount; i++)
+        {
+            if (!feedLive[i]) continue;
+            float d = (feedCams[i].transform.position - near).sqrMagnitude;
+            if (d < best) { best = d; blurred = i; }
+        }
+        blurUntil = Time.time + seconds;
+    }
+
+    void Update()
+    {
+        if (blurred < 0) return;
+        Material mat = feedQuads[blurred].sharedMaterial;
+        if (Time.time >= blurUntil)
+        {
+            mat.mainTexture = feedTextures[blurred];
+            mat.mainTextureScale = Vector2.one;
+            mat.mainTextureOffset = Vector2.zero;
+            blurred = -1;
+            return;
+        }
+        mat.mainTexture = Snow;
+        mat.mainTextureOffset = new Vector2(Random.value, Random.value);
+    }
+
+    public static Texture2D Snow
+    {
+        get
+        {
+            if (snow != null) return snow;
+            snow = new Texture2D(128, 72, TextureFormat.RGB24, false) { name = "NeigeCamera", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Repeat };
+            var px = new Color32[128 * 72];
+            for (int k = 0; k < px.Length; k++) { byte g = (byte)Random.Range(0, 200); px[k] = new Color32(g, g, g, 255); }
+            snow.SetPixels32(px);
+            snow.Apply();
+            return snow;
+        }
+    }
+
     public Vector3 FeedPosition(int i) => feedCams[i].transform.position;
     public bool FeedLive(int i) => feedsShown && feedLive[i];
 

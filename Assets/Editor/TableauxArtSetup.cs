@@ -32,6 +32,8 @@ public class TableauxArtSetup : AssetPostprocessor
             AssetDatabase.CreateAsset(art, AssetPath);
         }
         art.images = images.ToArray();
+        art.bureau01 = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/Bureau_LIV_01.png");
+        art.bureau02 = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/Bureau_LIV_02.png");
         EditorUtility.SetDirty(art);
         AssetDatabase.SaveAssets();
     }
