@@ -115,7 +115,7 @@ public abstract class Entity : MonoBehaviour
     protected float visualSpeed;
     Vector3 velocity;                     // vitesse horizontale lissée, mesurée à l'affichage (hôte et clients)
     const float RecedingSpeed = 0.3f;     // m/s : en deçà, elle est considérée comme immobile ou passant à côté
-    readonly NetSmoother smoother = new NetSmoother();
+    NetSmoother smoother = new NetSmoother();
     bool hasNet;
     Vector3 lastPos;
     byte shownState;
@@ -143,6 +143,9 @@ public abstract class Entity : MonoBehaviour
     // Légère lueur propre (de la couleur de la texture) : les entités se devinent dans l'obscurité du labyrinthe.
     // Les matériaux déjà lumineux (yeux, auras) ou transparents gardent leur rendu.
     const float GlowLevel = 0.07f;
+    // V0.7.33 : une seule copie lumineuse par matériau d'origine, partagée par toutes les entités (avant, chaque entité créée
+    // gardait ses propres copies, jamais détruites).
+    static readonly Dictionary<Material, Material> glowMaterials = new Dictionary<Material, Material>();
 
     static void AddGlow(GameObject go)
     {
@@ -155,13 +158,17 @@ public abstract class Entity : MonoBehaviour
             {
                 var m = mats[i];
                 if (m == null || !m.HasProperty("_EmissionColor") || m.IsKeywordEnabled("_EMISSION") || m.renderQueue > 2500) continue;
-                m = new Material(m) { name = m.name + " (lueur)" };
-                m.EnableKeyword("_EMISSION");
-                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
-                if (m.HasProperty("_EmissionMap") && m.mainTexture != null) m.SetTexture("_EmissionMap", m.mainTexture);
-                Color c = m.HasProperty("_Color") ? m.color : Color.white;
-                m.SetColor("_EmissionColor", new Color(c.r, c.g, c.b) * GlowLevel);
-                mats[i] = m;
+                if (!glowMaterials.TryGetValue(m, out var glow) || glow == null)
+                {
+                    glow = new Material(m) { name = m.name + " (lueur)" };
+                    glow.EnableKeyword("_EMISSION");
+                    glow.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                    if (glow.HasProperty("_EmissionMap") && glow.mainTexture != null) glow.SetTexture("_EmissionMap", glow.mainTexture);
+                    Color c = glow.HasProperty("_Color") ? glow.color : Color.white;
+                    glow.SetColor("_EmissionColor", new Color(c.r, c.g, c.b) * GlowLevel);
+                    glowMaterials[m] = glow;
+                }
+                mats[i] = glow;
                 changed = true;
             }
             if (changed) r.sharedMaterials = mats;
@@ -236,7 +243,8 @@ public abstract class Entity : MonoBehaviour
         state = netState;
         TargetId = target;
         Pulse = pulse;
-        ApplyExtra(extra);
+        // V0.7.33 : null : champ absent du message (inchangé depuis le dernier envoi).
+        if (extra != null) ApplyExtra(extra);
         if (!hasNet)
         {
             hasNet = true;
@@ -244,6 +252,15 @@ public abstract class Entity : MonoBehaviour
             shownPulse = pulse;
             transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
         }
+    }
+
+    // V0.7.33 (clients) : entité cachée puis réaffichée (sortie puis retour dans la zone du joueur) : elle reprend à sa
+    // nouvelle place sans glisser depuis l'ancienne, et relance son animation (l'Animator est remis à zéro en la cachant).
+    public void ResetNet()
+    {
+        smoother = new NetSmoother();
+        hasNet = false;
+        animState = "";
     }
 
     // Chez tous (hôte compris) : sons et animations selon l'état affiché.

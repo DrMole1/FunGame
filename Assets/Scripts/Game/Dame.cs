@@ -27,7 +27,7 @@ public class Dame : Entity
     const float EyeHeight = 2.28f * GameRules.BigEntityScale, FieldOfView = 160f;
     // Hors chasse, elle sent un personnage qui passe tout près, devant comme dans son dos.
     const float SenseRadius = 4f;
-    const float IgnoreAfterChase = 6f;
+    const float IgnoreAfterChase = 5f;   // 8.2 (V0.7.33, avant : 6)
 
     public override EntityKind Kind => EntityKind.Dame;
     public override string DisplayName => "La Dame";

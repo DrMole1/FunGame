@@ -341,13 +341,16 @@ public partial class GameSession
         Entity e = null;
         if (id >= 0 && (entities.TryGetValue(id, out e) || lingering.TryGetValue(id, out e)) && e != null)
         {
-            if (shatter) e.Shatter();
+            // V0.7.33 : une entité cachée (hors de la zone de ce joueur) disparaît sans éclats.
+            if (shatter && e.gameObject.activeSelf) e.Shatter();
             Destroy(e.gameObject);
         }
         if (id >= 0)
         {
             entities.Remove(id);
             lingering.Remove(id);
+            lingerHideAt.Remove(id);
+            if (!net.IsHost) removedEntities.Add(id);
             watching.Remove(id);
         }
         if (shatter || blast || id < 0) Explode(at);

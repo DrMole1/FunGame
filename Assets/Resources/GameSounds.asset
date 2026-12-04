@@ -157,3 +157,7 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 5a99d07dad567df4f8c2aa8222080242, type: 3}
   - key: cloche_punch
     clip: {fileID: 8300000, guid: f3d0028073905b74488152e7f7a1a98d, type: 3}
+  - key: simple_hit
+    clip: {fileID: 8300000, guid: d3b74f7d8d75d594a93b684f8398fba9, type: 3}
+  - key: sacoche
+    clip: {fileID: 8300000, guid: 98fd103dcfbc7b0419feebeebb26bd7a, type: 3}

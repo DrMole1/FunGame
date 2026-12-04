@@ -4,7 +4,7 @@ using UnityEngine;
 public static class GameRules
 {
     // Version du jeu, affichée en bas à droite du lobby.
-    public const string Version = "V0.7.32";
+    public const string Version = "V0.7.33";
 
     // V0.7.11 (9.1) : les Hubs sont numérotés en chiffres romains (Hub I, Hub II...).
     public static string Roman(int n)
@@ -252,7 +252,8 @@ public static class GameRules
     public const float CavalierChaseDistance = 45f;         // compteur de distance : au-delà, il abandonne (V0.6.7, avant : 50)
     public const float CavalierFaceDistance = 3f;           // plus près, le personnage doit en plus lui faire face (V0.4.10, avant : 7)
     public const float CavalierFaceAngle = 60f;             // écart maximal entre l'orientation du personnage et le Cavalier
-    public const float CavalierIgnore = 2f;                 // puis ne traque plus ce joueur pendant 2 s
+    public const float CavalierIgnore = 5f;                 // compteur de distance atteint : ne traque plus ce joueur pendant 5 s (V0.7.33, avant : 2)
+    public const float CavalierHubIgnore = 2f;              // joueur traqué entré dans le Hub (ou perdu) : 2 s
     public const float CavalierStompMin = 6f, CavalierStompMax = 14f, CavalierStompDuration = 1.5f;
     public const float CavalierTurnBackChance = 0.2f;
     // GDD 12 (V0.6.11) : Cavalier_Immobilise seulement s'il a parcouru plus de 4 m depuis sa dernière immobilisation.
@@ -399,8 +400,9 @@ public static class GameRules
     // V0.7.32 (17.7) : zone du chien (Perso 9) et de la Carte Magnétique 2 ; caméra brouillée 2 secondes ; texte six fois plus grand que
     // "L.I.V." sur sa porte (trois fois dans le GDD, doublé ensuite).
     public const int SecretDogZone = 4;
-    // Chien à 5 m au plus de la caméra qu'il fixe.
+    // Chien à 5 m au plus de la caméra qu'il fixe. V0.7.33 (19, Note 02) : à 1 m (à l'horizontale) de l'objectif.
     public const float SecretDogMaxDistance = 5f;
+    public const float SecretDogDistance = 1f;
     public const float SecretDogBlur = 2f, SecretDogTextScale = 6f;
     // 15.3 (V0.7) : le cadavre de Tête de Cloche (Carte Magnétique 1) est sur le plus haut terrain de la Zone 3 atteignable
     // par un escalier ; une seconde après qu'on a pris la carte, sa tête, ses bras et ses jambes s'agitent et il crache des
@@ -429,8 +431,9 @@ public static class GameRules
     public static int NeutralGlyphId(int zone, int type) => zone * 100 + 50 + type;
     // V0.7.9 : glyphes sous boîtier de verre : 1 en Zone 1, 2 en Zone 2, tous à partir de la Zone 3.
     public static int BoxedGlyphs(int zone) => Mathf.Clamp(zone, 1, GlyphTypes);
-    // V0.6.13 : icônes de pattes au-dessus d'un glyphe, selon le nombre de joueurs en jeu (1 ; 2-3 ; 4-5 ; 6).
-    public static int GlyphPaws(int players) => players <= 1 ? 1 : players <= 3 ? 2 : players <= 5 ? 3 : 4;
+    // Icônes de pattes au-dessus d'un glyphe, selon le nombre de joueurs en jeu (chapitre 18.1, V0.7.33 : 1 ; 2-4 ; 5-6, avant :
+    // 1 ; 2-3 ; 4-5 ; 6).
+    public static int GlyphPaws(int players) => players <= 1 ? 1 : players <= 4 ? 2 : 3;
     // Durée de l'ordre de chaque glyphe (immobile et accroupi, aller à la niche, aboyer).
     public static readonly float[] GlyphDuration = { 8f, 30f, 8f };   // V0.7.11 (avant : 10, 30, 10)
     public const float GlyphSitDelay = 3.5f;     // "Assis !" : assis au bout de 3,5 secondes, et jusqu'à la fin (V0.7.4)
@@ -443,8 +446,8 @@ public static class GameRules
     public const int MaxSuperMoundsPerZone = 16;
     public static int SuperMoundsInZone(int zone) => Mathf.Min(MaxSuperMoundsPerZone, 6 + zone * 2);
     public const float SuperMoundScale = 1.4f, SuperMoundClearance = 0.4f;
-    // Traces de pattes : le même nombre que les icônes des glyphes neutres (chapitre 16.1, Calcul des Icônes).
-    public static int SuperMoundPaws(int players) => GlyphPaws(players);
+    // Traces de pattes (chapitre 18.1, Calcul des Icônes, V0.7.33 : leur propre barème, 1 ; 2-5 ; 6, avant : celui des glyphes).
+    public static int SuperMoundPaws(int players) => players <= 1 ? 1 : players <= 5 ? 2 : 3;
     // Objet déterré (chances d'apparition).
     // V0.7.11 : peluches 20 / 15 / 10 / 5 %, puis 6,25 % pour chacun des huit objets (le "Ballon" du tableau est la Super Balle).
     public static readonly (ItemType type, float chance)[] SuperMoundLoot =

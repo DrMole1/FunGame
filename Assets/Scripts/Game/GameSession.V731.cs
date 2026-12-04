@@ -72,6 +72,8 @@ public partial class GameSession
     void GainSatchel()
     {
         satchelPendingUntil = 0f;
+        // V0.7.33 (14) : son Sacoche, entendu par ce joueur seulement.
+        if (!status.HasSatchel) GameAudio.Play2D("sacoche", 1f);
         status.SetSatchel(true);
         Controls.NotifyChanged();
     }

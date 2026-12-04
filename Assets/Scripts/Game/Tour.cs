@@ -514,6 +514,12 @@ public class Tour : Entity
     float eyeLevel, eyeShown = -1f;
     readonly List<Material> eyeMaterials = new List<Material>();
 
+    // V0.7.33 : les copies de matériaux propres à cette Tour (yeux) partent avec elle.
+    void OnDestroy()
+    {
+        foreach (var m in eyeMaterials) if (m != null) Destroy(m);
+    }
+
     void ShowEyes()
     {
         eyeShown = eyeLevel;

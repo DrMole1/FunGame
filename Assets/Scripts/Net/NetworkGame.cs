@@ -678,6 +678,8 @@ public class NetworkGame : MonoBehaviour
         "P|" + id + "|" + info.name + "|" + F(info.hue) + "|" + info.character + "|" + info.slot;
     public static Color HueColor(float hue) => Color.HSVToRGB(hue, 0.6f, 0.95f);
     public static string F(float v) => v.ToString("0.###", Inv);
+    // V0.7.33 : au centimètre près (positions des entités, envoyées 20 fois par seconde).
+    public static string F2(float v) => v.ToString("0.##", Inv);
     public static float P(string s) => float.TryParse(s, NumberStyles.Float, Inv, out float v) ? v : 0f;
     public static int I(string s) => int.TryParse(s, NumberStyles.Integer, Inv, out int v) ? v : 0;
     public static double D(string s) => double.TryParse(s, NumberStyles.Float, Inv, out double v) ? v : 0.0;

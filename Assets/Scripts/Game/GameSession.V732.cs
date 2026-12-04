@@ -106,7 +106,8 @@ public partial class GameSession
         if (dogState == DogPresent)
         {
             ClearDogObjects();
-            dogObject = SecretDog.Create(dogPos, dogYaw);
+            // V0.7.33 (Note 02) : il lève ou baisse la tête pour regarder l'objectif droit dans les yeux.
+            dogObject = SecretDog.Create(dogPos, dogYaw, DogCameraLens(out Vector3 lens) ? lens : (Vector3?)null);
         }
         else if (dogState == DogFound)
         {
@@ -132,12 +133,12 @@ public partial class GameSession
         var eyes = ChooseFeedEyes(zone.root.GetComponentsInChildren<Eye>(true), GameRules.SecretDogZone);
         var rnd = new System.Random();
         Shuffle(eyes, rnd);
-        // Toujours à moins de 5 m de la caméra. D'abord bien cadré (caméra basse, chien proche du centre), puis entier dans le champ,
-        // enfin, à défaut, au moins la tête.
-        for (int pass = 0; pass < 3; pass++)
+        // V0.7.33 (Note 02) : à 1 m de l'objectif. D'abord bien cadré (caméra basse, chien proche du centre), puis entier dans le
+        // champ, puis au moins la tête ; enfin, à défaut, n'importe quelle caméra qui le voit (le secret reste toujours possible).
+        for (int pass = 0; pass < 4; pass++)
         foreach (var eye in eyes)
-            for (float d = 2f; d <= GameRules.SecretDogMaxDistance; d += 0.25f)
             {
+                float d = GameRules.SecretDogDistance;
                 Vector3 cam = eye.position + eye.forward * (0.45f * eye.lossyScale.x);
                 Vector3 flat = new Vector3(eye.forward.x, 0f, eye.forward.z);
                 if (flat.sqrMagnitude < 0.2f) continue;
@@ -150,7 +151,7 @@ public partial class GameSession
                 if (node < 0 || Vector3.Distance(zone.nav.Position(node), p) > 0.6f || WorldBuilder.IsInHub(p)) continue;
                 // Tout entier dans le champ de la caméra, sans rien devant.
                 if (pass == 0 && (Vector3.Angle(eye.forward, head - cam) > 14f || Mathf.Abs(head.y - cam.y) > 1.6f)) continue;
-                if (Vector3.Angle(eye.forward, head - cam) > (pass < 2 ? 30f : 35f) || pass < 2 && Vector3.Angle(eye.forward, p + Vector3.up * 0.3f - cam) > 36f) continue;
+                if (pass < 3 && (Vector3.Angle(eye.forward, head - cam) > (pass < 2 ? 30f : 35f) || pass < 2 && Vector3.Angle(eye.forward, p + Vector3.up * 0.3f - cam) > 36f)) continue;
                 if (Physics.Linecast(cam, head, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
                 if (Physics.CheckSphere(p + Vector3.up * 0.8f, 0.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
                 if (!FindTextWall(p, out Vector3 wall, out float yaw)) continue;
@@ -161,6 +162,29 @@ public partial class GameSession
                 return true;
             }
         return false;
+    }
+
+    // Objectif de la caméra que fixe le chien : celle de la zone 4 qui se trouve devant lui, à 1 m (chez chacun, d'après sa place).
+    bool DogCameraLens(out Vector3 lens)
+    {
+        lens = Vector3.zero;
+        WorldBuilder.ZoneRefs zone = null;
+        foreach (var z in zones) if (z.index == GameRules.SecretDogZone && z.root != null) zone = z;
+        if (zone == null) return false;
+        Vector3 ahead = dogPos + Quaternion.Euler(0f, dogYaw, 0f) * Vector3.forward * GameRules.SecretDogDistance;
+        float best = 1.5f;
+        bool found = false;
+        foreach (var eye in zone.root.GetComponentsInChildren<Eye>(true))
+        {
+            Transform t = eye.transform;
+            Vector3 cam = t.position + t.forward * (0.45f * t.lossyScale.x);
+            float d = new Vector2(cam.x - ahead.x, cam.z - ahead.z).magnitude;
+            if (d >= best) continue;
+            best = d;
+            lens = cam;
+            found = true;
+        }
+        return found;
     }
 
     // Mur plat le plus proche (texte de 1,6 m sur 1 m), à moins de 8 m du chien.

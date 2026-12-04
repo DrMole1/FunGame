@@ -6,7 +6,15 @@ public class SecretDog : MonoBehaviour
 {
     const float Height = 1.8f;
 
-    public static GameObject Create(Vector3 pos, float yaw)
+    // V0.7.33 (19, Note 02) : un os de tête ajouté au maillage (modèle sans squelette) : tout ce qui est au-dessus du cou le suit,
+    // avec une transition douce au niveau du cou. Hauteurs en fraction de la taille du chien (pieds à 0, tête à Height).
+    const float NeckLow = 0.755f, NeckHigh = 0.817f, NeckPivotY = 0.8f, NeckPivotZ = -0.05f;
+    // Au repos, le modèle lève la tête : son regard monte d'environ 37° au-dessus de l'horizontale. Ses yeux sont un peu au-dessus
+    // et en avant du pivot du cou.
+    const float RestGazeUp = 37f;
+    static readonly Vector3 EyesFromPivot = new Vector3(0f, 0.16f, 0.1f);
+
+    public static GameObject Create(Vector3 pos, float yaw, Vector3? lookAt = null)
     {
         var go = new GameObject("ChienSecret");
         go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
@@ -18,7 +26,69 @@ public class SecretDog : MonoBehaviour
         b = GameArt.LocalBounds(go.transform);
         m.transform.localPosition -= new Vector3(b.center.x, b.min.y, b.center.z);
         foreach (var c in go.GetComponentsInChildren<Collider>()) Destroy(c);
+        Transform head = AddHeadBone(go.transform);
+        if (head != null && lookAt.HasValue) LookAt(go.transform, head, lookAt.Value);
         return go;
+    }
+
+    // Remplace chaque MeshRenderer du modèle par un SkinnedMeshRenderer à deux os : le corps (la racine) et la tête.
+    static Transform AddHeadBone(Transform root)
+    {
+        var head = new GameObject("Tete").transform;
+        head.SetParent(root, false);
+        head.localPosition = new Vector3(0f, NeckPivotY * Height, NeckPivotZ);
+        bool any = false;
+        foreach (var mf in root.GetComponentsInChildren<MeshFilter>())
+        {
+            var mr = mf.GetComponent<MeshRenderer>();
+            Mesh src = mf.sharedMesh;
+            if (mr == null || src == null || !src.isReadable) continue;
+            var mesh = Instantiate(src);
+            mesh.name = src.name + " (tete)";
+            Vector3[] v = mesh.vertices;
+            var weights = new BoneWeight[v.Length];
+            for (int i = 0; i < v.Length; i++)
+            {
+                float y = root.InverseTransformPoint(mf.transform.TransformPoint(v[i])).y / Height;
+                float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(NeckLow, NeckHigh, y));
+                weights[i] = new BoneWeight { boneIndex0 = 1, weight0 = w, boneIndex1 = 0, weight1 = 1f - w };
+            }
+            mesh.boneWeights = weights;
+            var skin = new GameObject("Peau").transform;
+            skin.SetParent(mf.transform, false);
+            mesh.bindposes = new[] { root.worldToLocalMatrix * skin.localToWorldMatrix, head.worldToLocalMatrix * skin.localToWorldMatrix };
+            var smr = skin.gameObject.AddComponent<SkinnedMeshRenderer>();
+            smr.sharedMesh = mesh;
+            smr.sharedMaterials = mr.sharedMaterials;
+            smr.bones = new[] { root, head };
+            smr.rootBone = root;
+            smr.shadowCastingMode = mr.shadowCastingMode;
+            smr.receiveShadows = mr.receiveShadows;
+            // Marge pour la tête inclinée (les limites ne sont pas recalculées).
+            Bounds lb = mesh.bounds;
+            lb.Expand(0.6f);
+            smr.localBounds = lb;
+            mr.enabled = false;
+            any = true;
+        }
+        if (!any) { Destroy(head.gameObject); return null; }
+        return head;
+    }
+
+    // Incline la tête (vers le haut ou le bas) pour que les yeux fixent le point donné.
+    static void LookAt(Transform root, Transform head, Vector3 target)
+    {
+        Vector3 local = root.InverseTransformPoint(target);
+        // Yeux une fois la tête inclinée : on affine en deux passes (ils bougent un peu avec l'inclinaison).
+        float pitch = 0f;
+        for (int k = 0; k < 2; k++)
+        {
+            Vector3 eyes = head.localPosition + Quaternion.Euler(pitch, 0f, 0f) * EyesFromPivot;
+            Vector3 d = local - eyes;
+            float down = Mathf.Atan2(-d.y, Mathf.Max(0.05f, new Vector2(d.x, d.z).magnitude)) * Mathf.Rad2Deg;
+            pitch = Mathf.Clamp(RestGazeUp + down, -10f, 85f);
+        }
+        head.localRotation = Quaternion.Euler(pitch, 0f, 0f);
     }
 
     public static GameObject CreateText(Vector3 pos, float yaw)
@@ -139,7 +209,8 @@ public class FallingPortrait : MonoBehaviour
         transform.localRotation = Quaternion.Slerp(restRot, fallenRot, k);
         if (k < 1f) return;
         landed = true;
-        GameAudio.Play3D("door_push", transform.position, 1f, 20f, 0.05f, 0.7f);
+        // V0.7.33 (19, Note 01) : Simple_Hit, et aucun autre son.
+        GameAudio.Play3D("simple_hit", transform.position, 1f, 20f, 0.05f);
     }
 
     void OnDestroy()

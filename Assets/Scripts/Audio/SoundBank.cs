@@ -63,6 +63,8 @@ public static class SoundBank
         "pion_roll", "pion_rally",
         // V0.7.32 (14) : Cloches Améliorées (enregistrés seulement).
         "cloche_wing", "cloche_spring", "cloche_combat", "cloche_punch",
+        // V0.7.33 (14) : portrait de Pavlov qui touche le sol, Sacoche utilisée (enregistrés seulement).
+        "simple_hit", "sacoche",
     };
 
     // Synthèse des sons étalée sur les premières images : le jeu ne se fige pas au lancement. Un son demandé avant son tour est

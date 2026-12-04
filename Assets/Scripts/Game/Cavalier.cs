@@ -100,7 +100,7 @@ public class Cavalier : Entity
             case State.Chase:
             {
                 // Le joueur traqué rentre dans le Hub (ou meurt) : il abandonne.
-                if (!Valid(target)) { StopChase(); break; }
+                if (!Valid(target)) { StopChase(GameRules.CavalierHubIgnore); break; }
                 if (InReach(target, GameRules.CavalierHitDistance)) { BeginStrike(); break; }
                 bool watched = Watched && ClearLine(transform.position + Vector3.up * EyeHeight, target.Position + Vector3.up * 0.4f);
                 if (watched)
@@ -125,7 +125,7 @@ public class Cavalier : Entity
                 float moved = Horizontal(transform.position - lastPos).magnitude;
                 chased += moved;
                 sinceFreeze += moved;
-                if (chased >= GameRules.CavalierChaseDistance) StopChase();
+                if (chased >= GameRules.CavalierChaseDistance) StopChase(GameRules.CavalierIgnore);
                 break;
             }
 
@@ -137,7 +137,7 @@ public class Cavalier : Entity
                     struck = true;
                     if (target != null && target.Alive) Host?.Hit(this, TargetId, GameRules.CavalierDamage, 0f);
                 }
-                if (stateTimer >= StrikeDuration) StopChase(false);
+                if (stateTimer >= StrikeDuration) StopChase(0f);
                 break;
         }
         lastPos = transform.position;
@@ -170,10 +170,11 @@ public class Cavalier : Entity
         Host?.Immobilize(this, TargetId, StrikeDuration);
     }
 
-    // Retour "en recherche" ; après un abandon, 2 secondes sans pouvoir traquer ce joueur.
-    void StopChase(bool ignore = true)
+    // Retour "en recherche" ; après un abandon, quelques secondes sans pouvoir traquer ce joueur (V0.7.33 : 5 s au bout des 45 m,
+    // 2 s quand il entre dans le Hub).
+    void StopChase(float ignore)
     {
-        if (ignore && !string.IsNullOrEmpty(TargetId)) ignoreUntil[TargetId] = Time.time + GameRules.CavalierIgnore;
+        if (ignore > 0f && !string.IsNullOrEmpty(TargetId)) ignoreUntil[TargetId] = Time.time + ignore;
         Current = State.Walk;
         stateTimer = 0f;
         TargetId = "";

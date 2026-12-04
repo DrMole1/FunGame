@@ -64,14 +64,22 @@ var PeerNetLib = {
       }
     },
 
+    // V0.7.33 : au-delà de ce volume en attente d'envoi, un message rapide est jeté plutôt qu'empilé : le suivant le
+    // remplace. Sans cette limite, une connexion montante saturée allonge la file, et le retard des autres joueurs ne
+    // cesse de croître.
+    fastBacklog: 16384,
+
     // Envoi non fiable si le canal rapide est ouvert, sinon par la connexion fiable.
     sendFast: function (to, msg) {
       var ch = PN.fast[to];
       if (ch && ch.readyState === 'open') {
+        if (ch.bufferedAmount > PN.fastBacklog) return;
         try { ch.send(msg); return; } catch (e) {}
       }
       var c = PN.conns[to];
-      if (c && c.open) c.send(msg);
+      if (!c || !c.open) return;
+      if (c.dataChannel && c.dataChannel.bufferedAmount > PN.fastBacklog) return;
+      c.send(msg);
     },
 
     setup: function (conn) {

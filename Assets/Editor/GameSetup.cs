@@ -182,6 +182,9 @@ public static class GameSetup
         ("cloche_combat", "Assets/Sounds/Cloche_Combat.wav"),
         // Coup de poing de la Cloche de Combat (à la place de Shotgun).
         ("cloche_punch", "Assets/Sounds/Cloche_Coup.wav"),
+        // V0.7.33 : portrait de Pavlov qui touche le sol (Simple_Hit), Sacoche utilisée (joueur concerné seulement).
+        ("simple_hit", "Assets/Sounds/Simple_Hit.wav"),
+        ("sacoche", "Assets/Sounds/Sacoche.wav"),
     };
 
     internal static void CreateSounds()

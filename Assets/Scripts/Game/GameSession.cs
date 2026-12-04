@@ -1955,6 +1955,12 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         watching.Clear();
         pendingSteals.Clear();
         lastEntityTime = double.NegativeInfinity;
+        // V0.7.33 : entités cachées (clients) et suivi des envois par joueur (hôte).
+        foreach (var d in lingering.Values) if (d != null) Destroy(d.gameObject);
+        lingering.Clear();
+        lingerHideAt.Clear();
+        removedEntities.Clear();
+        sentExtras.Clear();
     }
 
     // Copies réutilisées d'une image à l'autre (les entités peuvent apparaître ou disparaître pendant le parcours).
@@ -1988,20 +1994,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         if (entityTimer < EntitySyncInterval) return;
         // Rythme régulier : le temps en trop est reporté sur l'envoi suivant.
         entityTimer = Mathf.Min(entityTimer - EntitySyncInterval, EntitySyncInterval);
-        var sb = new StringBuilder("EN|").Append(NetworkGame.Clock()).Append('|');
-        bool first = true;
-        foreach (var d in entities.Values)
-        {
-            // En veille : plus rien n'est envoyé (les autres joueurs la retirent jusqu'à son réveil).
-            if (d == null || InStandby(d)) continue;
-            if (!first) sb.Append(';');
-            first = false;
-            Vector3 p = d.transform.position;
-            sb.Append(d.Id).Append(',').Append((int)d.Kind).Append(',').Append(NetworkGame.F(p.x)).Append(',').Append(NetworkGame.F(p.y))
-              .Append(',').Append(NetworkGame.F(p.z)).Append(',').Append(NetworkGame.F(d.transform.eulerAngles.y)).Append(',').Append(d.NetState)
-              .Append(',').Append(d.TargetId).Append(',').Append(d.Pulse).Append(',').Append(d.Extra);
-        }
-        PeerNet.BroadcastFast(sb.ToString());
+        // V0.7.33 : un message par joueur, avec les seules entités de sa zone (cf. SendEntityStates).
+        SendEntityStates();
     }
 
     void UpdateEntities()
@@ -2931,6 +2925,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     public void OnPlayerLeft(string id, string playerName)
     {
         ForgetCollarsOf(id);
+        ForgetEntitySync(id);
         if (net.IsHost)
         {
             Log("Le sujet {0} est déconnecté.", playerName);
@@ -3825,57 +3820,6 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         }
     }
 
-    // Clients : création, mise à jour et disparition des entités d'après l'état de l'hôte.
-    readonly HashSet<int> seenEntities = new HashSet<int>();
-    double lastEntityTime = double.NegativeInfinity;
-
-    void ReceiveEntities(double time, string data)
-    {
-        if (zones.Count == 0) return;
-        // Canal non ordonné : un état plus ancien que le dernier reçu ne doit pas recréer ni reculer une entité.
-        if (time <= lastEntityTime) return;
-        lastEntityTime = time;
-        seenEntities.Clear();
-        foreach (string entry in data.Split(';'))
-        {
-            string[] p = entry.Split(',');
-            if (p.Length < 10) continue;
-            int id = NetworkGame.I(p[0]);
-            var kind = (EntityKind)Mathf.Clamp(NetworkGame.I(p[1]), (int)EntityKind.Dame, (int)EntityKind.TeteDeCloche);
-            var pos = new Vector3(NetworkGame.P(p[2]), NetworkGame.P(p[3]), NetworkGame.P(p[4]));
-            float yaw = NetworkGame.P(p[5]);
-            seenEntities.Add(id);
-            if (!entities.TryGetValue(id, out var e) || e == null || e.Kind != kind)
-            {
-                if (e != null) Destroy(e.gameObject);
-                entities[id] = e = CreateEntity(kind, id, pos, yaw);
-            }
-            e.SetNetState(time, pos, yaw, (byte)Mathf.Clamp(NetworkGame.I(p[6]), 0, 255), p[7], NetworkGame.I(p[8]), p[9]);
-        }
-        var gone = new List<int>();
-        foreach (int id in entities.Keys) if (!seenEntities.Contains(id)) gone.Add(id);
-        foreach (int id in gone)
-        {
-            // V0.6.13 : gardée un instant, le temps qu'un éventuel message d'éclatement (EX) arrive sur l'autre canal.
-            if (entities[id] != null)
-            {
-                lingering[id] = entities[id];
-                Destroy(entities[id].gameObject, LingerSeconds);
-            }
-            entities.Remove(id);
-            watching.Remove(id);
-        }
-        if (lingering.Count > 0)
-        {
-            var dead = new List<int>();
-            foreach (var kv in lingering) if (kv.Value == null) dead.Add(kv.Key);
-            foreach (int id in dead) lingering.Remove(id);
-        }
-    }
-
-    // Entités disparues de l'état de l'hôte, encore affichées un court instant (clients).
-    readonly Dictionary<int, Entity> lingering = new Dictionary<int, Entity>();
-    const float LingerSeconds = 0.35f;
 
     bool IsDeadForHost(string id)
     {

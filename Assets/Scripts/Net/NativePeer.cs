@@ -20,6 +20,8 @@ public class NativePeer : MonoBehaviour
 {
     const string ServerHost = "0.peerjs.com", ServerKey = "peerjs", PeerJsVersion = "1.5.4";
     const float HeartbeatInterval = 5f;
+    // V0.7.33 : volume en attente au-delà duquel un message rapide est jeté (même limite que PeerNet.jslib).
+    const ulong FastBacklog = 16384;
 
     class Conn
     {
@@ -476,9 +478,12 @@ public class NativePeer : MonoBehaviour
         if (c.closed) return;
         if (c.fast != null && c.fast.ReadyState == RTCDataChannelState.Open)
         {
+            // V0.7.33 : file d'envoi trop longue (connexion saturée) : le message est jeté, le suivant le remplace.
+            if (c.fast.BufferedAmount > FastBacklog) return;
             Count(msg);
             try { c.fast.Send(msg); return; } catch { }
         }
+        if (c.dc != null && c.dc.BufferedAmount > FastBacklog) return;
         SendReliable(c, msg);
     }
 
