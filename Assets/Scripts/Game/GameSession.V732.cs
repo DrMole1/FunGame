@@ -133,6 +133,7 @@ public partial class GameSession
         var eyes = ChooseFeedEyes(zone.root.GetComponentsInChildren<Eye>(true), GameRules.SecretDogZone);
         var rnd = new System.Random();
         Shuffle(eyes, rnd);
+        var clutter = SmallDecor(zone.root);
         // V0.7.33 (Note 02) : à 1 m de l'objectif. D'abord bien cadré (caméra basse, chien proche du centre), puis entier dans le
         // champ, puis au moins la tête ; enfin, à défaut, n'importe quelle caméra qui le voit (le secret reste toujours possible).
         for (int pass = 0; pass < 4; pass++)
@@ -154,7 +155,7 @@ public partial class GameSession
                 if (pass < 3 && (Vector3.Angle(eye.forward, head - cam) > (pass < 2 ? 30f : 35f) || pass < 2 && Vector3.Angle(eye.forward, p + Vector3.up * 0.3f - cam) > 36f)) continue;
                 if (Physics.Linecast(cam, head, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
                 if (Physics.CheckSphere(p + Vector3.up * 0.8f, 0.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
-                if (!FindTextWall(p, out Vector3 wall, out float yaw)) continue;
+                if (!FindTextWall(p, clutter, out Vector3 wall, out float yaw)) continue;
                 dogPos = p;
                 dogYaw = Quaternion.LookRotation(-flat).eulerAngles.y;
                 dogTextPos = wall;
@@ -188,7 +189,8 @@ public partial class GameSession
     }
 
     // Mur plat le plus proche (texte de 1,6 m sur 1 m), à moins de 8 m du chien.
-    static bool FindTextWall(Vector3 p, out Vector3 at, out float yaw)
+    // V0.7.34 : rien devant le texte ni sur lui : ni œil (caméra) ni son blanc, ni colonne, pilier ou objet (avec ou sans collision).
+    static bool FindTextWall(Vector3 p, List<Bounds> clutter, out Vector3 at, out float yaw)
     {
         at = p;
         yaw = 0f;
@@ -206,12 +208,58 @@ public partial class GameSession
                     Vector3 o = hit.point + n * 0.25f + side * (i * 0.3f) + Vector3.up * (j * 0.28f);
                     flat = Physics.Raycast(o, -n, out RaycastHit h, 0.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && Mathf.Abs(h.distance - 0.25f) < 0.04f;
                 }
-            if (!flat) continue;
+            if (!flat || TextBlocked(hit.point, n, clutter)) continue;
             best = hit.distance;
             at = hit.point + n * 0.015f;
             yaw = Quaternion.LookRotation(-n).eulerAngles.y;
         }
         return best < 8f;
+    }
+
+    // Espace devant le texte (un peu plus large que l'image, jusqu'à TextClearDepth du mur) : aucune collision, et aucun petit
+    // décor sans collision (les yeux n'en ont pas) dont la boîte y entre ou touche le mur sous le texte.
+    const float TextClearHalfWidth = 1.2f, TextClearHalfHeight = 0.85f, TextClearDepth = 1.2f;
+
+    static bool TextBlocked(Vector3 wallPoint, Vector3 n, List<Bounds> clutter)
+    {
+        Quaternion rot = Quaternion.LookRotation(n);
+        Vector3 half = new Vector3(TextClearHalfWidth, TextClearHalfHeight, TextClearDepth * 0.5f);
+        // Collisions : la boîte commence à 3 cm du mur (le mur lui-même n'y entre pas).
+        Vector3 c = wallPoint + n * (0.03f + TextClearDepth * 0.5f);
+        if (Physics.CheckBox(c, new Vector3(half.x, half.y, half.z - 0.015f), rot, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return true;
+        // Décor : la boîte part du mur même (un œil y est à moitié enfoncé).
+        Vector3 c2 = wallPoint + n * (TextClearDepth * 0.5f - 0.05f);
+        Vector3 ax = rot * Vector3.right, ay = Vector3.up, az = n;
+        foreach (var b in clutter)
+        {
+            Vector3 d = b.center - c2, e = b.extents;
+            // Axes du panneau...
+            if (Mathf.Abs(Vector3.Dot(d, ax)) > half.x + Mathf.Abs(ax.x) * e.x + Mathf.Abs(ax.z) * e.z) continue;
+            if (Mathf.Abs(d.y) > half.y + e.y) continue;
+            if (Mathf.Abs(Vector3.Dot(d, az)) > half.z + 0.05f + Mathf.Abs(az.x) * e.x + Mathf.Abs(az.z) * e.z) continue;
+            // ... et axes du monde.
+            Vector3 w = new Vector3(Mathf.Abs(ax.x) * half.x + Mathf.Abs(az.x) * (half.z + 0.05f), half.y, Mathf.Abs(ax.z) * half.x + Mathf.Abs(az.z) * (half.z + 0.05f));
+            if (Mathf.Abs(d.x) > w.x + e.x || Mathf.Abs(d.z) > w.z + e.z) continue;
+            return true;
+        }
+        return false;
+    }
+
+    // Petits éléments de décor de la zone (les grands maillages fusionnés des murs, sols et plafonds sont écartés).
+    static List<Bounds> SmallDecor(GameObject root)
+    {
+        var list = new List<Bounds>();
+        foreach (var r in root.GetComponentsInChildren<Renderer>())
+        {
+            if (!r.enabled || r is ParticleSystemRenderer) continue;
+            // Avec sa propre collision : vu par Physics.CheckBox (qui épargne le mur portant le texte).
+            var col = r.GetComponent<Collider>();
+            if (col != null && col.enabled && !col.isTrigger) continue;
+            Bounds b = r.bounds;
+            if (b.size.x > 3f || b.size.z > 3f || b.size.y > 4f) continue;
+            list.Add(b);
+        }
+        return list;
     }
 
     // ---------- Cloches Améliorées (hôte) ----------

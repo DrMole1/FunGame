@@ -65,6 +65,8 @@ public static class SoundBank
         "cloche_wing", "cloche_spring", "cloche_combat", "cloche_punch",
         // V0.7.33 (14) : portrait de Pavlov qui touche le sol, Sacoche utilisée (enregistrés seulement).
         "simple_hit", "sacoche",
+        // V0.7.34 : Peluche Singe du Bureau L.I.V. ramassée (enregistré seulement).
+        "verre_brise",
     };
 
     // Synthèse des sons étalée sur les premières images : le jeu ne se fige pas au lancement. Un son demandé avant son tour est

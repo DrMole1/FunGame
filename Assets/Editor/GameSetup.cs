@@ -185,6 +185,8 @@ public static class GameSetup
         // V0.7.33 : portrait de Pavlov qui touche le sol (Simple_Hit), Sacoche utilisée (joueur concerné seulement).
         ("simple_hit", "Assets/Sounds/Simple_Hit.wav"),
         ("sacoche", "Assets/Sounds/Sacoche.wav"),
+        // V0.7.34 : Peluche Singe du Bureau L.I.V. ramassée (verre brisé, la lumière du Bureau s'éteint).
+        ("verre_brise", "Assets/Sounds/Verre_Brise.wav"),
     };
 
     internal static void CreateSounds()

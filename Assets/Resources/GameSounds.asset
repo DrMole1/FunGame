@@ -161,3 +161,5 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: d3b74f7d8d75d594a93b684f8398fba9, type: 3}
   - key: sacoche
     clip: {fileID: 8300000, guid: 98fd103dcfbc7b0419feebeebb26bd7a, type: 3}
+  - key: verre_brise
+    clip: {fileID: 8300000, guid: 81be529c168c9a2409b59f37ad0e46cb, type: 3}

@@ -8,6 +8,8 @@ using UnityEngine;
 // - Bureau L.I.V. : murs de béton gris, plancher de lattes, plinthes du Vestiaire, plafond de béton plus clair, plus de néon : une
 //   ampoule qui se balance (celle des Blockhaus), lumière vacillante ; vieux bureau, papiers grisés au sol (Meshy), lampadaire des
 //   Blockhaus, portrait de Pavlov dans un cadre du Château, penché de 20° vers la droite (V0.7.27 : derrière le bureau, face à la porte).
+//   V0.7.34 (Note 01) : commode des Blockhaus et sa Peluche Singe à la place du lampadaire, images Bureau_LIV_03 à 05, porte-photo
+//   (photo de L.I.V.) et trois cloches décoratives sur le bureau ; Affiche au fond du Vestiaire.
 // - Vestiaire : néons éteints, qui clignotent par moments (DeadNeon). Au Bouton Rouge, les costumes vides des skins choisis par les
 //   joueurs disparaissent, et une piste de sang va de l'Ascenseur jusque sous l'un d'eux (même tirage chez tous : graine de la partie).
 public static partial class ControlWing
@@ -219,7 +221,13 @@ public static partial class ControlWing
         var rnd = new System.Random(1989);
         // Plus de néon : une ampoule nue qui se balance au plafond, à la lumière vacillante.
         var bulb = WorldBuilder.AddBulb(office, office.TransformPoint(new Vector3(cx, h, z)), rnd, true);
-        if (bulb != null) bulb.IgnoreCurfew = true;
+        if (bulb != null)
+        {
+            bulb.IgnoreCurfew = true;
+            // V0.7.34 : éteinte (lumière et filament) une fois la Peluche Singe de la commode ramassée.
+            bulb.Gate = () => !GameSession.LivOfficeDark;
+        }
+        OfficeBulb = bulb != null ? bulb.transform : null;
 
         // Vieux bureau (Meshy), tiroirs vers le mur du fond, et sa chaise, reculée et de travers.
         float dx = x1 - 1.9f;
@@ -249,23 +257,9 @@ public static partial class ControlWing
         // juste devant la plinthe (avant : un classeur fait de deux cubes).
         Lockers.Build(office, new Vector3(x0 + OfficeLockerX, 0f, zn - 0.12f - 0.01f - Lockers.Depth), Vector3.back, box, -1, OfficeLockerAjar);
 
-        // Lampadaire des Blockhaus, dans l'angle nord-est, sa lumière chaude sous l'abat-jour.
-        var lamp = GameArt.SpawnModelFloor("Luminaire", office, 1.7f);
-        if (lamp != null)
-        {
-            lamp.transform.localPosition = new Vector3(x1 - 0.55f, 0f, zn - 0.55f);
-            lamp.transform.localRotation = Quaternion.Euler(0f, 200f, 0f);
-            foreach (var c in lamp.GetComponentsInChildren<Collider>()) Object.Destroy(c);
-            box(new Vector3(x1 - 0.55f, 0.85f, zn - 0.55f), new Vector3(0.4f, 1.7f, 0.4f));
-            var l = new GameObject("LumiereLampadaire").AddComponent<Light>();
-            l.transform.SetParent(lamp.transform, false);
-            l.transform.localPosition = Vector3.up * (GameArt.LocalBounds(lamp.transform).size.y * 0.8f);
-            l.type = LightType.Point;
-            l.color = new Color(1f, 0.86f, 0.66f);
-            l.intensity = 0.55f;
-            l.range = 4.5f;
-            l.shadows = LightShadows.None;
-        }
+        // V0.7.34 (Note 01) : plus de lampadaire ; à sa place, dans l'angle nord-est, la commode des Blockhaus, dos au mur du fond,
+        // tournée vers la porte. Une Peluche Singe est posée dessus (par l'hôte, au début de la partie : CommodeTop).
+        Bounds commode = BuildCommode(office, x1, zn, box);
 
         // V0.7.31 (17.3) : chien empaillé sur sa plinthe noire, dans l'angle derrière le bureau (en face du lampadaire).
         BuildStuffedDog(office, new Vector3(x1 - 0.86f, 0f, zs + 0.86f), box);
@@ -276,19 +270,178 @@ public static partial class ControlWing
         {
             new Rect(chair.localPosition.x - 0.35f, chair.localPosition.z - 0.35f, 0.7f, 0.7f),
             new Rect(x0 + OfficeLockerX - 1f, zn - 0.8f, 2f, 0.8f),
-            new Rect(x1 - 0.85f, zn - 0.85f, 0.85f, 0.85f),
+            new Rect(commode.min.x - 0.1f, commode.min.z - 0.1f, commode.size.x + 0.1f, commode.size.z + 0.1f),
             new Rect(x1 - 1.4f, zs, 1.4f, 1.4f),
         };
         if (desk != null) avoid.Add(new Rect(deskBounds.min.x - 0.05f, deskBounds.min.z - 0.05f, deskBounds.size.x + 0.1f, deskBounds.size.z + 0.1f));
         ScatterSheets(office, new Rect(x0, zs, x1 - x0, zn - zs), deskBounds, avoid, rnd);
 
-        // Portrait de Pavlov dans un cadre du Château, penché de 20° vers la droite. V0.7.27 (Note 10) : derrière le bureau, sur le
-        // mur du fond, en face de la porte (avant : au mur sud).
-        FallingPortrait.Attach(Portrait(office, new Vector3(x1, 1.75f, z), Vector3.left), GameSession.LivDoorPushed);
 
         // V0.7.32 (Note 02) : affiche Bureau_LIV_01 (à même le mur) et diplôme Bureau_LIV_02 (encadré), au mur sud.
         Poster(office, TableauxArt.Bureau01, new Vector3(cx - 1.2f, 1.75f, zs), Vector3.forward, 1.3f);
         Portrait(office, new Vector3(cx + 0.6f, 1.75f, zs), Vector3.forward, TableauxArt.Bureau02, "TableauDiplome", 0f, 1f, 0.8f);
+
+        // V0.7.34 (Note 01) : Bureau_LIV_04 derrière la commode, à côté du portrait de Pavlov (mur du fond), Bureau_LIV_05 au-dessus des
+        // casiers, Bureau_LIV_03 à côté de la porte, à hauteur des yeux (côté sud : la porte poussée s'ouvre côté nord).
+        // Bureau_LIV_04 : quatre fois la plus grande taille qui tenait entre la commode et le portrait (environ 3,1 x 2,3 m), derrière
+        // la Peluche Singe, à 0,2 m de l'angle nord (le portrait de Pavlov est décalé vers le sud pour lui laisser la place). Son bas est
+        // un peu plus haut que le plateau de la commode, son haut sous le plafond.
+        float portraitEdge = z + PortraitClearance, gap = commode.size.z > 0f ? commode.min.z - portraitEdge : 0.9f;
+        float liv04H = 4f * PosterHeightForWidth(TableauxArt.Bureau04, gap - 0.04f, 0.75f);
+        liv04H = Mathf.Min(liv04H, h - 0.4f);
+        float liv04W = TableauxArt.Bureau04 != null ? liv04H * ImageAspects.Of(TableauxArt.Bureau04) : liv04H;
+        float liv04Z = Mathf.Max(zs + 0.05f + liv04W * 0.5f, zn - Liv04FromCorner - liv04W * 0.5f);
+        float liv04Y = Mathf.Min((commode.size.y > 0f ? commode.max.y : 0.9f) + Liv04AboveCommode + liv04H * 0.5f, h - 0.1f - liv04H * 0.5f);
+        Poster(office, TableauxArt.Bureau04, new Vector3(x1, liv04Y, liv04Z), Vector3.left, liv04H);
+
+        // Portrait de Pavlov dans un cadre du Château, penché de 20° vers la droite, sur le mur du fond. V0.7.34 : décalé vers le sud
+        // pour laisser PortraitGap entre lui (cadre penché compris) et Bureau_LIV_04, et un peu plus haut (avant : face à la porte).
+        var portrait = Portrait(office, new Vector3(x1, PortraitWallHeight, z), Vector3.left);
+        if (portrait != null && portrait.childCount > 0)
+        {
+            Bounds pb = BoundsIn(office, portrait.gameObject);
+            // Bord de l'affiche, penchée de 1,5° (Poster) : ses coins débordent un peu.
+            float tilt = 1.5f * Mathf.Deg2Rad, posterEdge = liv04Z - (liv04W * 0.5f * Mathf.Cos(tilt) + liv04H * 0.5f * Mathf.Sin(tilt));
+            float shift = Mathf.Min(0f, posterEdge - PortraitGap - 0.01f - pb.max.z);
+            shift = Mathf.Max(shift, zs + 0.15f - pb.min.z);
+            portrait.localPosition += Vector3.forward * shift;
+        }
+        FallingPortrait.Attach(portrait, GameSession.LivDoorPushed);
+        float lockerTop = Lockers.Height + 0.15f;
+        Poster(office, TableauxArt.Bureau05, new Vector3(x0 + OfficeLockerX, lockerTop + 0.47f, zn), Vector3.back, 0.94f);
+        Poster(office, TableauxArt.Bureau03, new Vector3(x0, EyeHeight, z - OfficeDoorWidth * 0.5f - 0.55f), Vector3.right, 0.8f);
+
+        // V0.7.34 (Note 01) : sur le bureau, côté casiers, le porte-photo noir (Meshy) et la photo de L.I.V., tournée vers la chaise ;
+        // côté chien, trois cloches décoratives alignées, de la plus grande à la plus petite (simple décor : on ne les ramasse pas).
+        if (desk != null)
+        {
+            float top = deskBounds.max.y;
+            Vector3 frameAt = new Vector3(deskBounds.center.x - 0.15f, top, deskBounds.max.z - 0.28f);
+            Vector3 toChair = chair.localPosition - frameAt;
+            toChair.y = 0f;
+            PhotoFrame(office, frameAt, toChair);
+            float bz = deskBounds.min.z + 0.1f;
+            for (int k = 0; k < DeskBells.Length; k++)
+            {
+                float hgt = GameRules.BellHeight * DeskBells[k];
+                var bell = GameArt.SpawnModel("ClocheDecorative", office, hgt);
+                if (bell == null) break;
+                foreach (var c in bell.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+                bell.transform.localRotation = Quaternion.Euler(0f, 30f * k, 0f) * bell.transform.localRotation;
+                Bounds bb = BoundsIn(office, bell);
+                bell.transform.localPosition += new Vector3(deskBounds.center.x - 0.3f - bb.center.x, top - bb.min.y, bz - bb.min.z);
+                bz += bb.size.z + 0.06f;
+                bell.name = "ClocheDeBureau" + (k + 1);
+            }
+        }
+        VestiairePoster(parent);
+    }
+
+    // V0.7.34 : tailles des cloches du bureau (en fraction d'une vraie Cloche Décorative) : 1/5, puis de plus
+    // en plus petites, à faible écart.
+    const float Liv04FromCorner = 0.2f, Liv04AboveCommode = 0.18f;
+    // V0.7.34 : 0,8 m entre le portrait de Pavlov et Bureau_LIV_04 ; centre du portrait à 1,95 m (avant : 1,75 m).
+    const float PortraitGap = 0.8f, PortraitWallHeight = 1.95f;
+    static readonly float[] DeskBells = { 0.2f, 0.17f, 0.14f };
+    // Le portrait de Pavlov (penché de 20°) déborde d'environ 0,63 m de part et d'autre de son centre.
+    const float PortraitClearance = 0.66f, EyeHeight = 1.6f;
+    // Commode des Blockhaus : sa plus grande dimension (celle d'avant le volume doublé des appartements, pour laisser la place à
+    // Bureau_LIV_04 entre elle et le portrait).
+    const float OfficeCommodeSize = 1.4f;
+    public static Transform CommodeTop { get; private set; }
+    // Ampoule du Bureau (son du verre brisé).
+    public static Transform OfficeBulb { get; private set; }
+
+    static Bounds BuildCommode(Transform office, float x1, float zn, System.Action<Vector3, Vector3> box)
+    {
+        CommodeTop = null;
+        var commode = GameArt.SpawnModelFloor("Commode", office, OfficeCommodeSize);
+        if (commode == null) return new Bounds();
+        foreach (var c in commode.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        // Façade (+z du modèle) vers la porte (ouest), dos contre la plinthe du mur du fond, flanc contre celle du mur nord.
+        commode.transform.localRotation = Quaternion.LookRotation(Vector3.left);
+        Bounds b = BoundsIn(office, commode);
+        const float plinth = 0.12f + 0.01f;
+        commode.transform.localPosition += new Vector3(x1 - plinth - b.max.x, -b.min.y, zn - plinth - b.max.z);
+        b = BoundsIn(office, commode);
+        box(b.center, b.size);
+        CommodeTop = new GameObject("DessusCommode").transform;
+        CommodeTop.SetParent(office, false);
+        CommodeTop.localPosition = new Vector3(b.center.x, b.max.y, b.center.z);
+        CommodeTop.localRotation = Quaternion.LookRotation(Vector3.left);
+        return b;
+    }
+
+    // Largeur imposée : la hauteur qui la donne (au plus 'max').
+    static float PosterHeightForWidth(Texture2D image, float width, float max) =>
+        image == null ? max : Mathf.Min(max, Mathf.Max(0.2f, width) / ImageAspects.Of(image));
+
+    // Porte-photo noir (Meshy, sinon en primitives) sur son chevalet, la photo de L.I.V. dans le cadre, face à 'facing'.
+    const float PhotoFrameHeight = 0.26f;
+    static void PhotoFrame(Transform parent, Vector3 foot, Vector3 facing)
+    {
+        var pivot = new GameObject("PortePhoto").transform;
+        pivot.SetParent(parent, false);
+        pivot.localPosition = foot;
+        pivot.localRotation = Quaternion.LookRotation(facing.sqrMagnitude > 1e-4f ? facing.normalized : Vector3.right);
+        Texture2D photo = TableauxArt.PhotoLiv;
+        var model = GameArt.SpawnModel("PortePhoto", pivot, PhotoFrameHeight);
+        Vector3 center;
+        float w, h, lean;
+        if (model != null)
+        {
+            foreach (var c in model.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            model.transform.localRotation = Quaternion.Euler(0f, PhotoFrameModelYaw, 0f) * model.transform.localRotation;
+            Bounds b = BoundsIn(pivot, model);
+            model.transform.localPosition -= new Vector3(b.center.x, b.min.y, b.center.z);
+            // Ouverture du cadre (mesurée sur le modèle) : la photo s'y loge, inclinée comme lui.
+            center = new Vector3(0f, PhotoFrameHeight * PhotoOpeningCenterY, PhotoFrameHeight * PhotoOpeningFront);
+            w = b.size.x * PhotoOpeningWidth;
+            h = PhotoFrameHeight * PhotoOpeningHeight;
+            lean = PhotoFrameLean;
+        }
+        else
+        {
+            Material black = GameArt.Lit("PortePhotoNoir", new Color(0.04f, 0.04f, 0.04f), null, 0.45f);
+            const float fw = 0.21f, fh = PhotoFrameHeight, border = 0.025f;
+            var front = new GameObject("Cadre").transform;
+            front.SetParent(pivot, false);
+            front.localPosition = new Vector3(0f, 0f, 0.03f);
+            front.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+            Deco(front, new Vector3(0f, fh - border * 0.5f, 0f), new Vector3(fw, border, 0.02f), black);
+            Deco(front, new Vector3(0f, border * 0.5f, 0f), new Vector3(fw, border, 0.02f), black);
+            foreach (float s in new[] { -1f, 1f }) Deco(front, new Vector3(s * (fw - border) * 0.5f, fh * 0.5f, 0f), new Vector3(border, fh, 0.02f), black);
+            Deco(front, new Vector3(0f, fh * 0.5f, -0.012f), new Vector3(fw, fh, 0.004f), black);
+            var leg = Deco(pivot, new Vector3(0f, fh * 0.4f, -0.05f), new Vector3(0.02f, fh * 0.8f, 0.01f), black);
+            leg.transform.localRotation = Quaternion.Euler(22f, 0f, 0f);
+            if (photo == null) return;
+            var q = GameArt.Prim(PrimitiveType.Quad, front, new Vector3(0f, fh * 0.5f, 0.0115f), new Vector3(fw - 2f * border, fh - 2f * border, 1f), GameArt.Lit("PhotoLIV", Color.white, photo, 0.3f));
+            q.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            foreach (var c in q.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+            return;
+        }
+        if (photo == null) return;
+        var quad = GameArt.Prim(PrimitiveType.Quad, pivot, center, new Vector3(w, h, 1f), GameArt.Lit("PhotoLIV", Color.white, photo, 0.3f));
+        quad.name = "PhotoLIV";
+        // Face visible vers 'facing' (+z du support), penchée en arrière comme le cadre.
+        quad.transform.localRotation = Quaternion.Euler(lean, 180f, 0f);
+        foreach (var c in quad.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        quad.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
+    // Porte-photo Meshy (façade vers +z, penché en arrière de 15,5°, chevalet derrière) : son ouverture, mesurée sur le modèle
+    // (centre et hauteur en fractions de sa hauteur, largeur en fraction de sa largeur, avancée de la façade à mi-hauteur depuis
+    // le milieu de sa profondeur, en fraction de sa hauteur).
+    const float PhotoFrameModelYaw = 0f, PhotoFrameLean = 15.5f;
+    const float PhotoOpeningCenterY = 0.51f, PhotoOpeningWidth = 0.72f, PhotoOpeningHeight = 0.77f, PhotoOpeningFront = 0.383f;
+
+    // V0.7.34 (Note 01) : l'Affiche du Vestiaire, au fond, à droite de la porte du Bureau (côté penderies), à hauteur des yeux.
+    // (Un peu plus loin du mur que les taches noires, qui passeraient devant.)
+    static void VestiairePoster(Transform wing)
+    {
+        float x1 = VestEast, z = VestiaireZ, zs = z - VestWidth * 0.5f;
+        float da = z - OfficeDoorWidth * 0.5f;
+        Poster(wing, TableauxArt.Affiche, new Vector3(x1, EyeHeight, (da - 0.35f + zs + 0.6f) * 0.5f), Vector3.left, 0.95f, 0.02f);
     }
 
     // Chien empaillé (Meshy, plinthe comprise) : 0,7 fois la taille d'un personnage, tourné vers la pièce, la gueule entrouverte.
@@ -314,11 +467,11 @@ public static partial class ControlWing
 
     const float PortraitTilt = 20f, PortraitHeight = 1.25f;
 
-    static void Poster(Transform parent, Texture2D image, Vector3 wallPoint, Vector3 inward, float height)
+    static void Poster(Transform parent, Texture2D image, Vector3 wallPoint, Vector3 inward, float height, float off = 0.006f)
     {
         if (image == null) return;
-        var quad = GameArt.Prim(PrimitiveType.Quad, parent, wallPoint + inward * 0.006f, new Vector3(height * image.width / image.height, height, 1f),
-            GameArt.Lit("AfficheBureau", Color.white, image, 0.1f));
+        var quad = GameArt.Prim(PrimitiveType.Quad, parent, wallPoint + inward * off, new Vector3(height * ImageAspects.Of(image), height, 1f),
+            GameArt.Lit("Affiche_" + image.name, Color.white, image, 0.1f));
         quad.name = "Affiche";
         quad.transform.localRotation = Quaternion.LookRotation(-inward) * Quaternion.Euler(0f, 0f, 1.5f);
         foreach (var c in quad.GetComponentsInChildren<Collider>()) Object.Destroy(c);
@@ -342,7 +495,7 @@ public static partial class ControlWing
         if (image != null && b.size.y > 0.01f && image.height > 0)
         {
             // Le cadre prend les proportions de l'image (comme les tableaux du Château).
-            float stretch = (float)image.width / image.height / (b.size.x / b.size.y);
+            float stretch = ImageAspects.Of(image) / (b.size.x / b.size.y);
             Vector3 s = frame.transform.localScale;
             frame.transform.localScale = new Vector3(s.x * stretch, s.y, s.z);
             b = GameArt.LocalBounds(frame.transform);

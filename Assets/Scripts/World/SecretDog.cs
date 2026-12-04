@@ -91,40 +91,24 @@ public class SecretDog : MonoBehaviour
         head.localRotation = Quaternion.Euler(pitch, 0f, 0f);
     }
 
+    // V0.7.34 (Note 02) : plus de texte écrit, une image au mur (Texte_Piotr_xx, la langue du joueur au moment où elle apparaît),
+    // l'écriture rouge seule, sans son fond noir (Resources/Art/Decor/TextePiotr_xx). Même largeur que l'ancien texte.
+    public const float TextWidth = 1.6f;
+
     public static GameObject CreateText(Vector3 pos, float yaw)
     {
         var go = new GameObject("TexteSecret");
         go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
-        var tm = GameArt.CreateText(go.transform, "Manuscrit", Vector3.zero, LivDoor.SignCharSize * GameRules.SecretDogTextScale, new Color(0.45f, 0.01f, 0.01f));
-        if (ProtocolBoard.Hand != null)
-        {
-            tm.font = ProtocolBoard.Hand;
-            tm.GetComponent<MeshRenderer>().sharedMaterial = ProtocolBoard.HandMaterial;
-        }
-        tm.fontSize = 64;
-        tm.transform.localRotation = Quaternion.Euler(0f, 0f, 1.5f);
-        var s = go.AddComponent<SecretDog>();
-        s.text = tm;
-        s.Refresh();
-        Loc.Changed += s.Refresh;
+        string code = Loc.Current == Lang.Fr ? "FR" : Loc.Current == Lang.Es ? "ES" : Loc.Current == Lang.Ru ? "RU" : "EN";
+        var image = Resources.Load<Texture2D>("Art/Decor/TextePiotr_" + code);
+        if (image == null || image.width <= 0) return go;
+        var mat = new Material(Shader.Find("Sprites/Default")) { name = "TextePiotr_" + code, mainTexture = image };
+        var quad = GameArt.Prim(PrimitiveType.Quad, go.transform, Vector3.zero, new Vector3(TextWidth, TextWidth / ImageAspects.Of(image), 1f), mat);
+        quad.name = "Manuscrit";
+        quad.transform.localRotation = Quaternion.Euler(0f, 0f, 1.5f);
+        foreach (var c in quad.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        quad.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         return go;
-    }
-
-    TextMesh text;
-
-    void OnDestroy() => Loc.Changed -= Refresh;
-
-    // Coupé en lignes d'une trentaine de caractères.
-    void Refresh()
-    {
-        if (text == null) return;
-        string line = "", all = "";
-        foreach (string word in Loc.T("Nul souci plus lancinant pour l'homme resté incliné que de trouver au plus vite devant qui rester libre.").Split(' '))
-        {
-            if (line.Length > 0 && line.Length + 1 + word.Length > 28) { all += line + "\n"; line = word; }
-            else line += (line.Length > 0 ? " " : "") + word;
-        }
-        text.text = all + line;
     }
 }
 

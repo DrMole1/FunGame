@@ -14,6 +14,9 @@ public partial class GameSession
     public static bool ControlRoomOpen { get; private set; }
     public static bool VestiaireOpen { get; private set; }
     public static bool LivDoorPushed { get; private set; }
+    // V0.7.34 : Peluche Singe du Bureau L.I.V. ramassée : la lumière du Bureau est éteinte (bit 16 de l'état).
+    public static bool LivOfficeDark { get; private set; }
+    const int OfficeDarkBit = 1 << 16;
 
     // V0.7.7 (Note 08) : portes ouvertes des casiers du Vestiaire (un bit par porte).
     static int lockerBits;
@@ -21,7 +24,8 @@ public partial class GameSession
 
     public static bool SecretDoorOpen(int door) => door == 2 ? VestiaireOpen : ControlRoomOpen;
 
-    int SecretFlags => (SecretCardTaken ? 1 : 0) | (ControlRoomOpen ? 2 : 0) | (VestiaireOpen ? 4 : 0) | (LivDoorPushed ? 8 : 0) | (lockerBits << 4);
+    int SecretFlags => (SecretCardTaken ? 1 : 0) | (ControlRoomOpen ? 2 : 0) | (VestiaireOpen ? 4 : 0) | (LivDoorPushed ? 8 : 0) | (lockerBits << 4)
+        | (LivOfficeDark ? OfficeDarkBit : 0);
 
     // Le joueur local ramasse la carte dans la main du cadavre.
     public void TakeSecretCard()
@@ -140,6 +144,11 @@ public partial class GameSession
                 LivDoorPushed = true;
                 if (LivDoor.Current != null) LivDoor.Current.SetPushed(true, true);
                 return true;
+            // V0.7.34 : la Peluche Singe du Bureau L.I.V. est ramassée : verre brisé (spatialisé, à l'ampoule), lumière éteinte.
+            case "XL":
+                LivOfficeDark = true;
+                if (ControlWing.OfficeBulb != null) GameAudio.Play3D("verre_brise", ControlWing.OfficeBulb.position, 1f, 25f, 0.05f);
+                return true;
         }
         return false;
     }
@@ -154,6 +163,7 @@ public partial class GameSession
     {
         bool taken = (flags & 1) != 0, open = (flags & 2) != 0, vestiaire = (flags & 4) != 0, pushed = (flags & 8) != 0;
         int lockers = (flags >> 4) & ((1 << Lockers.TotalDoors) - 1);
+        LivOfficeDark = (flags & OfficeDarkBit) != 0;
         if (lockers != lockerBits)
         {
             lockerBits = lockers;

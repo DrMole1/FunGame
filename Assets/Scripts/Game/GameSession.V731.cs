@@ -16,6 +16,7 @@ public partial class GameSession
     {
         System.Array.Clear(satchelsPlaced, 0, satchelsPlaced.Length);
         noticeTwoPlaced = false;
+        officeMonkeyId = -1;
     }
 
     // Hôte : une Sacoche par joueur : 1re au Hub III, puis IV, V et VI (près du Bouton Rouge), 5e et 6e au Hub VII (près du Terminal).
@@ -96,5 +97,29 @@ public partial class GameSession
             return;
         }
         PlaceDevice(DeviceKind.ClefMolette, ControlWing.DogMouth.position, ControlWing.DogMouth.eulerAngles.y, "", true);
+    }
+
+    // V0.7.34 (Note 01) : hôte, début de partie : une Peluche Singe sur la commode du Bureau L.I.V., tournée vers la porte.
+    void PlaceOfficeMonkey()
+    {
+        if (ControlWing.CommodeTop == null)
+        {
+            Debug.LogWarning("Peluche Singe : commode du Bureau L.I.V. introuvable.");
+            return;
+        }
+        Transform top = ControlWing.CommodeTop;
+        officeMonkeyId = PlaceDevice(DeviceKind.Singe, top.position, top.eulerAngles.y, "");
+    }
+
+    // Numéro de la Peluche Singe du Bureau (-1 : aucune).
+    int officeMonkeyId = -1;
+
+    // Hôte : un appareil vient d'être ramassé. La Peluche Singe du Bureau : tous entendent le verre se briser, la lumière s'éteint.
+    void OnOfficeDevicePicked(int id)
+    {
+        if (id != officeMonkeyId) return;
+        officeMonkeyId = -1;
+        net.ToAll("XL");
+        BroadcastState();
     }
 }

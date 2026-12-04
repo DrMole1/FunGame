@@ -3489,6 +3489,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                     noiseAt[from] = Time.time;
                     net.ToAll("BZ|" + id);
                     net.ToPeer(from, "GV|" + (int)device.Item);
+                    OnOfficeDevicePicked(id);
                 }
                 else net.ToPeer(from, "GV|0");
                 break;

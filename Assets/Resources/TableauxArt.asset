@@ -22,3 +22,8 @@ MonoBehaviour:
   - {fileID: 2800000, guid: 392ad080dafff2e4aa2d7d0e279837d7, type: 3}
   bureau01: {fileID: 2800000, guid: 6a351437b90825a478a75c4fbea00831, type: 3}
   bureau02: {fileID: 2800000, guid: 4b5c4e9d79fb98d42b92d1859713655b, type: 3}
+  bureau03: {fileID: 2800000, guid: 7ca3f8bb9915270479ae1f91a8c63421, type: 3}
+  bureau04: {fileID: 2800000, guid: 6b106cb812a58864f8ba8e98e27bc318, type: 3}
+  bureau05: {fileID: 2800000, guid: b5464510123fd2944940cb2556c2e2d3, type: 3}
+  affiche: {fileID: 2800000, guid: f8d439052dab4e84c915fe98421a4c30, type: 3}
+  photoLiv: {fileID: 2800000, guid: 126baafbdc97409478b6d14c5a551ddd, type: 3}

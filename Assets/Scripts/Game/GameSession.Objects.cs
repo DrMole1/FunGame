@@ -20,6 +20,7 @@ public partial class GameSession
         PlaceCassette();
         PlaceSubjectList();
         PlaceWrench();
+        PlaceOfficeMonkey();
     }
 
     // Hôte : pose un appareil, annoncé à tous et gardé pour les joueurs qui arrivent ; 'placer' : joueur qui l'a posé

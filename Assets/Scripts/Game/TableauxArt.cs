@@ -8,6 +8,8 @@ public class TableauxArt : ScriptableObject
     public Texture2D[] images;
     // V0.7.32 (Note 02) : images des murs du Bureau L.I.V. (Assets/Sprite/Bureau_LIV_01 et 02).
     public Texture2D bureau01, bureau02;
+    // V0.7.34 (Note 01) : Bureau_LIV_03 à 05, Affiche (Vestiaire) et photo de L.I.V. (porte-photo du bureau).
+    public Texture2D bureau03, bureau04, bureau05, affiche, photoLiv;
 
     static TableauxArt cached;
     static bool loaded;
@@ -23,6 +25,11 @@ public class TableauxArt : ScriptableObject
 
     public static Texture2D Bureau01 => Art != null ? cached.bureau01 : null;
     public static Texture2D Bureau02 => Art != null ? cached.bureau02 : null;
+    public static Texture2D Bureau03 => Art != null ? cached.bureau03 : null;
+    public static Texture2D Bureau04 => Art != null ? cached.bureau04 : null;
+    public static Texture2D Bureau05 => Art != null ? cached.bureau05 : null;
+    public static Texture2D Affiche => Art != null ? cached.affiche : null;
+    public static Texture2D PhotoLiv => Art != null ? cached.photoLiv : null;
 
     public static Texture2D[] Images
     {
