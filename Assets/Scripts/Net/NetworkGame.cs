@@ -76,7 +76,9 @@ public class NetworkGame : MonoBehaviour
     static readonly string[] SkinNames = { "Snoops", "Grumble", "Princess", "Jerk", "Karen", "Peepoo", "Gladys", "Mirkov" };
     public string SkinName(int i) => i >= 0 && i < SkinNames.Length ? SkinNames[i] : "Perso " + (i + 1);
     public PlayerController LocalPlayer => localPlayer;
-    public IReadOnlyDictionary<string, PlayerInfo> Roster => roster;
+    // Type concret (et non IReadOnlyDictionary) : parcourir la liste, ses Keys ou ses Values à chaque image ne crée aucun
+    // déchet mémoire (dans le navigateur, le ramasse-miettes fige le jeu à chaque passage). À ne pas modifier hors de NetworkGame.
+    public Dictionary<string, PlayerInfo> Roster => roster;
     public IReadOnlyDictionary<string, RemotePlayer> Remotes => remotes;
 
 #if UNITY_STANDALONE && !UNITY_EDITOR

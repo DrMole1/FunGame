@@ -239,17 +239,47 @@ public class ControlScreen : MonoBehaviour
         }
     }
 
+    // V0.8 (17.7) : l'œil (s'il est à l'écran) dont la caméra reste braquée sur un point (le chien secret), et ce point.
+    readonly Transform[] feedEyes = new Transform[FeedCount];
+    Transform aimEye;
+    Vector3 aimAt;
+
+    // Objectif de la caméra d'un œil qui regarde dans la direction 'fwd'.
+    public static Vector3 Lens(Transform eye, Vector3 fwd) => eye.position + fwd.normalized * (0.45f * eye.lossyScale.x);
+
+    public Transform AimedEye => aimEye;
+
+    public void AimFeed(Transform eye, Vector3 target)
+    {
+        aimEye = eye;
+        aimAt = target;
+        for (int i = 0; i < FeedCount; i++) if (feedEyes[i] != null && feedEyes[i] == eye) PlaceFeed(i);
+    }
+
+    public void ReleaseAim()
+    {
+        Transform eye = aimEye;
+        aimEye = null;
+        for (int i = 0; i < FeedCount; i++) if (eye != null && feedEyes[i] == eye) PlaceFeed(i);
+    }
+
+    void PlaceFeed(int i)
+    {
+        Transform eye = feedEyes[i];
+        Vector3 fwd = eye == aimEye ? (aimAt - eye.position).normalized : eye.forward;
+        feedCams[i].transform.SetPositionAndRotation(Lens(eye, fwd), Quaternion.LookRotation(fwd, Mathf.Abs(fwd.y) > 0.9f ? Vector3.forward : Vector3.up));
+    }
+
     // Caméras de la zone affichée : position et regard de chaque œil choisi (null : pas de signal).
     public void SetFeeds(IList<Transform> eyes)
     {
         for (int i = 0; i < FeedCount; i++)
         {
             Transform eye = eyes != null && i < eyes.Count ? eyes[i] : null;
+            feedEyes[i] = eye;
             feedLive[i] = eye != null;
             if (eye == null) continue;
-            Vector3 fwd = eye.forward;
-            feedCams[i].transform.SetPositionAndRotation(eye.position + fwd * (0.45f * eye.lossyScale.x),
-                Quaternion.LookRotation(fwd, Mathf.Abs(fwd.y) > 0.9f ? Vector3.forward : Vector3.up));
+            PlaceFeed(i);
         }
         for (int i = 0; i < FeedCount; i++)
         {

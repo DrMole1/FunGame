@@ -111,20 +111,50 @@ public class CrtScreen : MonoBehaviour
         extras.Add((text, g));
     }
 
+    // V0.7.35 : lire TextMesh.text crée une nouvelle chaîne à chaque fois (environ 60 lectures par image sur tous les écrans, la
+    // première source de déchets mémoire, donc des passages du ramasse-miettes qui figeaient le jeu dans le navigateur). Le texte
+    // fantôme n'est recopié que si l'écran est visible, et au plus tous les 3 images (décalage invisible à l'œil).
+    const int SyncEvery = 3;
+    MeshRenderer mainRenderer;
+    readonly System.Collections.Generic.List<MeshRenderer> extraRenderers = new System.Collections.Generic.List<MeshRenderer>();
+    // Dernier texte recopié sur chaque fantôme (relire le fantôme créerait aussi une chaîne).
+    string mainCopied;
+    readonly System.Collections.Generic.List<string> extraCopied = new System.Collections.Generic.List<string>();
+
+    static bool Seen(MeshRenderer r) => r != null && r.isVisible;
+
+    static void SyncText(TextMesh from, TextMesh to, ref string copied)
+    {
+        string t = from.text;
+        if (t == copied) return;
+        copied = t;
+        to.text = t;
+    }
+
     void LateUpdate()
     {
-        foreach (var (m, g) in extras)
+        bool sync = Time.frameCount % SyncEvery == 0;
+        for (int i = 0; i < extras.Count; i++)
         {
+            var (m, g) = extras[i];
             if (m == null || g == null) continue;
             bool on = m.gameObject.activeSelf;
             if (g.gameObject.activeSelf != on) g.gameObject.SetActive(on);
             if (!on) continue;
-            if (g.text != m.text) g.text = m.text;
+            if (extraRenderers.Count <= i) { extraRenderers.Add(null); extraCopied.Add(null); }
+            if (extraRenderers[i] == null) extraRenderers[i] = m.GetComponent<MeshRenderer>();
+            if (sync && Seen(extraRenderers[i]))
+            {
+                string copied = extraCopied[i];
+                SyncText(m, g, ref copied);
+                extraCopied[i] = copied;
+            }
             Color e = m.color;
             g.color = new Color(e.r * 0.8f, e.g, e.b, e.a * (0.2f + 0.06f * Mathf.Sin(Time.time * 9f)));
         }
         if (ghost == null || !ghost.gameObject.activeSelf || main == null) return;
-        if (ghost.text != main.text) ghost.text = main.text;
+        if (mainRenderer == null) mainRenderer = main.GetComponent<MeshRenderer>();
+        if (sync && Seen(mainRenderer)) SyncText(main, ghost, ref mainCopied);
         Color c = main.color;
         // L'image fantôme tremble à peine.
         ghost.color = new Color(c.r * 0.8f, c.g, c.b, c.a * (0.2f + 0.06f * Mathf.Sin(Time.time * 9f)));
@@ -223,6 +253,9 @@ public class PostFxCamera : MonoBehaviour
     ParticleSystem.Particle[] motes;
     readonly List<Light> nearLights = new List<Light>();
     float lightsAt = -10f;
+    const float AllLightsRefresh = 5f;
+    Light[] allLights;
+    float allLightsAt = -10f;
 
     void BuildDust()
     {
@@ -274,14 +307,21 @@ public class PostFxCamera : MonoBehaviour
 
     void UpdateDust()
     {
-        if (dust == null) return;
+        if (dust == null || !dust.gameObject.activeInHierarchy) return;
+        // V0.7.35 : la liste de toutes les lampes du monde (un grand tableau neuf à chaque recherche) n'est refaite que toutes les
+        // 5 s, et sans tri ; le tri des lampes proches reste à 0,75 s. Avant, la recherche triée revenait toutes les 0,75 s.
+        if (allLights == null || Time.time - allLightsAt > AllLightsRefresh)
+        {
+            allLightsAt = Time.time;
+            allLights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+        }
         if (Time.time - lightsAt > DustLightRefresh)
         {
             lightsAt = Time.time;
             nearLights.Clear();
             Vector3 me = transform.position;
-            foreach (var l in Object.FindObjectsOfType<Light>())
-                if (l.type == LightType.Point && l.isActiveAndEnabled && (l.transform.position - me).sqrMagnitude < (l.range + DustBox) * (l.range + DustBox))
+            foreach (var l in allLights)
+                if (l != null && l.type == LightType.Point && l.isActiveAndEnabled && (l.transform.position - me).sqrMagnitude < (l.range + DustBox) * (l.range + DustBox))
                     nearLights.Add(l);
         }
         // Un rechargement des scripts en cours de partie (éditeur) vide ce tableau, qui n'est pas sérialisable, sans
@@ -352,6 +392,8 @@ public class PostFxCamera : MonoBehaviour
         if (topBar == null) return;
         bool show = PostFx.GameOverCinematic;
         bars = Mathf.MoveTowards(bars, show ? 1f : 0f, Time.unscaledDeltaTime / BarSpeed);
+        // Bandes rangées : rien à recalculer (l'interface n'est plus remise en page à chaque image).
+        if (bars <= 0f && !topBar.gameObject.activeSelf) return;
         float k = Mathf.SmoothStep(0f, 1f, bars);
         var canvas = (RectTransform)topBar.parent;
         float h = canvas.rect.height * BarHeight;

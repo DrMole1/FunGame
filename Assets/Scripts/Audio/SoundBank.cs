@@ -865,7 +865,7 @@ public static class SoundBank
         return d;
     }
 
-    // Vente à Pogo : petite clochette qui tinte deux fois, en même temps que la caisse enregistreuse.
+    // Vente à Rasputz : petite clochette qui tinte deux fois, en même temps que la caisse enregistreuse.
     static float[] SellBell(System.Random rnd)
     {
         var d = Buffer(1.1f);
@@ -1173,7 +1173,7 @@ public static class SoundBank
     }
 
     // Attaque : souffle et râle aigu.
-    // ---------- Pogo ----------
+    // ---------- Rasputz ----------
 
     // Ouverture de la boîte : ritournelle de boîte à musique un peu faussée, puis le "pop" du ressort.
     static float[] JackOpen(System.Random rnd)

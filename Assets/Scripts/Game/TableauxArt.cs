@@ -10,6 +10,8 @@ public class TableauxArt : ScriptableObject
     public Texture2D bureau01, bureau02;
     // V0.7.34 (Note 01) : Bureau_LIV_03 à 05, Affiche (Vestiaire) et photo de L.I.V. (porte-photo du bureau).
     public Texture2D bureau03, bureau04, bureau05, affiche, photoLiv;
+    // V0.8 (17.3) : le tableau de la Salle du Tableau (Assets/Sprite/Tableau_Fille).
+    public Texture2D tableauFille;
 
     static TableauxArt cached;
     static bool loaded;
@@ -30,6 +32,7 @@ public class TableauxArt : ScriptableObject
     public static Texture2D Bureau05 => Art != null ? cached.bureau05 : null;
     public static Texture2D Affiche => Art != null ? cached.affiche : null;
     public static Texture2D PhotoLiv => Art != null ? cached.photoLiv : null;
+    public static Texture2D TableauFille => Art != null ? cached.tableauFille : null;
 
     public static Texture2D[] Images
     {

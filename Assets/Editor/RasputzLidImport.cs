@@ -2,11 +2,11 @@ using System.IO;
 using UnityEditor;
 using UnityEngine;
 
-// Ajout V0.6.2 du chapitre 4 : le couvercle de Pogo garde le maillage Meshy (plaque, rebord, rivets), mais la texture générée
+// Ajout V0.6.2 du chapitre 4 : le couvercle de Rasputz garde le maillage Meshy (plaque, rebord, rivets), mais la texture générée
 // par Meshy ne respectait pas le dessin. L'image du couvercle est donc projetée à plat sur sa face avant, dès l'import.
-public class PogoLidImport : AssetPostprocessor
+public class RasputzLidImport : AssetPostprocessor
 {
-    const string ModelName = "PogoCouvercle";
+    const string ModelName = "RasputzCouvercle";
     // Le dessous du couvercle, visible boîte ouverte, reprend le rouge du rebord de l'image.
     static readonly Vector2 BackUv = new Vector2(0.5f, 0.985f);
     // Part de l'épaisseur, en partant de l'arrière, considérée comme le dessous du couvercle.

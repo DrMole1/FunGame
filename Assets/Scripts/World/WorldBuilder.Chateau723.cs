@@ -40,15 +40,15 @@ public static partial class WorldBuilder
                 if (Mathf.Abs(Mathf.DeltaAngle(angle, access)) < StorageAccessClear) continue;
                 if (StoragePile(c, disc, angle, placed, props, rnd)) piles--;
             }
-            // V0.7.25 (EE4) : 5 % des étages intermédiaires ont un Pogo Prototype sur une caisse libre.
-            if (rnd.NextDouble() < PogoPrototypeChance)
+            // V0.7.25 (EE4) : 5 % des étages intermédiaires ont un Rasputz Prototype sur une caisse libre.
+            if (rnd.NextDouble() < RasputzPrototypeChance)
             {
                 var free = floorCrates.FindAll(k => k != null && !crateTopsUsed.Contains(k) && !HollowCrate(k));
                 if (free.Count > 0)
                 {
                     var crate = free[rnd.Next(free.Count)];
                     crateTopsUsed.Add(crate);
-                    PogoPrototype(crate, props, rnd);
+                    RasputzPrototype(crate, props, rnd);
                 }
             }
             // V0.7.25 : bougies par étage (V0.7.26 : 5) (celles posées sur les caisses comprises).
@@ -56,7 +56,7 @@ public static partial class WorldBuilder
         }
     }
 
-    // V0.7.25 : caisses du dessus des amas de l'étage en cours (Pogo Prototype).
+    // V0.7.25 : caisses du dessus des amas de l'étage en cours (Rasputz Prototype).
     static readonly List<GameObject> floorCrates = new List<GameObject>();
 
     // Un amas : 1 à 3 objets au sol, côte à côte contre le bord de l'étage, et sur chacun une pile de 0 à 2 objets.

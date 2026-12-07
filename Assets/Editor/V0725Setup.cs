@@ -7,8 +7,8 @@ using UnityEngine;
 // - Costumes vides (Note 06) : pour chaque skin de la liste du joueur, le personnage posé bras et jambes tombants, tête penchée en
 //   avant, cuit en maillage statique puis aplati (sans épaisseur), comme un costume vide pendu à un cintre (Resources/CostumeArt et
 //   Resources/Art/Decor/CostumeVide*.asset).
-// - Pogo Prototype (EE4) : textures en noir et blanc de la boîte et du couvercle de Pogo (Resources/Art/Decor/PogoBoxGris,
-//   PogoCouvercleGris).
+// - Rasputz Prototype (EE4) : textures en noir et blanc de la boîte et du couvercle de Rasputz (Resources/Art/Decor/RasputzBoxGris,
+//   RasputzCouvercleGris).
 public static class V0725Setup
 {
     const string DecorDir = "Assets/Resources/Art/Decor";
@@ -23,10 +23,10 @@ public static class V0725Setup
         // (Les nouveaux modèles Meshy ont été importés une fois par GameSetup.ImportArt ; on ne le relance pas ici : il réinitialise
         // aussi les réglages retouchés à la main des autres modèles, comme le matériau commun des cailloux.)
         BakeCostumes();
-        GreyPogo();
+        GreyRasputz();
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
-        Debug.Log("V0.7.25 installée : costumes vides, Pogo Prototype.");
+        Debug.Log("V0.7.25 installée : costumes vides, Rasputz Prototype.");
     }
 
     // ---------- Costumes vides ----------
@@ -188,16 +188,16 @@ public static class V0725Setup
         bone.rotation = Quaternion.FromToRotation(cur, dir) * bone.rotation;
     }
 
-    // ---------- Pogo Prototype (EE4) : textures en noir et blanc ----------
+    // ---------- Rasputz Prototype (EE4) : textures en noir et blanc ----------
 
-    static void GreyPogo()
+    static void GreyRasputz()
     {
-        foreach (var (model, output) in new[] { ("PogoBox", "PogoBoxGris"), ("PogoCouvercle", "PogoCouvercleGris") })
+        foreach (var (model, output) in new[] { ("RasputzBox", "RasputzBoxGris"), ("RasputzCouvercle", "RasputzCouvercleGris") })
         {
             var go = Resources.Load<GameObject>("Art/" + model);
             var r = go != null ? go.GetComponentInChildren<Renderer>() : null;
             var tex = r != null && r.sharedMaterial != null ? r.sharedMaterial.mainTexture as Texture2D : null;
-            if (tex == null) { Debug.LogWarning("Pogo Prototype : texture introuvable pour " + model); continue; }
+            if (tex == null) { Debug.LogWarning("Rasputz Prototype : texture introuvable pour " + model); continue; }
             string src = AssetDatabase.GetAssetPath(tex);
             var copy = new Texture2D(2, 2);
             if (!copy.LoadImage(File.ReadAllBytes(src))) continue;

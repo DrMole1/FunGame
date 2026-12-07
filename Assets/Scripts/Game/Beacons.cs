@@ -759,7 +759,8 @@ public class BeaconNetwork : MonoBehaviour
     }
 
     public Beacon Get(int id) => placed.TryGetValue(id, out var b) ? b : null;
-    public IEnumerable<Beacon> Placed => placed.Values;
+    // Type concret (et non IEnumerable) : un foreach dessus ne crée aucun déchet mémoire (parcouru à chaque image).
+    public Dictionary<int, Beacon>.ValueCollection Placed => placed.Values;
     // Balise (simple ou améliorée) d'où provient la charge d'un appareil (null s'il n'est pas chargé).
     public Beacon ParentOf(Beacon b) => b != null && parentOf.TryGetValue(b, out var p) ? p : null;
 

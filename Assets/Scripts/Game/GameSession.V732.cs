@@ -11,6 +11,10 @@ public partial class GameSession
     Vector3 dogPos, dogTextPos;
     float dogYaw, dogTextYaw;
     GameObject dogObject, dogText;
+    // V0.8 : l'œil (caméra de la zone 4) devant le chien, braqué sur lui tant qu'il est là.
+    Transform dogEye;
+    // Point visé : le milieu de la tête et du haut du corps (le chien mesure 1,8 m).
+    const float DogFrameHeight = 1.35f;
     int dogShown;
     float dogTimer, dogSentAt = -10f;
 
@@ -41,6 +45,7 @@ public partial class GameSession
 
     void ClearDogObjects()
     {
+        ReleaseDogEye();
         if (dogObject != null) Destroy(dogObject);
         if (dogText != null) Destroy(dogText);
         dogObject = dogText = null;
@@ -75,6 +80,8 @@ public partial class GameSession
             }
         }
         ShowDog();
+        // L'écran de la Control Room peut changer de caméras : celle du chien reste braquée sur lui.
+        if (dogState == DogPresent && dogEye != null && ControlScreen.Current != null && ControlScreen.Current.AimedEye != dogEye) AimDogFeed();
         if (dogState != DogPresent || status.Dead || Time.time - dogSentAt < 3f) return;
         Camera cam = Camera.main;
         if (cam == null || player == null || WorldBuilder.IsInHub(player.transform.position)
@@ -106,8 +113,17 @@ public partial class GameSession
         if (dogState == DogPresent)
         {
             ClearDogObjects();
+            // V0.8 : la caméra devant lui se tourne vers sa tête et le haut de son corps, et ne le quitte plus.
             // V0.7.33 (Note 02) : il lève ou baisse la tête pour regarder l'objectif droit dans les yeux.
-            dogObject = SecretDog.Create(dogPos, dogYaw, DogCameraLens(out Vector3 lens) ? lens : (Vector3?)null);
+            Vector3? lens = null;
+            if (FindDogEye(out dogEye))
+            {
+                Vector3 aim = dogPos + Vector3.up * DogFrameHeight;
+                dogEye.GetComponent<Eye>().FixOn(aim);
+                lens = ControlScreen.Lens(dogEye, aim - dogEye.position);
+                AimDogFeed();
+            }
+            dogObject = SecretDog.Create(dogPos, dogYaw, lens);
         }
         else if (dogState == DogFound)
         {
@@ -134,6 +150,8 @@ public partial class GameSession
         var rnd = new System.Random();
         Shuffle(eyes, rnd);
         var clutter = SmallDecor(zone.root);
+        // V0.8 (Note 01) : tous les yeux de la scène (ceux d'une zone voisine ou d'une structure compris), testés à part.
+        var allEyes = Object.FindObjectsByType<Eye>(FindObjectsSortMode.None);
         // V0.7.33 (Note 02) : à 1 m de l'objectif. D'abord bien cadré (caméra basse, chien proche du centre), puis entier dans le
         // champ, puis au moins la tête ; enfin, à défaut, n'importe quelle caméra qui le voit (le secret reste toujours possible).
         for (int pass = 0; pass < 4; pass++)
@@ -155,7 +173,7 @@ public partial class GameSession
                 if (pass < 3 && (Vector3.Angle(eye.forward, head - cam) > (pass < 2 ? 30f : 35f) || pass < 2 && Vector3.Angle(eye.forward, p + Vector3.up * 0.3f - cam) > 36f)) continue;
                 if (Physics.Linecast(cam, head, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
                 if (Physics.CheckSphere(p + Vector3.up * 0.8f, 0.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
-                if (!FindTextWall(p, clutter, out Vector3 wall, out float yaw)) continue;
+                if (!FindTextWall(p, clutter, allEyes, out Vector3 wall, out float yaw)) continue;
                 dogPos = p;
                 dogYaw = Quaternion.LookRotation(-flat).eulerAngles.y;
                 dogTextPos = wall;
@@ -165,10 +183,26 @@ public partial class GameSession
         return false;
     }
 
-    // Objectif de la caméra que fixe le chien : celle de la zone 4 qui se trouve devant lui, à 1 m (chez chacun, d'après sa place).
-    bool DogCameraLens(out Vector3 lens)
+    void AimDogFeed()
     {
-        lens = Vector3.zero;
+        if (dogEye != null && ControlScreen.Current != null) ControlScreen.Current.AimFeed(dogEye, dogPos + Vector3.up * DogFrameHeight);
+    }
+
+    void ReleaseDogEye()
+    {
+        if (dogEye != null)
+        {
+            var e = dogEye.GetComponent<Eye>();
+            if (e != null) e.FixOn(null);
+            if (ControlScreen.Current != null && ControlScreen.Current.AimedEye == dogEye) ControlScreen.Current.ReleaseAim();
+        }
+        dogEye = null;
+    }
+
+    // Caméra que fixe le chien : celle de la zone 4 qui se trouve devant lui, à 1 m (chez chacun, d'après sa place).
+    bool FindDogEye(out Transform eyeOut)
+    {
+        eyeOut = null;
         WorldBuilder.ZoneRefs zone = null;
         foreach (var z in zones) if (z.index == GameRules.SecretDogZone && z.root != null) zone = z;
         if (zone == null) return false;
@@ -182,7 +216,7 @@ public partial class GameSession
             float d = new Vector2(cam.x - ahead.x, cam.z - ahead.z).magnitude;
             if (d >= best) continue;
             best = d;
-            lens = cam;
+            eyeOut = t;
             found = true;
         }
         return found;
@@ -190,7 +224,11 @@ public partial class GameSession
 
     // Mur plat le plus proche (texte de 1,6 m sur 1 m), à moins de 8 m du chien.
     // V0.7.34 : rien devant le texte ni sur lui : ni œil (caméra) ni son blanc, ni colonne, pilier ou objet (avec ou sans collision).
-    static bool FindTextWall(Vector3 p, List<Bounds> clutter, out Vector3 at, out float yaw)
+    // V0.8 (Note 01) : le texte ne touche jamais un œil. S'il en touche un, il glisse à côté sur le même mur (jusqu'à 2,4 m de part et
+    // d'autre), toujours contre le mur ; sinon ce mur est écarté.
+    static readonly float[] TextSlides = { 0f, 0.6f, -0.6f, 1.2f, -1.2f, 1.8f, -1.8f, 2.4f, -2.4f };
+
+    static bool FindTextWall(Vector3 p, List<Bounds> clutter, Eye[] eyes, out Vector3 at, out float yaw)
     {
         at = p;
         yaw = 0f;
@@ -201,19 +239,48 @@ public partial class GameSession
             Vector3 dir = Quaternion.Euler(0f, k * 15f, 0f) * Vector3.forward;
             if (!Physics.Raycast(from, dir, out RaycastHit hit, best, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || Mathf.Abs(hit.normal.y) > 0.05f) continue;
             Vector3 n = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized, side = Vector3.Cross(Vector3.up, n);
-            bool flat = true;
-            for (int i = -3; i <= 3 && flat; i++)
-                for (int j = -2; j <= 2 && flat; j++)
-                {
-                    Vector3 o = hit.point + n * 0.25f + side * (i * 0.3f) + Vector3.up * (j * 0.28f);
-                    flat = Physics.Raycast(o, -n, out RaycastHit h, 0.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && Mathf.Abs(h.distance - 0.25f) < 0.04f;
-                }
-            if (!flat || TextBlocked(hit.point, n, clutter)) continue;
-            best = hit.distance;
-            at = hit.point + n * 0.015f;
-            yaw = Quaternion.LookRotation(-n).eulerAngles.y;
+            foreach (float slide in TextSlides)
+            {
+                Vector3 spot = hit.point + side * slide;
+                if (!FlatWall(spot, n, side) || TextBlocked(spot, n, clutter) || TouchesEye(spot, n, side, eyes)) continue;
+                best = hit.distance;
+                at = spot + n * 0.015f;
+                yaw = Quaternion.LookRotation(-n).eulerAngles.y;
+                break;
+            }
         }
         return best < 8f;
+    }
+
+    // Le mur est plan sous toute l'image (et un peu autour).
+    static bool FlatWall(Vector3 spot, Vector3 n, Vector3 side)
+    {
+        for (int i = -3; i <= 3; i++)
+            for (int j = -2; j <= 2; j++)
+            {
+                Vector3 o = spot + n * 0.25f + side * (i * 0.3f) + Vector3.up * (j * 0.28f);
+                if (!Physics.Raycast(o, -n, out RaycastHit h, 0.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || Mathf.Abs(h.distance - 0.25f) >= 0.04f)
+                    return false;
+            }
+        return true;
+    }
+
+    // Un œil (son orbite comprise, avec 30 cm de marge) entre-t-il dans le rectangle de l'image posée sur le mur ?
+    const float EyeMargin = 0.3f;
+
+    static bool TouchesEye(Vector3 spot, Vector3 n, Vector3 side, Eye[] eyes)
+    {
+        float halfW = SecretDog.TextWidth * 0.5f, halfH = SecretDog.TextWidth / 1.68f * 0.5f;
+        foreach (var eye in eyes)
+        {
+            if (eye == null || !eye.gameObject.activeInHierarchy) continue;
+            Vector3 d = eye.transform.position - spot;
+            float r = 0.7f * eye.transform.lossyScale.x + EyeMargin;
+            float depth = Vector3.Dot(d, n);
+            if (depth < -0.6f || depth > 1.2f) continue;
+            if (Mathf.Abs(Vector3.Dot(d, side)) < halfW + r && Mathf.Abs(d.y) < halfH + r) return true;
+        }
+        return false;
     }
 
     // Espace devant le texte (un peu plus large que l'image, jusqu'à TextClearDepth du mur) : aucune collision, et aucun petit

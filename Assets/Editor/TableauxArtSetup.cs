@@ -39,6 +39,7 @@ public class TableauxArtSetup : AssetPostprocessor
         art.bureau05 = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/Bureau_LIV_05.png");
         art.affiche = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/Affiche.png");
         art.photoLiv = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/LIV.png");
+        art.tableauFille = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/Tableau_Fille.png");
         EditorUtility.SetDirty(art);
         AssetDatabase.SaveAssets();
     }

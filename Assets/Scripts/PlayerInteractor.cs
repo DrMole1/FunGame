@@ -34,7 +34,7 @@ public class PlayerInteractor : MonoBehaviour
         bool click = Controls.Pressed(GameAction.Interact);
         if (click && current != null && !current.InfoOnly)
         {
-            // Interagir n'utilise pas l'objet sélectionné dans l'inventaire (Pogo et la Balise du Hub le lisent au moment du clic).
+            // Interagir n'utilise pas l'objet sélectionné dans l'inventaire (Rasputz et la Balise du Hub le lisent au moment du clic).
             current.Interact();
         }
         else if (click && status[status.Selected] != ItemType.None)

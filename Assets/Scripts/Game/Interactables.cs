@@ -9,7 +9,7 @@ public abstract class Interactable : MonoBehaviour
     // 'highlighted' : visé par le joueur ; 'outlined' : contour réellement affiché.
     bool highlighted, outlined;
 
-    // Un objet peut être visé sans afficher de contour (Pogo une fois sorti de sa boîte).
+    // Un objet peut être visé sans afficher de contour (Rasputz une fois sorti de sa boîte).
     protected virtual bool OutlineVisible => true;
     protected virtual bool HasOutline(Renderer r) => true;
 
@@ -401,8 +401,15 @@ public class TerminalStation : Interactable
         return station;
     }
 
+    // V0.8 (17.3) : Terminal du Hub 0, qui ne vend rien (il n'affiche que son message, chez le joueur qui l'utilise).
+    public bool Mute;
+
     public override string Prompt => Loc.T("Utiliser le Terminal");
-    public override void Interact() => GameSession.Instance.RequestTerminal();
+    public override void Interact()
+    {
+        if (Mute) GameSession.Instance.OpenMuteTerminal();
+        else GameSession.Instance.RequestTerminal();
+    }
 }
 
 // Chenil d'un joueur (un dans chaque Hub) : affiche son état et permet de le réanimer quand il est mort. V0.6 (note 05 du
@@ -466,10 +473,20 @@ public class Kennel : Interactable
     // Enseigne : 1,6 m de haut (1,9 m de large), posée sur le toit de la niche (1,3 m) ; face avant du fond à -0,11 m.
     const float SignHeight = 1.6f, SignBase = 1.3f, SignFace = -0.09f;
 
+    // V0.7.35 : le panneau n'est réécrit que si ce qu'il affiche change (chaque réécriture créait plusieurs chaînes, 5 fois par
+    // seconde et par Chenil, de quoi relancer souvent le ramasse-miettes qui fige le jeu dans le navigateur).
+    string shownName;
+    int shownHp = int.MinValue, shownDistance;
+    bool shownDead;
+    Lang shownLang;
+
     public void SetInfo(string playerName, int hp, float distance, bool dead)
     {
         PlayerName = playerName;
         TargetDead = dead;
+        int meters = Mathf.RoundToInt(distance);
+        if (playerName == shownName && hp == shownHp && meters == shownDistance && dead == shownDead && Loc.Current == shownLang) return;
+        shownName = playerName; shownHp = hp; shownDistance = meters; shownDead = dead; shownLang = Loc.Current;
         string status = dead ? "<color=#ff3030>" + Loc.T("MORT") + "</color>" : "<color=#30ff50>" + Loc.T("EN VIE") + "</color>";
         sign.text = "<b>" + playerName + "</b>\n" + Loc.F("PV : {0} / {1}", hp, GameRules.MaxHp) + "\n" + Loc.F("Distance : {0} m", Mathf.RoundToInt(distance)) + "\n" + status;
     }

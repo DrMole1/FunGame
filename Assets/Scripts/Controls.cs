@@ -36,28 +36,39 @@ public static class Controls
     }
 
     // Touches par défaut (la première donne le nom affiché, sauf Q et A, lues avec KeyLayout).
+    // Tableaux créés une seule fois (lus plusieurs fois par image : un nouveau tableau à chaque appel nourrissait le ramasse-miettes,
+    // qui fige le jeu à chaque passage dans le navigateur). Ne jamais les modifier.
+    static readonly KeyCode[] KeysForward = { KeyCode.Z, KeyCode.W }, KeysBack = { KeyCode.S }, KeysQ = { KeyCode.Q }, KeysA = { KeyCode.A },
+        KeysRight = { KeyCode.D }, KeysRun = { KeyCode.LeftShift, KeyCode.RightShift }, KeysSneak = { KeyCode.C }, KeysJump = { KeyCode.Space },
+        KeysInteract = { KeyCode.E }, KeysSlot1 = { KeyCode.Alpha1 }, KeysSlot2 = { KeyCode.Alpha2 }, KeysSlot3 = { KeyCode.Alpha3 },
+        KeysSlot4 = { KeyCode.Alpha4 }, KeysSlot5 = { KeyCode.Alpha5 }, KeysSlot6 = { KeyCode.Alpha6 }, KeysDance1 = { KeyCode.I },
+        KeysDance2 = { KeyCode.O }, KeysDance3 = { KeyCode.P };
+
+    // KeyLayout ne renvoie que Q ou A.
+    static KeyCode[] Single(KeyCode k) => k == KeyCode.Q ? KeysQ : k == KeyCode.A ? KeysA : new[] { k };
+
     static KeyCode[] Defaults(GameAction a)
     {
         switch (a)
         {
-            case GameAction.Forward: return new[] { KeyCode.Z, KeyCode.W };
-            case GameAction.Back: return new[] { KeyCode.S };
-            case GameAction.Left: return new[] { KeyLayout.Left };
-            case GameAction.Right: return new[] { KeyCode.D };
-            case GameAction.Run: return new[] { KeyCode.LeftShift, KeyCode.RightShift };
-            case GameAction.Sneak: return new[] { KeyCode.C };
-            case GameAction.Jump: return new[] { KeyCode.Space };
-            case GameAction.Bark: return new[] { KeyLayout.Bark };
-            case GameAction.Interact: return new[] { KeyCode.E };
-            case GameAction.Slot1: return new[] { KeyCode.Alpha1 };
-            case GameAction.Slot2: return new[] { KeyCode.Alpha2 };
-            case GameAction.Slot3: return new[] { KeyCode.Alpha3 };
-            case GameAction.Slot4: return new[] { KeyCode.Alpha4 };
-            case GameAction.Slot5: return new[] { KeyCode.Alpha5 };
-            case GameAction.Slot6: return new[] { KeyCode.Alpha6 };
-            case GameAction.Dance1: return new[] { KeyCode.I };
-            case GameAction.Dance2: return new[] { KeyCode.O };
-            default: return new[] { KeyCode.P };
+            case GameAction.Forward: return KeysForward;
+            case GameAction.Back: return KeysBack;
+            case GameAction.Left: return Single(KeyLayout.Left);
+            case GameAction.Right: return KeysRight;
+            case GameAction.Run: return KeysRun;
+            case GameAction.Sneak: return KeysSneak;
+            case GameAction.Jump: return KeysJump;
+            case GameAction.Bark: return Single(KeyLayout.Bark);
+            case GameAction.Interact: return KeysInteract;
+            case GameAction.Slot1: return KeysSlot1;
+            case GameAction.Slot2: return KeysSlot2;
+            case GameAction.Slot3: return KeysSlot3;
+            case GameAction.Slot4: return KeysSlot4;
+            case GameAction.Slot5: return KeysSlot5;
+            case GameAction.Slot6: return KeysSlot6;
+            case GameAction.Dance1: return KeysDance1;
+            case GameAction.Dance2: return KeysDance2;
+            default: return KeysDance3;
         }
     }
 
@@ -209,7 +220,7 @@ public static class Controls
             case KeyCode.DownArrow: return "↓";
             case KeyCode.LeftArrow: return "←";
             case KeyCode.RightArrow: return "→";
-            case KeyCode.Backspace: return "Retour";
+            case KeyCode.Backspace: return "Retour arrière";
             default: return k.ToString();
         }
     }

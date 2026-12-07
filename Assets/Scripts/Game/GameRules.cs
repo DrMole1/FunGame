@@ -4,7 +4,7 @@ using UnityEngine;
 public static class GameRules
 {
     // Version du jeu, affichée en bas à droite du lobby.
-    public const string Version = "V0.7.34";
+    public const string Version = "V0.8";
 
     // V0.7.11 (9.1) : les Hubs sont numérotés en chiffres romains (Hub I, Hub II...).
     public static string Roman(int n)
@@ -363,8 +363,8 @@ public static class GameRules
 
     // ---------- Terrain (chapitre 9, V0.6.5) ----------
 
-    // Hauteur maximale d'une salle : nZone x 10, sans excéder 50 mètres.
-    public static float MaxRoomHeight(int zone) => Mathf.Min(10f * zone, 50f);
+    // Hauteur maximale d'une salle : nZone x 10, sans excéder 40 mètres (V0.8 ; avant : 50 m).
+    public static float MaxRoomHeight(int zone) => Mathf.Min(10f * zone, 40f);
     // Chapitre 11.2 (V0.7.11) : au moins 4 tunnels par zone d'Échiquier (hors Zone 1).
     public static int MinTunnels(int zone) => zone < 2 ? 0 : 4;
     // Salles de plus de 21 m : la moitié seulement ont les grandes plateformes (au moins 10 m²).
@@ -409,6 +409,10 @@ public static class GameRules
     // étincelles pendant 1 seconde. Un joueur proche (CorpseScareRange) qui le regarde a des pulsations cardiaques et perd
     // 20 points de sérénité.
     public const int SecretCorpseZone = 3;
+    // V0.8 (17.3) : Salle du Tableau, dans l'Échiquier de la zone 5, haute de 40 m ; derrière le tableau, un tunnel caché de 10 m
+    // mène au Hub 0.
+    public const int PaintingRoomZone = 5;
+    public const float PaintingRoomHeight = 40f, PaintingTunnelLength = 10f;
     public const float CorpseTwitchDelay = 1f, CorpseTwitchDuration = 1f, CorpseScareRange = 15f;
     public const int CorpseScareSerenity = 20;
     // Tunnel derrière l'Écran des Logs du Hub 1 : porte métallique à 10 m de l'entrée, puis la Control Room (V0.7 : 16 x 24 m,
@@ -494,11 +498,11 @@ public static class GameRules
     // Cloche Décorative : son tintement s'entend (et obnubile) en ligne de vue, jusqu'à cette distance.
     public const float BellSightRange = 80f;
 
-    // ---------- Pogo (chapitre 4) ----------
+    // ---------- Rasputz (chapitre 4) ----------
 
-    public const float PogoIdleClose = 10f;    // sans achat pendant 10 s, il rentre dans sa boîte
-    public const float PogoSmile = 3f;         // il sourit 3 s après un achat
-    public const float PogoCooldown = 5f;      // après avoir frappé, impossible de l'appeler pendant 5 s
+    public const float RasputzIdleClose = 10f;    // sans achat pendant 10 s, il rentre dans sa boîte
+    public const float RasputzSmile = 3f;         // il sourit 3 s après un achat
+    public const float RasputzCooldown = 5f;      // après avoir frappé, impossible de l'appeler pendant 5 s
 }
 
 public enum ItemType
@@ -648,7 +652,7 @@ public static class Items
         // V0.7.31 : O20, Sacoche (Hubs III à VII) : prise, elle ajoute une case à l'inventaire ; O21, Notice 2 (Hub III).
         new ItemDef { type = ItemType.Sacoche, otherId = "O20", name = "Sacoche", shortName = "Sacoche", buyPrice = 0, sellPrice = 0, sellable = false, color = new Color(0.4f, 0.22f, 0.15f), inventory = false },
         new ItemDef { type = ItemType.Notice2, otherId = "O21", name = "Notice 2", shortName = "Notice 2", buyPrice = 0, sellPrice = 1, color = new Color(0.86f, 0.8f, 0.64f) },
-        // 17.5 : vieux Journaux (Zone 1, 5 premières manches), 15 croquettes chez Pogo.
+        // 17.5 : vieux Journaux (Zone 1, 5 premières manches), 15 croquettes chez Rasputz.
         new ItemDef { type = ItemType.Journal1, otherId = "J1", name = "Journal", shortName = "Journal", buyPrice = 0, sellPrice = 15, color = new Color(0.8f, 0.7f, 0.5f) },
         new ItemDef { type = ItemType.Journal2, otherId = "J2", name = "Journal", shortName = "Journal", buyPrice = 0, sellPrice = 15, color = new Color(0.8f, 0.7f, 0.5f) },
         new ItemDef { type = ItemType.Journal3, otherId = "J3", name = "Journal", shortName = "Journal", buyPrice = 0, sellPrice = 15, color = new Color(0.8f, 0.7f, 0.5f) },

@@ -27,3 +27,4 @@ MonoBehaviour:
   bureau05: {fileID: 2800000, guid: b5464510123fd2944940cb2556c2e2d3, type: 3}
   affiche: {fileID: 2800000, guid: f8d439052dab4e84c915fe98421a4c30, type: 3}
   photoLiv: {fileID: 2800000, guid: 126baafbdc97409478b6d14c5a551ddd, type: 3}
+  tableauFille: {fileID: 2800000, guid: a4f75d6e4f2b46340aaeca57d3a048ef, type: 3}

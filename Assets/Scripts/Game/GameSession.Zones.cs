@@ -81,6 +81,12 @@ public partial class GameSession
         // V0.7.11 : le Hub N est au sud de la zone N. V0.7.30 : après la dernière zone, le Hub VII (cul-de-sac).
         if (index > 1) AddHubFixtures(WorldBuilder.BuildHub(worldRoot, index));
         if (index == GameRules.InitialZones) AddHubFixtures(WorldBuilder.BuildHub(worldRoot, GameRules.DeadEndHub));
+        // V0.8 (17.3) : le Hub 0 (zone 5), construit avec sa zone ; ses écrans suivent ceux des autres Hubs.
+        if (zone.hubZero != null)
+        {
+            HubZero.Dress(zone.hubZero);
+            UpdateScreens();
+        }
         if (itemsRound == round) SpawnZoneItems(zone);
         RefreshGlyphPaws();
     }
@@ -104,7 +110,7 @@ public partial class GameSession
             hubs.RemoveAt(i);
             buttons.RemoveAt(i);
             skipButtons.RemoveAt(i);
-            pogos.RemoveAt(i);
+            rasputzs.RemoveAt(i);
         }
         beacons.RemoveHubsAbove(1);
         foreach (var list in kennels.Values)
@@ -116,7 +122,7 @@ public partial class GameSession
         ClearGlyphState();
     }
 
-    // Équipements d'un Hub : Bouton Rouge, Bouton Skip, Terminal, Pogo, Balise principale, Chenils (identiques au Hub 1).
+    // Équipements d'un Hub : Bouton Rouge, Bouton Skip, Terminal, Rasputz, Balise principale, Chenils (identiques au Hub 1).
     // V0.7.30 : le Hub VII n'a ni Bouton Rouge ni Balise principale.
     void AddHubFixtures(WorldBuilder.HubRefs h)
     {
@@ -127,13 +133,13 @@ public partial class GameSession
         skip.gameObject.SetActive(CanSkipRound);
         skipButtons.Add(skip);
         TerminalStation.Create(h.terminalAnchor);
-        var p = Pogo.Create(h.pogoAnchor);
-        pogos.Add(p);
+        var p = Rasputz.Create(h.rasputzAnchor);
+        rasputzs.Add(p);
         if (h.index > 1)
         {
             if (!deadEnd) beacons.AddHub(h.index, h.beaconPosition, h.beaconYaw);
-            p.SetState(pogos[0].State, false, "");
-            p.SetKills(pogos[0].Kills);
+            p.SetState(rasputzs[0].State, false, "");
+            p.SetKills(rasputzs[0].Kills);
             OnRosterChanged();
             UpdateScreens();
         }
@@ -152,11 +158,11 @@ public partial class GameSession
         return best;
     }
 
-    Pogo NearestPogo()
+    Rasputz NearestRasputz()
     {
-        Pogo best = pogos[0];
+        Rasputz best = rasputzs[0];
         float bestDist = float.MaxValue;
-        foreach (var p in pogos)
+        foreach (var p in rasputzs)
         {
             if (p == null) continue;
             float d = (p.transform.position - player.transform.position).sqrMagnitude;
@@ -317,6 +323,9 @@ public partial class GameSession
         zoneVisibilityTimer = ZoneVisibilityInterval;
         Camera cam = Camera.main;
         int body = WorldBuilder.ZoneAt(player.transform.position), eye = cam != null ? WorldBuilder.ZoneAt(cam.transform.position) : 0;
+        // V0.8 : le Hub 0 et son tunnel sont hors des limites de la zone 5, mais construits (et dessinés) avec elle.
+        if (body < 1 && WorldBuilder.NearHubZero(player.transform.position)) body = GameRules.PaintingRoomZone;
+        if (eye < 1 && cam != null && WorldBuilder.NearHubZero(cam.transform.position)) eye = GameRules.PaintingRoomZone;
         if (body < 1) body = eye;
         if (eye < 1) eye = body;
         // V0.7.5 : la zone montrée par les caméras de sécurité de la Control Room reste dessinée.

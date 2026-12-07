@@ -150,7 +150,7 @@ public partial class CharacterAvatar
         if (dead && glasses != null && glasses.activeSelf) DropGlasses();
         if (!visible)
         {
-            foreach (var go in new[] { glasses, bag, megaphone, collar }) if (go != null && go.activeSelf) go.SetActive(false);
+            Hide(glasses); Hide(bag); Hide(megaphone); Hide(collar);
             return;
         }
         CacheBones();
@@ -165,21 +165,28 @@ public partial class CharacterAvatar
         // Relief du visage pour le Mégaphone : une fois par skin, bras baissé (V0.7.14).
         if (!faceMeasured && glassesCalibrated && megaphoneWeight <= 0f && CharacterIndex != JerkSkin) MeasureFace(m, size);
         MegaphonePose();
-        Place(ref glasses, wearGlasses, "Lunettes", head, (glassesWidth > 0f ? glassesWidth * k : size * 0.75f) * GlassesScale(CharacterIndex),() => head.TransformPoint(glassesLocalPos), () => head.rotation * glassesLocalRot, BuildGlasses);
+        // Sans lambda ni délégué (V0.7.35) : ils créaient des déchets mémoire à chaque image, pour chaque personnage.
+        if (Show(ref glasses, wearGlasses, "Lunettes", (glassesWidth > 0f ? glassesWidth * k : size * 0.75f) * GlassesScale(CharacterIndex), ExtraKind.Glasses))
+            glasses.transform.SetPositionAndRotation(head.TransformPoint(glassesLocalPos), head.rotation * glassesLocalRot);
         if (!glassesFitted && glasses != null && glasses.activeSelf && glassesCalibrated && CharacterIndex != PrincessSkin) FitGlasses();
         Transform back = chest != null ? chest : spine;
         if (back != null)
         {
             if (!backTried) MeasureBack(m, back);
             float bagSize = Mathf.Max(armLength * 0.8f, torsoHalf * 1.5f) * BagScale(CharacterIndex);
-            Place(ref bag, wearBag, "SacOs", back, bagSize, () =>
+            if (Show(ref bag, wearBag, "SacOs", bagSize, ExtraKind.Bag))
             {
+                Vector3 bagPos;
                 // V0.7.14 : une fois posé, le sac est accroché à l'os du torse : il suit les gestes et l'animation.
-                if (bagAnchored) return back.TransformPoint(bagAnchorLocal);
-                float halfDepth = bag != null ? GameArt.LocalBounds(bag.transform).extents.z : bagSize * 0.2f;
-                Vector3 surface = backMeasured ? back.TransformPoint(backLocal) : back.position - m.forward * (armLength * 0.22f);
-                return surface - m.forward * (halfDepth + 0.02f) - m.up * (armLength * 0.08f);
-            }, () => bagAnchored ? back.rotation * bagAnchorRot : Quaternion.LookRotation(-m.forward, m.up), BuildBag);
+                if (bagAnchored) bagPos = back.TransformPoint(bagAnchorLocal);
+                else
+                {
+                    float halfDepth = GameArt.LocalBounds(bag.transform).extents.z;
+                    Vector3 surface = backMeasured ? back.TransformPoint(backLocal) : back.position - m.forward * (armLength * 0.22f);
+                    bagPos = surface - m.forward * (halfDepth + 0.02f) - m.up * (armLength * 0.08f);
+                }
+                bag.transform.SetPositionAndRotation(bagPos, bagAnchored ? back.rotation * bagAnchorRot : Quaternion.LookRotation(-m.forward, m.up));
+            }
             if (!bagFitted && bag != null && bag.activeSelf && CharacterIndex != PrincessSkin) FitBag(m, back);
             if (!bagAnchored && bag != null && bag.activeSelf && (bagFitted || CharacterIndex == PrincessSkin))
             {
@@ -195,12 +202,12 @@ public partial class CharacterAvatar
             // V0.7.12 (Note 11) : le pavillon du modèle est le long de son axe X : un quart de tour le tourne vers l'avant, l'embout
             // vers la bouche. V0.7.13 : devant le bout du museau, à distance.
             // V0.7.14 : orienté comme la tête (il suit l'aboiement, les gestes et l'animation).
-            Place(ref megaphone, holdMegaphone && megaphoneWeight > 0.5f, "Megaphone", hand, MegaphoneSize, () => MegaphoneCenter(m, size),
-                () => FaceRotation(m) * MegaphoneTurn, BuildMegaphone);
+            if (Show(ref megaphone, holdMegaphone && megaphoneWeight > 0.5f, "Megaphone", MegaphoneSize, ExtraKind.Megaphone))
+                megaphone.transform.SetPositionAndRotation(MegaphoneCenter(m, size), FaceRotation(m) * MegaphoneTurn);
         if (!megaphoneFitted && faceMeasured && megaphone != null && megaphone.activeSelf) FitMegaphone(m);
         Transform throat = neck != null ? neck : head;
-        Place(ref collar, wearCollar, "Collier", throat, size * 0.75f, () => throat.position + m.up * (size * 0.05f),
-            () => Quaternion.LookRotation(m.forward, m.up), BuildCollar);
+        if (Show(ref collar, wearCollar, "Collier", size * 0.75f, ExtraKind.Collar))
+            collar.transform.SetPositionAndRotation(throat.position + m.up * (size * 0.05f), Quaternion.LookRotation(m.forward, m.up));
     }
 
     // Repère des Lunettes, mesuré une fois sur le skin au repos (tête droite) : à hauteur des yeux (os des yeux s'il en a), posées sur
@@ -590,25 +597,39 @@ public partial class CharacterAvatar
     }
 
     // Objet attaché : créé à la demande (modèle Meshy de Resources/Art, sinon des primitives), placé chaque image.
-    void Place(ref GameObject item, bool on, string modelName, Transform bone, float size, System.Func<Vector3> position,
-        System.Func<Quaternion> rotation, System.Action<Transform, float> fallback)
+    enum ExtraKind { Glasses, Bag, Megaphone, Collar }
+
+    static void Hide(GameObject item)
+    {
+        if (item != null && item.activeSelf) item.SetActive(false);
+    }
+
+    // Affiche l'accessoire (créé au premier besoin) ou le cache ; vrai s'il est affiché (l'appelant le place alors).
+    bool Show(ref GameObject item, bool on, string modelName, float size, ExtraKind kind)
     {
         if (!on)
         {
-            if (item != null && item.activeSelf) item.SetActive(false);
-            return;
+            Hide(item);
+            return false;
         }
         if (item == null)
         {
             item = new GameObject(modelName);
             item.transform.SetParent(transform, false);
-            if (GameArt.SpawnModelFit(modelName, item.transform, size) == null) fallback(item.transform, size);
+            if (GameArt.SpawnModelFit(modelName, item.transform, size) == null)
+                switch (kind)
+                {
+                    case ExtraKind.Glasses: BuildGlasses(item.transform, size); break;
+                    case ExtraKind.Bag: BuildBag(item.transform, size); break;
+                    case ExtraKind.Megaphone: BuildMegaphone(item.transform, size); break;
+                    default: BuildCollar(item.transform, size); break;
+                }
             foreach (var c in item.GetComponentsInChildren<Collider>()) Destroy(c);
             foreach (var r in item.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             SetLayerRecursive(item, gameObject.layer);
         }
         if (!item.activeSelf) item.SetActive(true);
-        item.transform.SetPositionAndRotation(position(), rotation());
+        return true;
     }
 
     // 3.6 : la tête se tourne vers le joueur le plus proche à moins de 7 m (45° au plus).

@@ -5,13 +5,19 @@ using System.Collections.Generic;
 // chez tous, sans message réseau). Une nouvelle partie les remet en place.
 public partial class GameSession
 {
+    // V0.7.35 : délégué créé une seule fois (appelé à chaque image : une lambda neuve à chaque appel nourrissait le ramasse-miettes).
+    System.Func<ICollection<int>> rosterSkins;
+
     void UpdateVestiaireCostumes()
     {
-        ControlWing.SyncCostumes(seed, phase == Phase.Running, () =>
-        {
-            var skins = new HashSet<int>();
-            foreach (var p in net.Roster.Values) skins.Add(p.character);
-            return skins;
-        });
+        if (rosterSkins == null) rosterSkins = RosterSkins;
+        ControlWing.SyncCostumes(seed, phase == Phase.Running, rosterSkins);
+    }
+
+    ICollection<int> RosterSkins()
+    {
+        var skins = new HashSet<int>();
+        foreach (var p in net.Roster.Values) skins.Add(p.character);
+        return skins;
     }
 }

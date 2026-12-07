@@ -6,7 +6,7 @@ public enum Lang { En, Fr, Es, Ru }
 
 // Traduction du jeu : le texte français sert de clé, la table donne l'anglais, l'espagnol et le russe.
 // Langue anglaise par défaut, choisie avec les drapeaux du lobby et du menu pause (retenue d'une partie à l'autre).
-// Ne sont pas traduits : noms propres (Pogo, Couvre Feu… ; V0.7.30 : les noms des entités le sont, Note 02), skins, titre du jeu, commandes du Terminal, et les
+// Ne sont pas traduits : noms propres (Rasputz, Couvre Feu… ; V0.7.30 : les noms des entités le sont, Note 02), skins, titre du jeu, commandes du Terminal, et les
 // inscriptions "Neutral Room" et "Acquisition Room" sur les murs.
 // Pluriels : formes séparées par '|' (français, anglais, espagnol : 2 formes ; russe : 3 formes).
 public static class Loc
@@ -186,7 +186,7 @@ public static class Loc
         R("Clic droit", "Right click", "Clic derecho", "ПКМ"),
         R("Clic molette", "Middle click", "Clic central", "СКМ"),
         R("Entrée", "Enter", "Intro", "Enter"),
-        R("Retour", "Backspace", "Retroceso", "Backspace"),
+        // V0.8 : la touche Retour arrière (avant : "Retour", désormais le bouton du menu pause).
         R("Shift D", "Right Shift", "Shift der.", "Правый Shift"),
         R("Ctrl D", "Right Ctrl", "Ctrl der.", "Правый Ctrl"),
         R("Échap : menu pause", "Esc: pause menu", "Esc: menú de pausa", "Esc: меню паузы"),
@@ -360,7 +360,7 @@ public static class Loc
         R("Appuyer sur le bouton", "Press the button", "Pulsar el botón", "Нажать кнопку"),
         R("Zone précédente", "Previous zone", "Zona anterior", "Предыдущая зона"),
         R("Zone suivante", "Next zone", "Zona siguiente", "Следующая зона"),
-        R("Pogo n'en veut pas.", "Pogo doesn't want it.", "Pogo no lo quiere.", "Пого это не нужно."),
+        R("Rasputz n'en veut pas.", "Rasputz doesn't want it.", "Rasputz no lo quiere.", "Распуц это не нужно."),
         R("Le Couvre Feu se déclenche.", "The Couvre Feu is triggered.", "El Couvre Feu se activa.", "Couvre Feu начинается."),
         R("Le Couvre Feu se réinitialise. Pour le moment.", "The Couvre Feu resets. For now.", "El Couvre Feu se reinicia. Por ahora.", "Couvre Feu сбрасывается. Пока что."),
         R("Le sujet {0} est connecté.", "Subject {0} has connected.", "El sujeto {0} se ha conectado.", "Субъект {0} подключился."),
@@ -374,7 +374,7 @@ public static class Loc
         R("Le sujet {0} a acheté {1} pour {2}.", "Subject {0} bought {1} for {2}.", "El sujeto {0} ha comprado {1} por {2}.", "Субъект {0} купил «{1}» за {2}."),
         R("Le sujet {0} a été réanimé par {1}.", "Subject {0} was revived by {1}.", "El sujeto {0} ha sido reanimado por {1}.", "Субъект {0} оживлён. Спаситель: {1}."),
         R("Le sujet {0} est mort par {1}.", "Subject {0} was killed by {1}.", "El sujeto {0} ha muerto por {1}.", "Субъект {0} погиб. Причина: {1}."),
-        // V0.7.25 (EE5) : téléphone piégé ; (EE4) papier du Pogo Prototype.
+        // V0.7.25 (EE5) : téléphone piégé ; (EE4) papier du Rasputz Prototype.
         R("Le joueur {0} est décédé de mort naturelle provoquée.", "Player {0} died of a provoked natural death.",
             "El jugador {0} ha fallecido de muerte natural provocada.", "Игрок {0} скончался естественной смертью, вызванной извне."),
         R("Prototype", "Prototype", "Prototipo", "Прототип"),
@@ -425,9 +425,9 @@ public static class Loc
         R("Briser le boîtier", "Break the case", "Romper la urna", "Разбить футляр"),
         R("Retirer le Post-It", "Remove the Post-It", "Quitar el Post-It", "Снять Post-It"),
         R("Creuser", "Dig", "Cavar", "Копать"),
-        R("Ouvrir la boîte de Pogo", "Open Pogo's box", "Abrir la caja de Pogo", "Открыть коробку Pogo"),
+        R("Ouvrir la boîte de Rasputz", "Open Rasputz's box", "Abrir la caja de Rasputz", "Открыть коробку Rasputz"),
         R("Vendre", "Sell", "Vender", "Продать"),
-        R("Pogo attend un objet", "Pogo is waiting for an item", "Pogo espera un objeto", "Pogo ждёт предмет"),
+        R("Rasputz attend un objet", "Rasputz is waiting for an item", "Rasputz espera un objeto", "Rasputz ждёт предмет"),
 
         // ---------- Objets (nom complet, puis nom court de la case d'inventaire) ----------
         R("Balise", "Beacon", "Baliza", "Маяк"),
@@ -490,6 +490,19 @@ public static class Loc
         R("Se nourrir", "Eat", "Comer", "Поесть"),
         R("La gamelle est vide !", "The bowl is empty!", "¡El cuenco está vacío!", "Миска пуста!"),
         R("Utiliser", "Use", "Usar", "Использовать"),
+        // V0.8 : commandes /fps et /pseudo, bouton "Retour" du menu pause (WebGL), Hub 0.
+        R("images/s", "FPS", "FPS", "кадр/с"),
+        R("Image la plus lente : {0} ms", "Slowest frame: {0} ms", "Fotograma más lento: {0} ms", "Самый медленный кадр: {0} мс"),
+        R("Indications de performance affichées.", "Performance info shown.", "Información de rendimiento visible.", "Показатели производительности показаны."),
+        R("Indications de performance cachées.", "Performance info hidden.", "Información de rendimiento oculta.", "Показатели производительности скрыты."),
+        R("Pseudos affichés.", "Nicknames shown.", "Apodos visibles.", "Ники показаны."),
+        R("Pseudos cachés.", "Nicknames hidden.", "Apodos ocultos.", "Ники скрыты."),
+        R("Retour", "Back", "Volver", "Назад"),
+        R("Retour arrière", "Backspace", "Retroceso", "Backspace"),
+        R("Ce n'est pas personnel. Pour gagner la partie, il faut parfois sacrifier ses propres pièces. Aussi utiles soient-elles.",
+            "It's nothing personal. To win the game, you sometimes have to sacrifice your own pieces. However useful they may be.",
+            "No es nada personal. Para ganar la partida, a veces hay que sacrificar las propias piezas. Por útiles que sean.",
+            "Ничего личного. Чтобы выиграть партию, иногда приходится жертвовать собственными фигурами. Какими бы полезными они ни были."),
     });
 
     static string[] R(string fr, string en, string es, string ru) => new[] { en, fr, es, ru };

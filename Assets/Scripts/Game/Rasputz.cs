@@ -1,10 +1,10 @@
 using UnityEngine;
 
-// Pogo (GDD 4, V0.3.3) : un clown à ressort dans une grande boîte, dans le Hub. Cliquer sur la boîte l'ouvre (Bouton Rouge
-// enclenché) ; Pogo fixe alors le joueur le plus proche. Il achète l'objet sélectionné et sourit 3 s ;
+// Rasputz (GDD 4, V0.3.3) : un clown à ressort dans une grande boîte, dans le Hub. Cliquer sur la boîte l'ouvre (Bouton Rouge
+// enclenché) ; Rasputz fixe alors le joueur le plus proche. Il achète l'objet sélectionné et sourit 3 s ;
 // cliqué les mains vides, il se met en colère, et recommencer pendant sa colère lui vaut un coup de tête mortel.
 // L'hôte décide de son état (GameSession) ; chaque client l'anime ici.
-public class Pogo : Interactable
+public class Rasputz : Interactable
 {
     public enum Mood { Closed = 0, Open = 1, Angry = 2 }
 
@@ -17,7 +17,7 @@ public class Pogo : Interactable
 
     public Mood State { get; private set; }
 
-    // Chaque joueur tué par Pogo laisse une empreinte de plus sur le couvercle. Emplacements libres sur l'image du couvercle
+    // Chaque joueur tué par Rasputz laisse une empreinte de plus sur le couvercle. Emplacements libres sur l'image du couvercle
     // (1024 x 1024, colonne, ligne) et rotation en degrés ; au-delà du dernier, le couvercle ne change plus.
     static readonly Vector3[] PrintSpots =
     {
@@ -39,19 +39,19 @@ public class Pogo : Interactable
     Vector3 attackDir;
     float yaw, pitch;
 
-    public static Pogo Create(Transform anchor)
+    public static Rasputz Create(Transform anchor)
     {
-        var go = new GameObject("Pogo");
+        var go = new GameObject("Rasputz");
         go.transform.SetParent(anchor, false);
-        var pogo = go.AddComponent<Pogo>();
+        var rasputz = go.AddComponent<Rasputz>();
 
         // Boîte (ouverte sur le dessus) et couvercle articulé sur son bord arrière.
-        var box = GameArt.SpawnModel("PogoBox", go.transform, BoxHeight);
+        var box = GameArt.SpawnModel("RasputzBox", go.transform, BoxHeight);
         float width = 1.5f;
         if (box == null)
         {
-            Material red = GameArt.Lit("PogoBoxRed", new Color(0.45f, 0.06f, 0.07f), null, 0.3f);
-            Material blue = GameArt.Lit("PogoBoxBlue", new Color(0.12f, 0.22f, 0.45f), null, 0.3f);
+            Material red = GameArt.Lit("RasputzBoxRed", new Color(0.45f, 0.06f, 0.07f), null, 0.3f);
+            Material blue = GameArt.Lit("RasputzBoxBlue", new Color(0.12f, 0.22f, 0.45f), null, 0.3f);
             float t = 0.08f;
             GameArt.Prim(PrimitiveType.Cube, go.transform, new Vector3(0f, t * 0.5f, 0f), new Vector3(width, t, width), red);
             GameArt.Prim(PrimitiveType.Cube, go.transform, new Vector3(0f, BoxHeight * 0.5f, width * 0.5f), new Vector3(width, BoxHeight, t), blue);
@@ -61,73 +61,73 @@ public class Pogo : Interactable
         }
         else width = Mathf.Max(GameArt.LocalBounds(box.transform).size.x, GameArt.LocalBounds(box.transform).size.z);
 
-        pogo.lid = new GameObject("Charniere").transform;
-        pogo.lid.SetParent(go.transform, false);
-        pogo.lid.localPosition = new Vector3(0f, BoxHeight, -width * 0.5f);
+        rasputz.lid = new GameObject("Charniere").transform;
+        rasputz.lid.SetParent(go.transform, false);
+        rasputz.lid.localPosition = new Vector3(0f, BoxHeight, -width * 0.5f);
         // Ajout V0.6.2 : couvercle Meshy (étoile, empreintes de pattes ensanglantées), posé à plat, le haut du dessin côté charnière.
         float lidSize = width * 1.04f;
-        pogo.width = width;
-        pogo.lidSize = lidSize;
-        pogo.lidTop = 0.112f;
-        var lidModel = GameArt.SpawnModel("PogoCouvercle", pogo.lid, lidSize);
+        rasputz.width = width;
+        rasputz.lidSize = lidSize;
+        rasputz.lidTop = 0.112f;
+        var lidModel = GameArt.SpawnModel("RasputzCouvercle", rasputz.lid, lidSize);
         if (lidModel != null)
         {
             float thickness = GameArt.LocalBounds(lidModel.transform).size.z;
-            pogo.lidTop = thickness * 0.93f;
+            rasputz.lidTop = thickness * 0.93f;
             lidModel.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
             lidModel.transform.localPosition = new Vector3(0f, thickness * 0.5f, (width + lidSize) * 0.5f);
         }
         else
         {
-            var lidMat = GameArt.Lit("PogoLid", new Color(0.4f, 0.07f, 0.08f), null, 0.35f);
-            GameArt.Prim(PrimitiveType.Cube, pogo.lid, new Vector3(0f, 0.04f, width * 0.5f), new Vector3(lidSize, 0.08f, lidSize), lidMat);
-            GameArt.Prim(PrimitiveType.Cube, pogo.lid, new Vector3(0f, 0.09f, width * 0.5f), new Vector3(width * 0.8f, 0.03f, width * 0.8f),
-                GameArt.Lit("PogoGold", new Color(0.75f, 0.58f, 0.2f), null, 0.6f));
-            foreach (var c in pogo.lid.GetComponentsInChildren<Collider>()) Destroy(c);
+            var lidMat = GameArt.Lit("RasputzLid", new Color(0.4f, 0.07f, 0.08f), null, 0.35f);
+            GameArt.Prim(PrimitiveType.Cube, rasputz.lid, new Vector3(0f, 0.04f, width * 0.5f), new Vector3(lidSize, 0.08f, lidSize), lidMat);
+            GameArt.Prim(PrimitiveType.Cube, rasputz.lid, new Vector3(0f, 0.09f, width * 0.5f), new Vector3(width * 0.8f, 0.03f, width * 0.8f),
+                GameArt.Lit("RasputzGold", new Color(0.75f, 0.58f, 0.2f), null, 0.6f));
+            foreach (var c in rasputz.lid.GetComponentsInChildren<Collider>()) Destroy(c);
         }
 
         // V0.4.1 : boîte ouverte, une surface noire sous le rebord cache le bas du ressort et le fond de la boîte.
-        pogo.abyss = GameArt.Prim(PrimitiveType.Cube, go.transform, new Vector3(0f, BoxHeight - 0.06f, 0f),
-            new Vector3(width * 0.76f, 0.01f, width * 0.76f), GameArt.Unlit("PogoAbyss", new Color(0.005f, 0.005f, 0.008f)));
-        Destroy(pogo.abyss.GetComponent<Collider>());
-        pogo.abyss.SetActive(false);
+        rasputz.abyss = GameArt.Prim(PrimitiveType.Cube, go.transform, new Vector3(0f, BoxHeight - 0.06f, 0f),
+            new Vector3(width * 0.76f, 0.01f, width * 0.76f), GameArt.Unlit("RasputzAbyss", new Color(0.005f, 0.005f, 0.008f)));
+        Destroy(rasputz.abyss.GetComponent<Collider>());
+        rasputz.abyss.SetActive(false);
 
         // Buste du clown : pivot à la base du cou pour regarder les joueurs.
-        pogo.bust = new GameObject("Buste").transform;
-        pogo.bust.SetParent(go.transform, false);
-        pogo.head = new GameObject("Tete").transform;
-        pogo.head.SetParent(pogo.bust, false);
-        pogo.head.localPosition = new Vector3(0f, NeckY, 0f);
-        var model = GameArt.SpawnModel("Pogo", pogo.head, BustHeight);
+        rasputz.bust = new GameObject("Buste").transform;
+        rasputz.bust.SetParent(go.transform, false);
+        rasputz.head = new GameObject("Tete").transform;
+        rasputz.head.SetParent(rasputz.bust, false);
+        rasputz.head.localPosition = new Vector3(0f, NeckY, 0f);
+        var model = GameArt.SpawnModel("Rasputz", rasputz.head, BustHeight);
         if (model != null) model.transform.localPosition = new Vector3(0f, -BustHeight * NeckFraction, 0f);
         else
         {
-            GameArt.Prim(PrimitiveType.Sphere, pogo.head, new Vector3(0f, 0.55f, 0f), Vector3.one * 0.55f, GameArt.Lit("PogoFace", new Color(0.92f, 0.88f, 0.82f)));
-            GameArt.Prim(PrimitiveType.Cylinder, pogo.head, new Vector3(0f, 0.2f, 0f), new Vector3(0.8f, 0.06f, 0.8f), GameArt.Lit("PogoCollar", new Color(0.9f, 0.88f, 0.8f)));
+            GameArt.Prim(PrimitiveType.Sphere, rasputz.head, new Vector3(0f, 0.55f, 0f), Vector3.one * 0.55f, GameArt.Lit("RasputzFace", new Color(0.92f, 0.88f, 0.82f)));
+            GameArt.Prim(PrimitiveType.Cylinder, rasputz.head, new Vector3(0f, 0.2f, 0f), new Vector3(0.8f, 0.06f, 0.8f), GameArt.Lit("RasputzCollar", new Color(0.9f, 0.88f, 0.8f)));
         }
 
         // Yeux rouges de colère, posés devant les yeux peints du visage.
-        pogo.angryEyes = new GameObject("Yeux");
-        pogo.angryEyes.transform.SetParent(pogo.head, false);
-        var eyeMat = GameArt.Emissive("PogoAngryEye", new Color(1f, 0.1f, 0.05f), new Color(1f, 0.05f, 0f) * 2.5f);
+        rasputz.angryEyes = new GameObject("Yeux");
+        rasputz.angryEyes.transform.SetParent(rasputz.head, false);
+        var eyeMat = GameArt.Emissive("RasputzAngryEye", new Color(1f, 0.1f, 0.05f), new Color(1f, 0.05f, 0f) * 2.5f);
         foreach (float x in new[] { -EyeSpacing, EyeSpacing })
         {
-            var eye = GameArt.Prim(PrimitiveType.Sphere, pogo.angryEyes.transform, new Vector3(x, EyeHeight, EyeDepth), new Vector3(0.09f, 0.065f, 0.04f), eyeMat);
+            var eye = GameArt.Prim(PrimitiveType.Sphere, rasputz.angryEyes.transform, new Vector3(x, EyeHeight, EyeDepth), new Vector3(0.09f, 0.065f, 0.04f), eyeMat);
             Destroy(eye.GetComponent<Collider>());
         }
-        pogo.angryLight = new GameObject("Colere").AddComponent<Light>();
-        pogo.angryLight.transform.SetParent(pogo.head, false);
-        pogo.angryLight.transform.localPosition = new Vector3(0f, EyeHeight, 0.4f);
-        pogo.angryLight.type = LightType.Point;
-        pogo.angryLight.color = new Color(1f, 0.15f, 0.05f);
-        pogo.angryLight.range = 3.5f;
-        pogo.angryLight.intensity = 2f;
-        pogo.angryLight.shadows = LightShadows.None;
-        pogo.angryEyes.SetActive(false);
-        pogo.angryLight.enabled = false;
+        rasputz.angryLight = new GameObject("Colere").AddComponent<Light>();
+        rasputz.angryLight.transform.SetParent(rasputz.head, false);
+        rasputz.angryLight.transform.localPosition = new Vector3(0f, EyeHeight, 0.4f);
+        rasputz.angryLight.type = LightType.Point;
+        rasputz.angryLight.color = new Color(1f, 0.15f, 0.05f);
+        rasputz.angryLight.range = 3.5f;
+        rasputz.angryLight.intensity = 2f;
+        rasputz.angryLight.shadows = LightShadows.None;
+        rasputz.angryEyes.SetActive(false);
+        rasputz.angryLight.enabled = false;
 
-        pogo.rise = -Rise;
-        pogo.bust.localPosition = new Vector3(0f, pogo.rise, 0f);
+        rasputz.rise = -Rise;
+        rasputz.bust.localPosition = new Vector3(0f, rasputz.rise, 0f);
         // Sélection : toute la boîte (et le clown quand il en sort).
         var col = go.AddComponent<BoxCollider>();
         col.isTrigger = true;
@@ -136,17 +136,32 @@ public class Pogo : Interactable
         var solid = go.AddComponent<BoxCollider>();
         solid.center = new Vector3(0f, BoxHeight * 0.5f, 0f);
         solid.size = new Vector3(width, BoxHeight, width);
-        return pogo;
+        return rasputz;
+    }
+
+    // V0.8 (17.3) : Rasputz du Hub 0. Boîte ouverte, couvercle relevé, Rasputz sorti, immobile, légèrement penché sur sa gauche ; plus un
+    // objet interactif (ni contour, ni texte, ni vente), inoffensif (il n'est pas dans la liste des Rasputz de la partie).
+    public void Freeze(float lean)
+    {
+        State = Mood.Open;
+        lidAngle = -118f;
+        lid.localRotation = Quaternion.Euler(lidAngle, 0f, 0f);
+        abyss.SetActive(true);
+        bust.localPosition = Vector3.zero;
+        bust.localRotation = Quaternion.Euler(0f, 0f, lean);
+        head.localRotation = Quaternion.identity;
+        foreach (var c in GetComponents<BoxCollider>()) if (c.isTrigger) Destroy(c);
+        Destroy(this);
     }
 
     // Position des yeux peints dans le repère de la tête (réglée sur le modèle Meshy).
     const float EyeHeight = 0.437f, EyeDepth = 0.325f, EyeSpacing = 0.115f;
 
-    // Visage de Pogo : la caméra de sa victime vient s'y coller (Note 04 du chapitre 4).
+    // Visage de Rasputz : la caméra de sa victime vient s'y coller (Note 04 du chapitre 4).
     public Transform Head => head;
     public static readonly Vector3 EyesLocal = new Vector3(0f, EyeHeight, EyeDepth);
 
-    // État décidé par l'hôte. 'attacker' : joueur que Pogo frappe (coup de tête), vide sinon.
+    // État décidé par l'hôte. 'attacker' : joueur que Rasputz frappe (coup de tête), vide sinon.
     public void SetState(Mood mood, bool smiling, string attacked)
     {
         Mood before = State;
@@ -160,7 +175,7 @@ public class Pogo : Interactable
         if (mood == Mood.Angry && before != Mood.Angry) GameAudio.Play3D("jack_growl", at, 1f, 25f, 0.05f);
         if (smiling && Time.time > smileUntil)
         {
-            smileUntil = Time.time + GameRules.PogoSmile;
+            smileUntil = Time.time + GameRules.RasputzSmile;
             riseVelocity += 4f;
             GameAudio.Play3D("jack_bells", at, 0.9f, 25f, 0.04f);
         }
@@ -199,8 +214,8 @@ public class Pogo : Interactable
         if (printMaterial == null)
             printMaterial = new Material(Shader.Find("Sprites/Default"))
             {
-                name = "PogoPatte",
-                mainTexture = Resources.Load<Texture2D>("Art/PogoPatte"),
+                name = "RasputzPatte",
+                mainTexture = Resources.Load<Texture2D>("Art/RasputzPatte"),
                 color = new Color(0.8f, 0.8f, 0.8f),
             };
         // Le haut de l'image est côté charnière ; sa droite est à droite d'un joueur placé devant la boîte.
@@ -212,21 +227,21 @@ public class Pogo : Interactable
         return print;
     }
 
-    // Contour blanc uniquement tant que Pogo dort dans sa boîte.
+    // Contour blanc uniquement tant que Rasputz dort dans sa boîte.
     protected override bool OutlineVisible => State == Mood.Closed;
 
     void Update()
     {
         float dt = Time.deltaTime;
         bool open = State != Mood.Closed;
-        // Le couvercle s'ouvre avant que Pogo ne jaillisse, et se referme une fois qu'il est rentré.
+        // Le couvercle s'ouvre avant que Rasputz ne jaillisse, et se referme une fois qu'il est rentré.
         float lidTarget = open || rise > -Rise * 0.85f ? -118f : 0f;
         lidAngle = Mathf.MoveTowards(lidAngle, lidTarget, (open ? 600f : 240f) * dt);
         lid.localRotation = Quaternion.Euler(lidAngle, 0f, 0f);
         bool showAbyss = lidAngle < -20f;
         if (abyss.activeSelf != showAbyss) abyss.SetActive(showAbyss);
 
-        // Ressort : Pogo jaillit avec du rebond, et redescend plus lentement.
+        // Ressort : Rasputz jaillit avec du rebond, et redescend plus lentement.
         float target = open && lidAngle < -60f ? 0f : -Rise;
         riseVelocity += ((target - rise) * (open ? 90f : 40f) - riseVelocity * (open ? 6f : 11f)) * dt;
         rise += riseVelocity * dt;
@@ -282,13 +297,13 @@ public class Pogo : Interactable
     {
         get
         {
-            if (State == Mood.Closed) return Loc.T("Ouvrir la boîte de Pogo");
+            if (State == Mood.Closed) return Loc.T("Ouvrir la boîte de Rasputz");
             var session = GameSession.Instance;
             ItemType held = session != null ? session.SelectedItem : ItemType.None;
             if (held != ItemType.None) return Loc.T("Vendre");
             // En colère : aucun texte affiché.
-            return State == Mood.Angry ? "" : Loc.T("Pogo attend un objet");
+            return State == Mood.Angry ? "" : Loc.T("Rasputz attend un objet");
         }
     }
-    public override void Interact() => GameSession.Instance.InteractPogo();
+    public override void Interact() => GameSession.Instance.InteractRasputz();
 }

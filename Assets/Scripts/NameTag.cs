@@ -16,9 +16,30 @@ public class NameTag : MonoBehaviour
         label.color = Color.Lerp(color, Color.white, 0.55f);
     }
 
+    // V0.8 (commandes /pseudo on et /pseudo off, chez le joueur qui les tape) : pseudos affichés par défaut.
+    public static bool Enabled { get; private set; } = true;
+    static readonly System.Collections.Generic.List<NameTag> all = new System.Collections.Generic.List<NameTag>();
+    bool wanted = true;
+
+    public static void SetEnabled(bool on)
+    {
+        Enabled = on;
+        all.RemoveAll(t => t == null);
+        foreach (var t in all) t.Apply();
+    }
+
+    void OnEnable() { if (!all.Contains(this)) all.Add(this); }
+    void OnDestroy() => all.Remove(this);
+
     public void Show(bool visible)
     {
-        if (tagRoot != null) tagRoot.gameObject.SetActive(visible);
+        wanted = visible;
+        Apply();
+    }
+
+    void Apply()
+    {
+        if (tagRoot != null) tagRoot.gameObject.SetActive(wanted && Enabled);
     }
 
     void Build()
@@ -30,6 +51,7 @@ public class NameTag : MonoBehaviour
         shadow = CreateText("Shadow", new Color(0f, 0f, 0f, 0.75f));
         shadow.transform.localPosition = new Vector3(0.025f, -0.025f, 0.01f);
         label = CreateText("Label", Color.white);
+        Apply();
     }
 
     TextMesh CreateText(string objName, Color color)

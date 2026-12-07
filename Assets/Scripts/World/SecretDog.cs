@@ -26,9 +26,34 @@ public class SecretDog : MonoBehaviour
         b = GameArt.LocalBounds(go.transform);
         m.transform.localPosition -= new Vector3(b.center.x, b.min.y, b.center.z);
         foreach (var c in go.GetComponentsInChildren<Collider>()) Destroy(c);
+        SelfLit(go.transform);
         Transform head = AddHeadBone(go.transform);
         if (head != null && lookAt.HasValue) LookAt(go.transform, head, lookAt.Value);
         return go;
+    }
+
+    // V0.8 (Note 03) : le chien se voit même dans l'obscurité, et distinctement à travers la caméra de la Control Room : sa propre
+    // texture lui sert d'émission (il paraît éclairé, sans briller). Même variante du shader Standard que les matériaux émissifs
+    // du jeu (_EMISSION seul) : présente dans le build.
+    static readonly Color SelfLight = new Color(0.55f, 0.55f, 0.55f);
+
+    static void SelfLit(Transform root)
+    {
+        foreach (var r in root.GetComponentsInChildren<Renderer>())
+        {
+            var mats = r.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                if (mats[i] == null) continue;
+                var m = new Material(mats[i]) { name = mats[i].name + " (eclaire)" };
+                m.EnableKeyword("_EMISSION");
+                if (m.HasProperty("_EmissionMap")) m.SetTexture("_EmissionMap", m.mainTexture);
+                m.SetColor("_EmissionColor", SelfLight * m.color);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                mats[i] = m;
+            }
+            r.sharedMaterials = mats;
+        }
     }
 
     // Remplace chaque MeshRenderer du modèle par un SkinnedMeshRenderer à deux os : le corps (la racine) et la tête.

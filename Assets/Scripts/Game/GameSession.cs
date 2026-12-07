@@ -34,8 +34,8 @@ using UnityEngine;
 //   BN|x|y|z|appareil / BG|id                                   joueur -> hôte : poser / ramasser un appareil
 //   BW|id|x|y|z|appareil|cap|joueur / BZ|id                     hôte -> tous : appareil posé / retiré (Balise,
 //                                                               Téléporteur, Canon, objets uniques)
-//   JO / JS|objet / JE                                          joueur -> hôte : ouvrir Pogo / lui vendre un objet / cliquer les mains vides
-//   JX|état|sourire|frappé|victimes / JK / JN|raison                    hôte -> tous : état de Pogo ; -> joueur : coup mortel / refus
+//   JO / JS|objet / JE                                          joueur -> hôte : ouvrir Rasputz / lui vendre un objet / cliquer les mains vides
+//   JX|état|sourire|frappé|victimes / JK / JN|raison                    hôte -> tous : état de Rasputz ; -> joueur : coup mortel / refus
 //   DF|durée                                                    hôte -> joueur : La Dame vous attaque, immobilisé
 //   SK|hub -> SX|hub                                            Bouton Skip (confettis à côté du bouton)
 //   BK|pitch -> BA|id|pitch                                     aboiement d'un joueur
@@ -53,6 +53,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     // Voile lointain hors du Hub (rendu local) : les couloirs éloignés se fondent dans un gris à peine visible.
     static readonly Color FarFog = new Color(0.03f, 0.032f, 0.038f);
     const float HubFog = 0.01f, MazeFog = 0.11f;
+    const float HubZeroAmbient = 0.78f;   // V0.8 : ambiance du Hub 0, un peu plus sombre que celle des autres Hubs
     // Lampe du personnage, hors du Hub : un halo court autour de lui.
     const float PlayerLightIntensity = 0.75f;
     const float EntitySyncInterval = 1f / 20f;
@@ -71,14 +72,14 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     PostItUI postItUI;
 
     Transform worldRoot, itemsRoot, notesRoot, entitiesRoot;
-    // Hub 1 (celui du départ) ; tous les Hubs générés, dans l'ordre, avec leurs boutons et leur Pogo.
+    // Hub 1 (celui du départ) ; tous les Hubs générés, dans l'ordre, avec leurs boutons et leur Rasputz.
     WorldBuilder.HubRefs hub;
     readonly List<WorldBuilder.HubRefs> hubs = new List<WorldBuilder.HubRefs>();
     readonly List<RedButton> buttons = new List<RedButton>();
     readonly List<SkipButton> skipButtons = new List<SkipButton>();
-    readonly List<Pogo> pogos = new List<Pogo>();
+    readonly List<Rasputz> rasputzs = new List<Rasputz>();
     RedButton button;
-    Pogo pogo;
+    Rasputz rasputz;
     BeaconNetwork beacons;
     // Chenils de chaque joueur, un par Hub (index : numéro du Hub - 1).
     readonly Dictionary<string, List<Kennel>> kennels = new Dictionary<string, List<Kennel>>();
@@ -120,6 +121,10 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     int localDig = -1;
     float localDigEnd;
     readonly List<string> logs = new List<string>();
+    // Texte affiché sur l'Écran des Logs, et ce dont il a été composé (UpdateScreens).
+    string logsText, logsTextLast;
+    int logsTextCount;
+    Lang logsTextLang;
     string terminalUser = "";
     // Moment où l'hôte a confié le Terminal : le temps que l'état « Terminal ouvert » du joueur lui parvienne.
     float terminalGrantedAt = -100f;
@@ -135,10 +140,10 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     // Balises posées (hôte : message complet, pour les joueurs qui arrivent).
     readonly Dictionary<int, string> beaconMessages = new Dictionary<int, string>();
     int nextBeaconId;
-    // Pogo (hôte) : humeur, dernière activité (achat ou ouverture), fin du sourire et de la pénitence.
-    Pogo.Mood pogoMood;
-    float pogoActiveAt, pogoSmileUntil, pogoCooldownUntil;
-    int pogoKills;
+    // Rasputz (hôte) : humeur, dernière activité (achat ou ouverture), fin du sourire et de la pénitence.
+    Rasputz.Mood rasputzMood;
+    float rasputzActiveAt, rasputzSmileUntil, rasputzCooldownUntil;
+    int rasputzKills;
     bool hostCurfew;
 
     float syncTimer, regenAcc, serenityRegenAcc, curfewDrain, screenTimer, entityTimer;
@@ -198,7 +203,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         BloodMarks.Create(worldRoot);
         AddHubFixtures(hub);
         button = buttons[0];
-        pogo = pogos[0];
+        rasputz = rasputzs[0];
         itemsRoot = new GameObject("Objets").transform;
         itemsRoot.SetParent(worldRoot, false);
         notesRoot = new GameObject("PostIts").transform;
@@ -280,7 +285,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         PlaceUniquesWhenReady();
     }
 
-    // Balises et Pogo au début d'une partie.
+    // Balises et Rasputz au début d'une partie.
     void ResetHubFixtures()
     {
         beaconMessages.Clear();
@@ -289,12 +294,12 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         ClearNightmareKills();
         beacons.Clear();
         bellObsession = -1;
-        pogoMood = Pogo.Mood.Closed;
-        pogoSmileUntil = pogoCooldownUntil = 0f;
-        pogoKills = 0;
-        foreach (var p in pogos) if (p != null)
+        rasputzMood = Rasputz.Mood.Closed;
+        rasputzSmileUntil = rasputzCooldownUntil = 0f;
+        rasputzKills = 0;
+        foreach (var p in rasputzs) if (p != null)
         {
-            p.SetState(Pogo.Mood.Closed, false, "");
+            p.SetState(Rasputz.Mood.Closed, false, "");
             p.SetKills(0);
         }
     }
@@ -444,10 +449,10 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         if (orbit != null) orbit.target = player.transform;
         hub.door.SetOpen(false, true);
         button.SetRaised(true, false);
-        pogoKills = 0;
-        foreach (var p in pogos) if (p != null)
+        rasputzKills = 0;
+        foreach (var p in rasputzs) if (p != null)
         {
-            p.SetState(Pogo.Mood.Closed, false, "");
+            p.SetState(Rasputz.Mood.Closed, false, "");
             p.SetKills(0);
         }
         UpdateScreens();
@@ -704,7 +709,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             timeLeft = Mathf.Max(0f, timeLeft - Time.deltaTime);
             if (net.IsHost && inGame && timeLeft <= 0f) EndRound();
         }
-        if (net.IsHost && inGame) UpdateHostPogo();
+        if (net.IsHost && inGame) UpdateHostRasputz();
         if (net.IsHost && inGame)
         {
             syncTimer += Time.unscaledDeltaTime;
@@ -842,7 +847,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     void UpdateAtmosphere()
     {
         Camera cam = Camera.main;
-        bool inHub = cam == null || WorldBuilder.IsInHub(cam.transform.position);
+        // V0.8 (17.3) : le Hub 0 a l'ambiance d'un Hub (pas de brouillard du labyrinthe), un peu plus sombre.
+        bool hubZero = cam != null && WorldBuilder.InHubZero(cam.transform.position);
+        bool inHub = cam == null || hubZero || WorldBuilder.IsInHub(cam.transform.position);
         float k = 1f - Mathf.Exp(-4f * Time.deltaTime);
         // Hors du Hub, selon la luminosité (base +50 %, courbe lissée de très sombre à très lumineux).
         Brightness.Tick(Time.unscaledDeltaTime);
@@ -855,7 +862,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         outdoorBlend = Mathf.MoveTowards(outdoorBlend, outside ? 1f : 0f, Time.deltaTime * 1.5f);
         Color baseAmbient = MazeAmbient * Mathf.Lerp(1f, OutdoorAmbientGain, outdoorBlend);
         Color mazeAmbient = WearingGlasses ? Color.Lerp(baseAmbient * bright, PeaceAmbient, 0.6f) : baseAmbient * bright;
-        RenderSettings.ambientLight = Color.Lerp(RenderSettings.ambientLight, inHub ? HubAmbient : mazeAmbient, k);
+        RenderSettings.ambientLight = Color.Lerp(RenderSettings.ambientLight, inHub ? (hubZero ? HubAmbient * HubZeroAmbient : HubAmbient) : mazeAmbient, k);
         RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, inHub ? HubFog : MazeFog * Mathf.Lerp(1f, OutdoorFogScale, outdoorBlend) / bright, k);
         // V0.7.23 (Note 08) : le brouillard doit être opaque au bout de la vue. Dehors (ravins, cours) ou avec une forte luminosité, il
         // laissait voir jusqu'à un quart des murs lumineux à 45 m : la vue s'arrêtait net sur une ligne droite. La caméra voit plus loin
@@ -868,7 +875,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         }
         // Pendant la mort, la lampe éclaire encore le corps puis faiblit, jusqu'au noir.
         bool dying = status.Dead && OrbitCamera.DeathView >= 0f;
-        playerLight.enabled = net.InGame && (!status.Dead || dying) && !WorldBuilder.IsInHub(player.transform.position);
+        playerLight.enabled = net.InGame && (!status.Dead || dying) && !WorldBuilder.IsInHub(player.transform.position) && !WorldBuilder.InHubZero(player.transform.position);
         float lamp = PlayerLightIntensity * bright * (WearingGlasses ? 1.35f : 1f);
         playerLight.intensity = dying ? lamp * (1f - Mathf.Clamp01(OrbitCamera.DeathView / OrbitCamera.DeathViewDuration)) : lamp;
 
@@ -1037,7 +1044,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         if (sinceDeath < OrbitCamera.DeathViewDuration && phase != Phase.GameOver)
         {
             orbit.target = player.transform;
-            // Avant (Pogo), la caméra garde sa place habituelle.
+            // Avant (Rasputz), la caméra garde sa place habituelle.
             OrbitCamera.DeathView = sinceDeath >= 0f ? sinceDeath : -1f;
             hud.SetSpectate("");
             return;
@@ -1096,6 +1103,14 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         string time = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
         string quotaLine = Loc.F("Quota : {0} / {1}", progress, quota), cashLine = Loc.F("Gamelle : {0}", Items.Price(cash));
         string board = RoundBoardText();
+        // V0.7.35 : texte des Logs recomposé seulement quand les logs ou la langue changent (avant : 5 fois par seconde).
+        int lastLogs = logs.Count;
+        string lastLine = lastLogs > 0 ? logs[lastLogs - 1] : null;
+        if (logsText == null || lastLogs != logsTextCount || !ReferenceEquals(lastLine, logsTextLast) || Loc.Current != logsTextLang)
+        {
+            logsText = string.Join("\n", logs.ConvertAll(Loc.Line));
+            logsTextCount = lastLogs; logsTextLast = lastLine; logsTextLang = Loc.Current;
+        }
         // V0.7 : les gamelles physiques des Hubs se remplissent selon la gamelle commune.
         HubBowl.Amount = cash;
         foreach (var h in hubs)
@@ -1104,7 +1119,16 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             h.quotaText.text = quotaLine;
             h.cashText.text = cashLine;
             h.roundBoardText.text = board;
-            if (h.logText != null) h.logText.text = string.Join("\n", logs.ConvertAll(Loc.Line));
+            if (h.logText != null) h.logText.text = logsText;
+        }
+        foreach (var z in zones)
+        {
+            var h0 = z.hubZero;
+            if (h0 == null || h0.root == null) continue;
+            h0.timerText.text = time;
+            h0.quotaText.text = quotaLine;
+            h0.cashText.text = cashLine;
+            h0.roundBoardText.text = board;
         }
         foreach (var b in skipButtons) if (b != null && b.gameObject.activeSelf != CanSkipRound) b.gameObject.SetActive(CanSkipRound);
     }
@@ -1605,26 +1629,26 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         net.ToHost("BG|" + beacon.Id);
     }
 
-    // ================= Pogo =================
+    // ================= Rasputz =================
 
-    string PogoMsg(string attacked) => "JX|" + (int)pogoMood + "|" + (Time.time < pogoSmileUntil ? 1 : 0) + "|" + attacked + "|" + pogoKills;
+    string RasputzMsg(string attacked) => "JX|" + (int)rasputzMood + "|" + (Time.time < rasputzSmileUntil ? 1 : 0) + "|" + attacked + "|" + rasputzKills;
 
-    void SetPogo(Pogo.Mood mood, string attacked = "")
+    void SetRasputz(Rasputz.Mood mood, string attacked = "")
     {
-        pogoMood = mood;
-        net.ToAll(PogoMsg(attacked));
+        rasputzMood = mood;
+        net.ToAll(RasputzMsg(attacked));
     }
 
-    // Sans achat pendant 10 secondes (ou à la fin de la partie), Pogo rentre dans sa boîte.
-    void UpdateHostPogo()
+    // Sans achat pendant 10 secondes (ou à la fin de la partie), Rasputz rentre dans sa boîte.
+    void UpdateHostRasputz()
     {
-        if (pogoMood == Pogo.Mood.Closed) return;
-        if (phase != Phase.Running || Time.time - pogoActiveAt > GameRules.PogoIdleClose) SetPogo(Pogo.Mood.Closed);
+        if (rasputzMood == Rasputz.Mood.Closed) return;
+        if (phase != Phase.Running || Time.time - rasputzActiveAt > GameRules.RasputzIdleClose) SetRasputz(Rasputz.Mood.Closed);
     }
 
-    public void InteractPogo()
+    public void InteractRasputz()
     {
-        if (pogos[0].State == Pogo.Mood.Closed)
+        if (rasputzs[0].State == Rasputz.Mood.Closed)
         {
             net.ToHost("JO");
             return;
@@ -1639,7 +1663,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         // V0.6.14 : les objets secrets (Carte Magnétique 1) ne se vendent pas.
         if (Items.IsSecret(type))
         {
-            hud.Toast(Loc.T("Pogo n'en veut pas."));
+            hud.Toast(Loc.T("Rasputz n'en veut pas."));
             return;
         }
         // V0.7.11 (7.16) : le Sac à Os ne se vend pas, mais ses Os, si : il reste dans l'inventaire, vidé.
@@ -1647,7 +1671,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         {
             if (Items.BonesIn(type) == 0)
             {
-                hud.Toast(Loc.T("Pogo n'en veut pas."));
+                hud.Toast(Loc.T("Rasputz n'en veut pas."));
                 return;
             }
             status.Replace(slot, Items.BoneBagOf(0));
@@ -2644,6 +2668,13 @@ public partial class GameSession : MonoBehaviour, IEntityHost
 
     public void ReleaseTerminal() => net.ToHost("TU|0");
 
+    // V0.8 (17.3) : Terminal du Hub 0 (rien à vendre) : ouvert tout de suite, sans demander l'hôte.
+    public void OpenMuteTerminal()
+    {
+        if (status.Dead || phase == Phase.GameOver) return;
+        terminal.OpenMute();
+    }
+
     public void RequestRevive(string playerId, int hubIndex = 1)
     {
         if (status.Dead || playerId == net.MyId) return;
@@ -2734,6 +2765,16 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         string[] words = lower.Split((char[])null, System.StringSplitOptions.RemoveEmptyEntries);
         if (words.Length == 2 && words[0] == "hub" && int.TryParse(words[1], out int hubNumber))
         {
+            // V0.8 (17.3) : "/tp hub 0", dans le Hub 0 (construit avec la zone 5), face au tunnel caché.
+            if (hubNumber == 0)
+            {
+                if (!PrepareZone(GameRules.PaintingRoomZone)) return null;
+                var h0 = zones[GameRules.PaintingRoomZone - 1].hubZero;
+                if (h0 == null || h0.root == null) return null;
+                Vector3 inside = h0.root.TransformPoint(new Vector3(0f, 0.95f, 3f));
+                player.Teleport(inside, h0.root.eulerAngles.y + 180f);
+                return Loc.F("Téléporté dans le Hub {0}.", "0");
+            }
             // Le Hub N se construit avec la zone N (V0.7.30 : le Hub VII, sans Balise, avec la Zone 6).
             if (hubNumber < 1 || hubNumber > GameRules.DeadEndHub || hubNumber > 1 && !PrepareZone(Mathf.Min(hubNumber, GameRules.InitialZones))) return null;
             Beacon hubBeacon = beacons.GetHub(hubNumber);
@@ -2889,7 +2930,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         SendObjectSnapshot(to);
         SendJetonSnapshot(to);
         foreach (var kv in dropped) net.ToPeer(to, DropMsg(kv.Key, kv.Value));
-        net.ToPeer(to, PogoMsg(""));
+        net.ToPeer(to, RasputzMsg(""));
         SendGlyphSnapshot(to);
         SendSuperMoundSnapshot(to);
         SendPerfumeSnapshot(to);
@@ -2986,7 +3027,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         ResetRoundStats(1, true);
         ResetHubFixtures();
         net.ToAll("TS|");
-        net.ToAll(PogoMsg(""));
+        net.ToAll(RasputzMsg(""));
         ApplyWorld();
         BroadcastState();
         ResetGlyphs();
@@ -3504,15 +3545,15 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 break;
             }
 
-            // ---------- Pogo ----------
+            // ---------- Rasputz ----------
             case "JO" when host:
-                if (pogoMood != Pogo.Mood.Closed) break;
+                if (rasputzMood != Rasputz.Mood.Closed) break;
                 if (phase != Phase.Running) net.ToPeer(from, "JN|0");
-                else if (Time.time < pogoCooldownUntil) net.ToPeer(from, "JN|1");
+                else if (Time.time < rasputzCooldownUntil) net.ToPeer(from, "JN|1");
                 else
                 {
-                    pogoActiveAt = Time.time;
-                    SetPogo(Pogo.Mood.Open);
+                    rasputzActiveAt = Time.time;
+                    SetRasputz(Rasputz.Mood.Open);
                 }
                 break;
             case "JS" when host && f.Length >= 2:
@@ -3533,36 +3574,36 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 else Log("Le sujet {0} a vendu {1} pour {2}.", NameOf(from), Loc.Tr(def.frName), Loc.Pr(value));
                 BroadcastState();
                 // Un achat le rend heureux (3 s de sourire) et le calme.
-                pogoActiveAt = Time.time;
-                pogoSmileUntil = Time.time + GameRules.PogoSmile;
-                SetPogo(Pogo.Mood.Open);
+                rasputzActiveAt = Time.time;
+                rasputzSmileUntil = Time.time + GameRules.RasputzSmile;
+                SetRasputz(Rasputz.Mood.Open);
                 break;
             }
             case "JE" when host:
-                if (pogoMood == Pogo.Mood.Open) SetPogo(Pogo.Mood.Angry);
-                else if (pogoMood == Pogo.Mood.Angry)
+                if (rasputzMood == Rasputz.Mood.Open) SetRasputz(Rasputz.Mood.Angry);
+                else if (rasputzMood == Rasputz.Mood.Angry)
                 {
                     // Coup de tête mortel, puis il rentre dans sa boîte : 5 s avant de pouvoir le rappeler.
-                    pogoCooldownUntil = Time.time + GameRules.PogoCooldown;
-                    pogoSmileUntil = 0f;
-                    pogoKills++;
-                    SetPogo(Pogo.Mood.Closed, from);
+                    rasputzCooldownUntil = Time.time + GameRules.RasputzCooldown;
+                    rasputzSmileUntil = 0f;
+                    rasputzKills++;
+                    SetRasputz(Rasputz.Mood.Closed, from);
                     net.ToPeer(from, "JK");
                 }
                 break;
             case "JX" when f.Length >= 5:
-                foreach (var p in pogos) if (p != null)
+                foreach (var p in rasputzs) if (p != null)
                 {
-                    p.SetState((Pogo.Mood)Mathf.Clamp(NetworkGame.I(f[1]), 0, 2), f[2] == "1", f[3]);
+                    p.SetState((Rasputz.Mood)Mathf.Clamp(NetworkGame.I(f[1]), 0, 2), f[2] == "1", f[3]);
                     p.SetKills(NetworkGame.I(f[4]));
                 }
                 break;
             case "JK":
                 if (!status.Dead && !Invincible)
                 {
-                    // Droit dans les yeux de Pogo, puis la mort (la caméra ne quitte le corps qu'après).
-                    OrbitCamera.StartJumpscare(NearestPogo().Head, Pogo.EyesLocal);
-                    KillLocal("Pogo");
+                    // Droit dans les yeux de Rasputz, puis la mort (la caméra ne quitte le corps qu'après).
+                    OrbitCamera.StartJumpscare(NearestRasputz().Head, Rasputz.EyesLocal);
+                    KillLocal("Rasputz");
                     deathAt = Time.time + 2f;
                 }
                 break;

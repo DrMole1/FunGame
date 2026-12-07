@@ -13,10 +13,10 @@ using UnityEngine;
 //   l'étage en son milieu fait apparaître une Tour (entité) près de l'arrivée de l'escalier, inactive tant qu'on ne la regarde pas,
 //   qui disparaît au bout de 2 minutes (GameSession.TriggerRedTower).
 // - EE3 : dans 20 % des Châteaux, une cible humaine est truquée (RiggedTarget).
-// - EE4 : un étage intermédiaire de Tour ou de Donjon sur 20 porte un Pogo Prototype sur une caisse.
+// - EE4 : un étage intermédiaire de Tour ou de Donjon sur 20 porte un Rasputz Prototype sur une caisse.
 public static partial class WorldBuilder
 {
-    public static double RedTopChance = 0.05, RiggedTargetChance = 0.2, PogoPrototypeChance = 0.05;
+    public static double RedTopChance = 0.05, RiggedTargetChance = 0.2, RasputzPrototypeChance = 0.05;
     // V0.7.26 (Note 01) : bougies deux fois plus grandes et moins nombreuses (hormis dans les cimetières) ; plus de paquet de 6
     // (V0.7.27 : c'est Bougie09, et non Bougie02 qui en compte 2) ; la bougie fondue dans sa coupelle (Bougie08) seulement dans
     // les cimetières.
@@ -68,7 +68,7 @@ public static partial class WorldBuilder
     }
 
     // Une place au sol libre (aucune collision autour), pour une bougie.
-    // V0.7.26 (Note 02) : caisses creuses (Caisse1 et Caisse3, ouvertes en haut) : ni enclume, ni bougie, ni Pogo Prototype dessus.
+    // V0.7.26 (Note 02) : caisses creuses (Caisse1 et Caisse3, ouvertes en haut) : ni enclume, ni bougie, ni Rasputz Prototype dessus.
     public static bool HollowCrate(GameObject crate) => crate != null && (crate.name == "Caisse1" || crate.name == "Caisse3");
 
     static bool CandleRoom(Vector3 p, float radius = 0.3f) =>
@@ -331,16 +331,16 @@ public static partial class WorldBuilder
         if (rig != null) rig.name = "EE3_CibleTruquee";
     }
 
-    // ---------- EE4 : Pogo Prototype ----------
+    // ---------- EE4 : Rasputz Prototype ----------
 
-    // Petite boîte de Pogo fermée (0,25 fois la taille d'un personnage), en noir et blanc, posée sur une caisse ; à côté, un morceau de
+    // Petite boîte de Rasputz fermée (0,25 fois la taille d'un personnage), en noir et blanc, posée sur une caisse ; à côté, un morceau de
     // papier écrit à la main : "Prototype" en noir (80 %) ou "Coupe la tête" en rouge sang (20 %), dans la langue du joueur.
-    static void PogoPrototype(GameObject crate, Transform props, System.Random rnd)
+    static void RasputzPrototype(GameObject crate, Transform props, System.Random rnd)
     {
         Physics.SyncTransforms();
         Bounds cb = WorldBounds(crate.transform);
         float size = CharacterHeight * 0.25f;
-        var root = new GameObject("EE4_PogoPrototype").transform;
+        var root = new GameObject("EE4_RasputzPrototype").transform;
         root.SetParent(props, false);
         float yaw = crate.transform.eulerAngles.y + Rand(rnd, -20f, 20f);
         Vector3 top = new Vector3(cb.center.x, cb.max.y, cb.center.z);
@@ -348,22 +348,22 @@ public static partial class WorldBuilder
         float shift = Mathf.Min(cb.extents.x, cb.extents.z) * 0.35f;
         root.SetPositionAndRotation(top - right * shift, Quaternion.Euler(0f, yaw, 0f));
         float boxH = size * 0.82f;
-        var box = GameArt.SpawnModel("PogoBox", root, boxH);
+        var box = GameArt.SpawnModel("RasputzBox", root, boxH);
         float width = size * 0.75f;
         if (box != null)
         {
             Bounds lb = GameArt.LocalBounds(box.transform);
             width = Mathf.Max(lb.size.x, lb.size.z);
-            Grey(box, "PogoBoxGris", "Art/Decor/PogoBoxGris");
+            Grey(box, "RasputzBoxGris", "Art/Decor/RasputzBoxGris");
         }
-        else GameArt.Prim(PrimitiveType.Cube, root, Vector3.up * (boxH * 0.5f), new Vector3(width, boxH, width), GameArt.Lit("PogoProtoGris", new Color(0.4f, 0.4f, 0.4f)));
-        var lid = GameArt.SpawnModel("PogoCouvercle", root, width * 1.04f);
+        else GameArt.Prim(PrimitiveType.Cube, root, Vector3.up * (boxH * 0.5f), new Vector3(width, boxH, width), GameArt.Lit("RasputzProtoGris", new Color(0.4f, 0.4f, 0.4f)));
+        var lid = GameArt.SpawnModel("RasputzCouvercle", root, width * 1.04f);
         if (lid != null)
         {
             float thick = GameArt.LocalBounds(lid.transform).size.z;
             lid.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
             lid.transform.localPosition = new Vector3(0f, boxH + thick * 0.5f, 0f);
-            Grey(lid, "PogoCouvercleGris", "Art/Decor/PogoCouvercleGris");
+            Grey(lid, "RasputzCouvercleGris", "Art/Decor/RasputzCouvercleGris");
         }
         // Le morceau de papier, à plat à côté de la boîte.
         bool cut = rnd.NextDouble() < 0.2;

@@ -261,7 +261,7 @@ public class OrbitCamera : MonoBehaviour
         }
     }
 
-    // Pogo tue le joueur (Note 04 du chapitre 4, environ 2 secondes) ou un Cauchemar le tue (Note 03 du chapitre 3.4,
+    // Rasputz tue le joueur (Note 04 du chapitre 4, environ 2 secondes) ou un Cauchemar le tue (Note 03 du chapitre 3.4,
     // environ 1,5 seconde) : la caméra se colle à son visage, droit dans les yeux, secouée frénétiquement, puis revient.
     const float JumpscareIn = 0.18f, JumpscareOut = 0.35f;
     static Transform jumpscareHead;
@@ -270,7 +270,7 @@ public class OrbitCamera : MonoBehaviour
     static bool jumpscareFacing;
 
     // facing : la caméra reste devant le visage (l'entité continue de bouger) ; sinon, face à face du côté de la caméra
-    // au moment du coup (Pogo peut ensuite tourner la tête).
+    // au moment du coup (Rasputz peut ensuite tourner la tête).
     // distance : de la caméra aux yeux (au-delà du plan de coupe proche, pour voir le visage d'une grande entité).
     public static void StartJumpscare(Transform head, Vector3 eyesLocal, float duration = 2f, bool facing = false, float distance = 0.34f)
     {

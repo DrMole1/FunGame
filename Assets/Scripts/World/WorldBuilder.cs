@@ -52,7 +52,7 @@ public static partial class WorldBuilder
     // V0.7.5 (Note 01) : 6 joueurs au plus, 3 Chenils de chaque côté, toujours espacés de 23 degrés.
     public static readonly float[] KennelAngles = { 66.5f, 89.5f, 112.5f, -66.5f, -89.5f, -112.5f };
     const float TerminalAngle = 150f, LogAngle = 180f, QuotaAngle = -28f, CashAngle = 28f, RoundBoardAngle = -142f;
-    const float PogoAngle = -41f, BeaconAngle = 14f;
+    const float RasputzAngle = -41f, BeaconAngle = 14f;
 
     public class HubRefs
     {
@@ -60,7 +60,7 @@ public static partial class WorldBuilder
         public Vector3 center;
         public Transform root;
         public HubDoor door;             // porte vers la zone suivante (au nord)
-        public Transform buttonAnchor, terminalAnchor, pogoAnchor, skipAnchor;
+        public Transform buttonAnchor, terminalAnchor, rasputzAnchor, skipAnchor;
         public Vector3 beaconPosition;   // Balise principale du Hub, près de la porte
         public float beaconYaw;
         public TextMesh timerText, quotaText, cashText, logText, roundBoardText; // pas d'Écran des Logs hors du Hub 1
@@ -100,6 +100,7 @@ public static partial class WorldBuilder
         public System.Func<Vector3, bool> outdoors;
         // Plus bas sol possible de la zone (navigation : les Blockhaus descendent à -20 m, leur ravin à -80 m).
         public float lowestFloor;
+        public HubRefs hubZero;      // V0.8 (17.3) : Hub 0, derrière la Salle du Tableau (zone 5 seulement)
         public Vector3 entrance;     // point d'arrivée dans la zone (derrière la porte du Hub ou de la Neutral Room)
         // V0.7.2 (chapitre 10.2) : emplacements possibles des Super Monticules (les étoiles d'abord), choisis à chaque manche.
         public readonly List<Vector3> superSpots = new List<Vector3>();
@@ -215,16 +216,20 @@ public static partial class WorldBuilder
 
     // Hub N : les Hubs 2 et suivants sont identiques au Hub 1, sans l'Écran des Logs, avec en plus une entrée au sud
     // (derrière la porte de la Neutral Room de la zone précédente).
-    public static HubRefs BuildHub(Transform parent, int index = 1)
+    // V0.8 (17.3) : index 0 = Hub 0, posé en 'at' et tourné de 'yaw' (son sud, où s'ouvre le tunnel caché, vers la Salle du Tableau).
+    public static HubRefs BuildHub(Transform parent, int index = 1, Vector3 at = default, float yaw = 0f)
     {
-        var refs = new HubRefs { index = index, center = HubCenter(index) };
-        var root = new GameObject(index == 1 ? "Hub" : "Hub " + GameRules.Roman(index)).transform;
+        bool zero = index == 0;
+        var refs = new HubRefs { index = index, center = zero ? at : HubCenter(index) };
+        var root = new GameObject(index == 1 ? "Hub" : zero ? "Hub 0" : "Hub " + GameRules.Roman(index)).transform;
         root.SetParent(parent, false);
         root.localPosition = refs.center;
+        if (zero) root.localRotation = Quaternion.Euler(0f, yaw, 0f);
         refs.root = root;
         bool entrance = index > 1;
         // V0.7.30 : le Hub VII, au bout de la Zone 6, est un cul-de-sac : le mur fait tout le tour au nord (ni passage ni porte).
-        bool deadEnd = index == GameRules.DeadEndHub;
+        // V0.8 : le Hub 0 non plus n'a pas de porte de sortie.
+        bool deadEnd = index == GameRules.DeadEndHub || zero;
 
         Color red = new Color(0.72f, 0.08f, 0.1f), cream = new Color(0.95f, 0.9f, 0.78f);
         // Toile vernie : brillante comme le damier du labyrinthe, avec des aspérités.
@@ -251,7 +256,7 @@ public static partial class WorldBuilder
         const int segments = 32;
         float segLen = 2f * Mathf.PI * (HubRadius + 0.15f) / segments + 0.08f;
         // V0.6.14 (15.3) : au Hub 1, le pan du mur derrière l'Écran des Logs (au sud) laisse place à la bouche du tunnel.
-        bool tunnel = index == 1;
+        bool tunnel = index == 1 || zero;
         for (int i = deadEnd ? 0 : 1; i < segments; i++)
         {
             if ((entrance || tunnel) && i == segments / 2) continue;
@@ -423,14 +428,20 @@ public static partial class WorldBuilder
             refs.kennelRotations[i] = FacingCenter(KennelAngles[i]);
         }
 
-        // Pogo (entre le Rendu de Quota et les chenils, sans masquer d'écran) et ballons de cirque.
-        refs.pogoAnchor = new GameObject("PogoAnchor").transform;
-        refs.pogoAnchor.SetParent(root, false);
-        refs.pogoAnchor.localPosition = Polar(PogoAngle, 9.2f, 0f);
-        refs.pogoAnchor.localRotation = FacingCenter(PogoAngle);
+        // Rasputz (entre le Rendu de Quota et les chenils, sans masquer d'écran) et ballons de cirque.
+        refs.rasputzAnchor = new GameObject("RasputzAnchor").transform;
+        refs.rasputzAnchor.SetParent(root, false);
+        refs.rasputzAnchor.localPosition = Polar(RasputzAngle, 9.2f, 0f);
+        refs.rasputzAnchor.localRotation = FacingCenter(RasputzAngle);
         // Note 06 du chapitre 4 (V0.6.9) : les joueurs peuvent les pousser.
-        HubBall.Attach(GameArt.Prim(PrimitiveType.Sphere, root, Polar(-24f, 10.8f, 0.45f), Vector3.one * 0.9f, gold), (index - 1) * 2, root);
-        HubBall.Attach(GameArt.Prim(PrimitiveType.Sphere, root, Polar(-33f, 10.7f, 0.35f), Vector3.one * 0.7f, redMat), (index - 1) * 2 + 1, root);
+        // (Hub 0 : ballons immobiles, hors du réseau.)
+        var ball1 = GameArt.Prim(PrimitiveType.Sphere, root, Polar(-24f, 10.8f, 0.45f), Vector3.one * 0.9f, gold);
+        var ball2 = GameArt.Prim(PrimitiveType.Sphere, root, Polar(-33f, 10.7f, 0.35f), Vector3.one * 0.7f, redMat);
+        if (!zero)
+        {
+            HubBall.Attach(ball1, (index - 1) * 2, root);
+            HubBall.Attach(ball2, (index - 1) * 2 + 1, root);
+        }
 
         return refs;
     }
@@ -636,6 +647,9 @@ public static partial class WorldBuilder
         public readonly Vector2Int start; // cellule d'arrivée (derrière la porte du Hub ou de la Neutral Room précédente)
         public int doorCol = -1;          // colonne de la porte de la Neutral Room (mur nord)
         public RectInt neutralRoom;
+        // V0.8 (17.3) : Salle du Tableau (zone 5 seulement ; largeur nulle ailleurs) et son côté (vrai : à l'ouest de la zone).
+        public RectInt paintingRoom;
+        public bool paintingWest;
         public readonly bool[,] fixedCell; // Neutral Room : hors du labyrinthe tiré au hasard
         public readonly HashSet<Vector2Int> keepClear = new HashSet<Vector2Int>(); // cellules sans décor ni piège
         public readonly HashSet<Vector2Int> archCells = new HashSet<Vector2Int>(); // couloirs au bout desquels se dresse une arche
@@ -811,7 +825,7 @@ public static partial class WorldBuilder
     }
 
     // V0.6 : chaque salle a sa propre profondeur et sa propre hauteur, tirées au hasard ; la profondeur maximale vaut
-    // nZone x 4 et la hauteur maximale nZone x 10, sans excéder 50 m (par rapport au niveau du Hub). Environ 25 % de couloirs pour 75 % de salles.
+    // nZone x 4 et la hauteur maximale nZone x 10, sans excéder 40 m (par rapport au niveau du Hub). Environ 25 % de couloirs pour 75 % de salles.
     static ZoneStyle StyleFor(int zone)
     {
         float maxHeight = GameRules.MaxRoomHeight(zone), maxDepth = 4f * zone;
@@ -1501,6 +1515,7 @@ public static partial class WorldBuilder
         SetWall(m, m.doorCol, end.yMin, 3, false);
         SetWall(m, end.xMin, end.yMin + 1, 1, false);
         SetWall(m, end.xMax - 1, end.yMin + 1, 0, false);
+        StampPaintingRoom(m);
     }
 
     static void AddFixedRoom(Maze m, RectInt rect, float ceil)
@@ -1550,6 +1565,7 @@ public static partial class WorldBuilder
         var rnd = new System.Random(seed * 31 + zone * 7919);
         Maze m = CreateMaze(seed, zone);
         if (previous != null) m.southHeights = previous.maze.northHeights;
+        PlanPaintingRoom(m, seed, zone, kind);
         ChateauPlan castle = kind == TerrainKind.Chateau ? PlanChateau(m, seed, zone) : null;
         BlockhausPlan block = kind == TerrainKind.Blockhaus ? PlanBlockhaus(m, seed, zone) : null;
         ZoneStyle style = StyleFor(zone);
@@ -1578,6 +1594,7 @@ public static partial class WorldBuilder
         while (geometry.MoveNext()) yield return null;
         var glyphRnd = new System.Random(seed * 59 + zone * 613);
         BuildNeutralRoom(m, root, refs, glyphRnd);
+        BuildPaintingRoom(m, root, refs);
         yield return null;
         var templates = BuildTemplates(m, root, colliders.transform, refs.neutralGlyphs, refs, new System.Random(seed * 71 + zone * 733));
         while (templates.MoveNext()) yield return null;
@@ -2544,6 +2561,7 @@ public static partial class WorldBuilder
         if (Physics.CheckBox(p + Vector3.up * 1.1f, new Vector3(reach, 1f, reach), Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             return false;
         if (floorEyes != null && floorEyes.Exists(e => Flat(e - p) < reach + 0.8f && Mathf.Abs(e.y - p.y) < 1f)) return false;
+        if (NearBulkyDecor(p, SuperMoundWidth * 0.5f)) return false;
         return true;
     }
 
@@ -3058,8 +3076,28 @@ public static partial class WorldBuilder
         {
             if (k % SpotChecksPerStep == 0) yield return null;
             Vector2 flat = new Vector2(spots[k].x, spots[k].z);
-            if (OnStairs(spots[k]) && !m.stairPlateaus.Exists(r => r.Contains(flat)) || UnderPlatform(spots[k]) || OverVoid(spots[k])) spots.RemoveAt(k);
+            if (OnStairs(spots[k]) && !m.stairPlateaus.Exists(r => r.Contains(flat)) || UnderPlatform(spots[k]) || OverVoid(spots[k])
+                || NearBulkyDecor(spots[k], MoundWidth * 0.5f)) spots.RemoveAt(k);
         }
+    }
+
+    // V0.8 (Note 02) : aucun monticule ni Super Monticule à côté d'un cube gris (Bloc), d'une colonne ou d'un escalier ; une colonne
+    // ou un cube gris (même suspendu au plafond) n'est jamais au-dessus. 'halfWidth' : demi-largeur du monticule.
+    const float BulkyGap = 0.5f;
+
+    static bool NearBulkyDecor(Vector3 spot, float halfWidth)
+    {
+        float r = halfWidth + BulkyGap;
+        // Cubes gris et colonnes : sur toute la hauteur (un cube suspendu au plafond compte).
+        foreach (var c in Physics.OverlapBox(spot + Vector3.up * 24.5f, new Vector3(r, 25f, r), Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (c.name == "Bloc" || c.transform.parent != null && c.transform.parent.name == "Colonne") return true;
+        // Escaliers : à hauteur du monticule seulement (pas ceux d'un étage au-dessus).
+        foreach (var c in Physics.OverlapBox(spot + Vector3.up * 1.2f, new Vector3(r, 1.4f, r), Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            string n = c.name;
+            if (n == "Rampe" || n.StartsWith("Escalier") || n.StartsWith("Palier") || n.StartsWith("Marche")) return true;
+        }
+        return false;
     }
 
     const int SpotChecksPerStep = 64;

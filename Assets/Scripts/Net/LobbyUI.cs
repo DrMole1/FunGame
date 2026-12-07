@@ -20,6 +20,7 @@ public class LobbyUI : MonoBehaviour
     // Fond peint du lobby (plus haut que le panneau) : la zone survolée qui assombrit la scène.
     RectTransform lobbyBackdrop;
     Text resumeLabel;
+    GameObject resumeButton;
     InputField nameField, codeField;
     Button hostButton, joinButton, soloButton;
     Text statusText, roomText, countText, lobbySkin, pauseSkin;
@@ -201,7 +202,7 @@ public class LobbyUI : MonoBehaviour
         FilmGrain.Spotlit = !inGame && lobbyPanel.activeSelf && !loading && NetworkGame.Instance != null && NetworkGame.Instance.LocalPlayer != null
             ? NetworkGame.Instance.LocalPlayer.transform : null;
         // Clignotement lent, en fondu.
-        if (paused)
+        if (paused && resumeLabel != null)
         {
             var c = resumeLabel.color;
             c.a = 0.25f + 0.75f * (0.5f + 0.5f * Mathf.Cos(Time.unscaledTime * Mathf.PI * 2f / 2.6f));
@@ -379,7 +380,13 @@ public class LobbyUI : MonoBehaviour
         joinButton = joinGo.GetComponent<Button>();
         // Sous le champ du code. V0.7.17 (16.1) : plus de bouton "Quitter" ; un espace de même hauteur à sa place (les autres boutons
         // gardent leur position et leur taille).
+        // V0.8 (Note 04) : build .exe seulement, le bouton "Quitter" ferme l'application (même place, même hauteur que l'espace).
+#if UNITY_STANDALONE && !UNITY_EDITOR
+        var quitGo = UiKit.Button(p, "Quitter", NeutralGrey, 48, Application.Quit);
+        UiKit.Paint(quitGo, NeutralGrey, 9);
+#else
         UiKit.Spacer(p, 48);
+#endif
         layout.padding = new RectOffset(36, 36, 30, 8);
     }
 
@@ -494,10 +501,19 @@ public class LobbyUI : MonoBehaviour
         UiKit.Place(hintPanel, new Vector2(0f, 1f), new Vector2(16, -16));
         ((RectTransform)hintPanel.transform).sizeDelta = new Vector2(400, 520);
 
+#if UNITY_WEBGL
+        // V0.8 (16.1) : dans le navigateur, Échap sert aussi à quitter le plein écran : un bouton "Retour" (traduit) ramène au jeu, à
+        // la place du texte "Échap pour reprendre le jeu".
+        resumeButton = UiKit.Button(hintPanel.transform, "Retour", JoinBlue, 42, () => OrbitCamera.ResumeGame());
+        ((RectTransform)resumeButton.transform).sizeDelta = new Vector2(190, 42);
+        UiKit.Place(resumeButton, new Vector2(0f, 1f), new Vector2(0, 0));
+        UiKit.Paint(resumeButton, JoinBlue, 25);
+#else
         resumeLabel = UiKit.Label(hintPanel.transform, "Échap pour reprendre le jeu", 22, FontStyle.BoldAndItalic, Color.white, 40, TextAnchor.MiddleLeft);
         UiKit.Place(resumeLabel.gameObject, new Vector2(0f, 1f), new Vector2(12, 0));
         resumeLabel.rectTransform.sizeDelta = new Vector2(400, 40);
         resumeLabel.raycastTarget = false;
+#endif
 
         // Lignes remplies selon les touches choisies (RefreshControlsList), sous le bouton "Modifier Contrôles".
         const int lines = 11;
@@ -519,6 +535,8 @@ public class LobbyUI : MonoBehaviour
             controlLines.Add(line);
         }
         foreach (var g in hintPanel.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
+        // Le bouton "Retour" (WebGL) reste cliquable.
+        if (resumeButton != null) resumeButton.GetComponent<Image>().raycastTarget = true;
 
         UiKit.Spacer(list.transform, 6);
         var edit = UiKit.Button(list.transform, "Modifier Contrôles", JoinBlue, 38, () => controlsUI.Open());

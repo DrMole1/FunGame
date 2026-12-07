@@ -265,9 +265,9 @@ public static class GameSetup
     // Modèles statiques Meshy : pas d'animation, matériaux et textures extraits à côté du modèle.
     // Grands décors vus de près (entrée du chapiteau) : texture en 1024.
     // V0.7.25 : bougies (flammes repérées sur le maillage), cible humaine (bras de la cible truquée, EE3).
-    static readonly string[] ReadableArt = { "Tringle", "SuperMonticule1", "SuperMonticule2", "SuperMonticule3", "SuperMonticule4", "PogoCouvercle", "PorteChapiteau", "Trampoline", "MasseCavalier", "ToitKremlin",
+    static readonly string[] ReadableArt = { "Tringle", "SuperMonticule1", "SuperMonticule2", "SuperMonticule3", "SuperMonticule4", "RasputzCouvercle", "PorteChapiteau", "Trampoline", "MasseCavalier", "ToitKremlin",
         "Bougie01", "Bougie02", "Bougie03", "Bougie04", "Bougie05", "Bougie06", "Bougie07", "Bougie08", "Bougie09", "Bougie10", "CibleHumaine" };
-    static readonly string[] LargeArt = { "EntreeChapiteau", "Rideau", "PorteBlindee", "PogoCouvercle", "PorteChapiteau", "ToitKremlin", "Pogo" };
+    static readonly string[] LargeArt = { "EntreeChapiteau", "Rideau", "PorteBlindee", "RasputzCouvercle", "PorteChapiteau", "ToitKremlin", "Rasputz" };
 
     internal static void ImportArt()
     {

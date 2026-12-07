@@ -162,6 +162,15 @@ public class Eye : MonoBehaviour
     Transform lid;
     const float BlinkTime = 0.15f, BlinkHold = 0.2f, LidSize = 1.25f;
 
+    // V0.8 : œil qui sert de caméra face au chien secret (17.7) : il ne regarde plus que lui (null : il suit de nouveau les joueurs).
+    Vector3? fixedOn;
+
+    public void FixOn(Vector3? target)
+    {
+        fixedOn = target;
+        if (target.HasValue && ball != null) ball.rotation = Quaternion.LookRotation(target.Value - transform.position, Vector3.up);
+    }
+
     public void Init(Transform eyeBall, Transform eyeLid)
     {
         ball = eyeBall;
@@ -193,7 +202,8 @@ public class Eye : MonoBehaviour
         }
 
         Vector3 dir = restDir;
-        if (target != null)
+        if (fixedOn.HasValue) dir = (fixedOn.Value - transform.position).normalized;
+        else if (target != null)
         {
             dir = (target.Position + Vector3.up * 0.5f - transform.position).normalized;
             float angle = Vector3.Angle(restDir, dir);

@@ -71,6 +71,9 @@ public class TerminalUI : MonoBehaviour
         crtGhost = output.gameObject.AddComponent<Shadow>();
         crtGhost.effectColor = new Color(0.45f, 1f, 0.5f, 0.22f);
         crtGhost.effectDistance = new Vector2(3f, -2f);
+#if UNITY_WEBGL
+        BuildCloseButton();
+#endif
 
         panel.SetActive(false);
     }
@@ -78,9 +81,66 @@ public class TerminalUI : MonoBehaviour
     RawImage crtOverlay;
     Shadow crtGhost;
 
+#if UNITY_WEBGL
+    // V0.8 (16.1) : dans le navigateur, Échap sert aussi à quitter le plein écran : un bouton "X" en haut à droite ferme le Terminal.
+    // Même allure que le Terminal : fond vert très sombre, liseré et croix du vert du texte.
+    void BuildCloseButton()
+    {
+        var go = UiKit.Button(panel.transform, "", new Color(0.02f, 0.08f, 0.03f, 0.95f), 34, () =>
+        {
+            if (!IsOpen) return;
+            GameAudio.Play2D("beep", 0.35f);
+            Close();
+            OrbitCamera.ResumeGame();
+        });
+        go.name = "Fermer";
+        var rt = UiKit.Place(go, new Vector2(1f, 1f), new Vector2(-10f, -10f));
+        rt.sizeDelta = new Vector2(34f, 34f);
+        go.AddComponent<Outline>().effectColor = new Color(0.2f, 0.9f, 0.3f, 0.6f);
+        var cross = go.GetComponentInChildren<Text>();
+        cross.text = "X";
+        cross.fontSize = 20;
+        cross.color = new Color(0.45f, 1f, 0.5f);
+        cross.supportRichText = false;
+        // Au-dessus du calque de vieux moniteur (dessiné après les autres enfants du panneau).
+        go.transform.SetAsLastSibling();
+    }
+#endif
+
+    // V0.8 (17.3) : Terminal du Hub 0. Rien à acheter : seul son message, écrit en noir, sur l'écran habituel du Terminal.
+    // Ouvert sans passer par l'hôte (aucun achat possible, rien à réserver).
+    const string MuteMessage = "Ce n'est pas personnel. Pour gagner la partie, il faut parfois sacrifier ses propres pièces. Aussi utiles soient-elles.";
+    bool mute;
+    Color normalText;
+
+    public void OpenMute()
+    {
+        if (IsOpen) return;
+        SetMute(true);
+        IsOpen = true;
+        waitingBuy = false;
+        typing = afterTyping = "";
+        lines.Clear();
+        output.text = "";
+        Type(Loc.T(MuteMessage) + Quit, "");
+        panel.SetActive(true);
+        OrbitCamera.LockCursor(false);
+        Focus();
+    }
+
+    void SetMute(bool on)
+    {
+        if (!mute) normalText = output.color;
+        mute = on;
+        output.color = on ? Color.black : normalText;
+        crtGhost.effectColor = on ? new Color(0f, 0f, 0f, 0.18f) : new Color(0.45f, 1f, 0.5f, 0.22f);
+        input.textComponent.color = on ? Color.black : new Color(0.6f, 1f, 0.6f);
+    }
+
     public void Open()
     {
         if (IsOpen) return;
+        if (mute) SetMute(false);
         IsOpen = true;
         waitingBuy = false;
         typing = afterTyping = "";
@@ -99,7 +159,7 @@ public class TerminalUI : MonoBehaviour
         panel.SetActive(false);
         input.text = "";
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
-        if (notify) session.ReleaseTerminal();
+        if (notify && !mute) session.ReleaseTerminal();
     }
 
     void Update()
@@ -176,7 +236,9 @@ public class TerminalUI : MonoBehaviour
         string lower = text.ToLowerInvariant();
         if (!lower.StartsWith("/"))
         {
-            Buy(lower);
+            // Hub 0 : rien à vendre, le message revient.
+            if (mute) Print(Loc.T(MuteMessage) + Quit);
+            else Buy(lower);
             return;
         }
         if (lower.StartsWith("/give ") && session.IsHost)
@@ -225,6 +287,17 @@ public class TerminalUI : MonoBehaviour
             string arg = text.Substring(7).Trim();
             if (int.TryParse(arg, out int id)) Print(session.SpawnEntity(id) + Quit);
             else Error(Loc.T("Commande invalide.") + Quit);
+        }
+        // V0.8 : affichage local, chez le joueur qui tape la commande (pas seulement l'hôte).
+        else if (lower == "/fps")
+        {
+            Print(Loc.T(FpsDisplay.Toggle() ? "Indications de performance affichées." : "Indications de performance cachées.") + Quit);
+        }
+        else if (System.Text.RegularExpressions.Regex.IsMatch(lower, @"^/pseudo\s+(on|off)$"))
+        {
+            bool on = lower.EndsWith("on");
+            NameTag.SetEnabled(on);
+            Print(Loc.T(on ? "Pseudos affichés." : "Pseudos cachés.") + Quit);
         }
         else
         {
