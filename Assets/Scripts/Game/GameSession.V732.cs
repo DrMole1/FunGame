@@ -318,7 +318,8 @@ public partial class GameSession
         var list = new List<Bounds>();
         foreach (var r in root.GetComponentsInChildren<Renderer>())
         {
-            if (!r.enabled || r is ParticleSystemRenderer) continue;
+            // V0.8.6 : le petit décor fusionné compte toujours, d'après ses objets d'origine (cachés) ; pas les maillages fusionnés.
+            if (!(r.enabled || WorldBuilder.IsMergedSource(r)) || r is ParticleSystemRenderer || r.name == WorldBuilder.MergedName) continue;
             // Avec sa propre collision : vu par Physics.CheckBox (qui épargne le mur portant le texte).
             var col = r.GetComponent<Collider>();
             if (col != null && col.enabled && !col.isTrigger) continue;

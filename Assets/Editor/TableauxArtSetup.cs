@@ -40,8 +40,26 @@ public class TableauxArtSetup : AssetPostprocessor
         art.affiche = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/Affiche.png");
         art.photoLiv = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/LIV.png");
         art.tableauFille = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/Tableau_Fille.png");
+        art.afficheAttention = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/Affiche_Attention.png");
+        art.photoAnastasia = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/Anastasia.png");
+        art.bloodyPaw = ReadablePaw("Assets/Sprite/BloodyPaw.png");
         EditorUtility.SetDirty(art);
         AssetDatabase.SaveAssets();
+    }
+
+    // V0.8.6 : BloodMarks recopie l'empreinte dans son atlas (cases de 256 px) : lisible, non compressée, 512 px au plus.
+    static Texture2D ReadablePaw(string path)
+    {
+        if (AssetImporter.GetAtPath(path) is TextureImporter imp
+            && (!imp.isReadable || imp.maxTextureSize != 512 || imp.textureCompression != TextureImporterCompression.Uncompressed || !imp.alphaIsTransparency))
+        {
+            imp.isReadable = true;
+            imp.maxTextureSize = 512;
+            imp.textureCompression = TextureImporterCompression.Uncompressed;
+            imp.alphaIsTransparency = true;
+            imp.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
     }
 
     static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)

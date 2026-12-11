@@ -326,7 +326,7 @@ public class SuperMound : Interactable
         enabled = true;
         debrisTimer = 0f;
         RefreshPaws();
-        GameAudio.Play3D("dig", transform.position, 1f, 22f, 0.1f);
+        GameAudio.Play3D("dig", transform.position, 1f, 22f, 0f, GameAudio.DigPitch());
     }
 
     void Update()

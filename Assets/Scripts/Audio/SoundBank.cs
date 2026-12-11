@@ -67,7 +67,29 @@ public static class SoundBank
         "simple_hit", "sacoche",
         // V0.7.34 : Peluche Singe du Bureau L.I.V. ramassée (enregistré seulement).
         "verre_brise",
+        // V0.8.2 (14) : boulon retiré (ou barre de fer, plus grave), boîtier d'ascenseur désactivé, téléportation d'un ascenseur à
+        // l'autre (enregistrés seulement).
+        "boulon", "ascenseur_off", "ascenseur_on",
+        // V0.8.3 (14) : Intro (début du chargement), Baba_Tuer (enregistrés seulement).
+        "intro", "baba_tuer",
+        // V0.8.4 : appui sur un Bouton Rouge (enregistré seulement).
+        "bouton_rouge",
+        // V0.8.5 (14) : flèches du tableau de bord de la Control Room (enregistré seulement).
+        "simple_bouton",
+        // V0.8.5 (14) : ampoule suspendue qui grésille (enregistré seulement ; son volume règle les coupures de la lumière).
+        "ampoule_clignote",
+        // V0.8.6 (14) : musique du Vestiaire, des ascenseurs, du Bureau L.I.V. et du Bureau SYM (enregistrée seulement).
+        "ambiance_secret",
+        // V0.8.6 (14) : dégâts de chute (enregistré seulement). Le son Creuser remplace le "dig" synthétisé (GameSetup).
+        "chute",
     };
+
+    // Volume du son enregistré 'name' (GameSounds.EnvelopeRate fois par seconde, de 0 à 1), ou null s'il n'a pas été relevé.
+    public static float[] Envelope(string name)
+    {
+        if (recorded == null) recorded = Resources.Load<GameSounds>("GameSounds");
+        return recorded != null ? recorded.FindEnvelope(name) : null;
+    }
 
     // Synthèse des sons étalée sur les premières images : le jeu ne se fige pas au lancement. Un son demandé avant son tour est
     // simplement préparé à ce moment-là.
@@ -865,7 +887,7 @@ public static class SoundBank
         return d;
     }
 
-    // Vente à Rasputz : petite clochette qui tinte deux fois, en même temps que la caisse enregistreuse.
+    // Vente à Rasput : petite clochette qui tinte deux fois, en même temps que la caisse enregistreuse.
     static float[] SellBell(System.Random rnd)
     {
         var d = Buffer(1.1f);
@@ -1173,7 +1195,7 @@ public static class SoundBank
     }
 
     // Attaque : souffle et râle aigu.
-    // ---------- Rasputz ----------
+    // ---------- Rasput ----------
 
     // Ouverture de la boîte : ritournelle de boîte à musique un peu faussée, puis le "pop" du ressort.
     static float[] JackOpen(System.Random rnd)

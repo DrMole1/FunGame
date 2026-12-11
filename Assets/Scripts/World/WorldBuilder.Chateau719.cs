@@ -297,6 +297,10 @@ public static partial class WorldBuilder
         }
     }
 
+    // V0.8.5 (18, Note 05) : les mêmes poutres au plafond du Bureau SYM.
+    public static Material ChateauBeamMaterial => BeamMaterial;
+    public const float ChateauBeamWidth = BeamWidth, ChateauBeamHeight = BeamHeight, ChateauBeamSpacing = BeamSpacing;
+
     static void CeilingBeams(Maze m, Room room, MeshBuilder mb)
     {
         // Les poutres franchissent le plus petit côté de la salle : elles courent le long de cet axe.

@@ -232,8 +232,8 @@ public partial class GameSession
         Vector3 pos = e.transform.position;
         net.ToAll("QK|" + jeton + "|" + NetworkGame.F(pos.x) + "|" + NetworkGame.F(pos.y + 1f) + "|" + NetworkGame.F(pos.z));
         int zone = Mathf.Max(1, e.Zone);
-        bool shatter = e.Nightmare || e.Kind == EntityKind.TeteDeCloche;
-        if (e.Kind != EntityKind.Reveil && e.Kind != EntityKind.TeteDeCloche) respawns.Add((e.Kind, zone, Time.time + GameRules.JetonNoirRespawnDelay, round));
+        bool shatter = e.Nightmare || e.Kind == EntityKind.TeteDeCloche || e.Kind == EntityKind.BabaYaga;
+        if (e.Kind != EntityKind.Reveil && e.Kind != EntityKind.TeteDeCloche && e.Kind != EntityKind.BabaYaga) respawns.Add((e.Kind, zone, Time.time + GameRules.JetonNoirRespawnDelay, round));
         net.ToAll("EX|" + NetworkGame.F(pos.x) + "|" + NetworkGame.F(pos.y + 1f) + "|" + NetworkGame.F(pos.z) + "|" + id + "|" + (shatter ? 1 : 2));
         if (entities.TryGetValue(id, out var left) && left != null) Destroy(left.gameObject);
         entities.Remove(id);

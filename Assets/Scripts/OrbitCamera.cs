@@ -126,6 +126,14 @@ public class OrbitCamera : MonoBehaviour
     // par à-coups pendant un peu moins d'une seconde.
     static float zoomPunch = -1f;
     const float ZoomPunchDuration = 0.8f;
+    // V0.8.2 : regard tourné d'un coup vers 'y' (arrivée dans le Bureau SYM, sortie d'un ascenseur).
+    static float? faceYaw;
+    public static void Face(float y)
+    {
+        faceYaw = y;
+        Yaw = Mathf.Repeat(y, 360f);
+    }
+
     public static void ZoomPunch()
     {
         zoomPunch = 0f;
@@ -261,7 +269,7 @@ public class OrbitCamera : MonoBehaviour
         }
     }
 
-    // Rasputz tue le joueur (Note 04 du chapitre 4, environ 2 secondes) ou un Cauchemar le tue (Note 03 du chapitre 3.4,
+    // Rasput tue le joueur (Note 04 du chapitre 4, environ 2 secondes) ou un Cauchemar le tue (Note 03 du chapitre 3.4,
     // environ 1,5 seconde) : la caméra se colle à son visage, droit dans les yeux, secouée frénétiquement, puis revient.
     const float JumpscareIn = 0.18f, JumpscareOut = 0.35f;
     static Transform jumpscareHead;
@@ -270,7 +278,7 @@ public class OrbitCamera : MonoBehaviour
     static bool jumpscareFacing;
 
     // facing : la caméra reste devant le visage (l'entité continue de bouger) ; sinon, face à face du côté de la caméra
-    // au moment du coup (Rasputz peut ensuite tourner la tête).
+    // au moment du coup (Rasput peut ensuite tourner la tête).
     // distance : de la caméra aux yeux (au-delà du plan de coupe proche, pour voir le visage d'une grande entité).
     public static void StartJumpscare(Transform head, Vector3 eyesLocal, float duration = 2f, bool facing = false, float distance = 0.34f)
     {
@@ -414,6 +422,11 @@ public class OrbitCamera : MonoBehaviour
         {
             yaw = KennelYaw + Mathf.Clamp(Mathf.DeltaAngle(KennelYaw, yaw), -KennelYawRange, KennelYawRange);
             pitch = Mathf.Clamp(pitch, -KennelPitchRange, KennelPitchRange);
+        }
+        if (faceYaw.HasValue)
+        {
+            yaw = faceYaw.Value;
+            faceYaw = null;
         }
         yaw = Mathf.Repeat(yaw, 360f);
         Yaw = yaw;

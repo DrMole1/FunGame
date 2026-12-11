@@ -6,13 +6,13 @@ using UnityEngine;
 // cloche ; devant l'écran, un tableau de bord : 2 boutons de flèches et 3 boutons de glyphes, éteints et inactifs.
 // Une Cloche Décorative posée sur le promontoire allume l'écran (le câble devient blanc lumineux) ; l'enlever l'éteint.
 // Allumé : "W.O.O.F. Corp." en haut à gauche, "PASSWORD..." et 6 caractères attendus au centre ; les boutons de glyphes
-// s'allument. Mot de passe juste : les caméras de sécurité (6 yeux de la zone affichée, de la Zone 1 à la Zone 4) et les flèches.
+// s'allument. Mot de passe juste : les caméras de sécurité (6 yeux de la zone affichée, de la Zone 1 à la Zone 5 depuis la V0.8.3) et les flèches.
 // L'état (caractères saisis, déverrouillage, zone) est tenu par l'hôte (GameSession.ControlScreen).
 public class ControlScreen : MonoBehaviour
 {
     public static ControlScreen Current { get; private set; }
 
-    public const int PasswordLength = 6, FeedCount = 6, MaxZone = 4;
+    public const int PasswordLength = 6, FeedCount = 6, MaxZone = 5;   // V0.8.3 (17.3) : flèches jusqu'à la Zone 5 (avant : 4)
     static readonly Vector2 ScreenSize = new Vector2(5f, 2.7f);
     const float ScreenY = 2.05f, PedestalHeight = 0.5f;
     float pedestalRadius = 0.35f;
@@ -33,6 +33,13 @@ public class ControlScreen : MonoBehaviour
     readonly bool[] feedLive = new bool[FeedCount];
     readonly List<Renderer> cable = new List<Renderer>();
     readonly List<ControlButton> glyphButtons = new List<ControlButton>(), arrowButtons = new List<ControlButton>();
+
+    // V0.8.5 (14, Simple_Bouton) : position d'une flèche du tableau de bord (gauche ou droite), d'où part son son.
+    public Vector3 ArrowPosition(bool left)
+    {
+        foreach (var b in arrowButtons) if (b != null && (b.Kind == ControlButton.Left) == left) return b.transform.position;
+        return transform.position;
+    }
     Transform screen, pedestal;
     int nextFeed;
     bool built, applied, powered, unlocked, feedsShown;
@@ -444,6 +451,8 @@ public class Pompon : Interactable
 {
     public static Pompon Current { get; private set; }
     const float StringLength = 1f, Size = 0.6f, JerkDepth = 0.35f, JerkDown = 0.08f, JerkBack = 0.6f;
+    // Rouge du Pompon (celui de son modèle).
+    static readonly Color MoteColor = new Color(0.9f, 0.06f, 0.08f);
     Transform hang;
     float jerkAt = -10f;
 
@@ -465,6 +474,8 @@ public class Pompon : Interactable
             model.transform.localPosition = Vector3.down * (StringLength + Size);
         }
         else BuildFallback(p.hang, Vector3.down * (StringLength + Size * 0.5f));
+        // V0.8.6 (19, Note 01) : quelques petites particules rouges, lentes, autour du Pompon.
+        Fx.PomponMotes(p.hang, Vector3.down * (StringLength + Size * 0.5f), Size * 0.75f, MoteColor);
         Current = p;
         // Sélection : une boîte un peu plus large que le pompon (et sa ficelle), traversable.
         var col = go.AddComponent<BoxCollider>();

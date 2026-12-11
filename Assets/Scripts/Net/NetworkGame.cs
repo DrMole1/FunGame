@@ -6,10 +6,11 @@ using UnityEngine;
 // Gère le lobby, la connexion (hôte / client), la liste des joueurs et la synchronisation des déplacements.
 // La logique de partie (quota, objets, Terminal...) est dans GameSession.
 // Protocole texte, champs séparés par '|' :
-//   J|nom|teinte|skin                 client -> hôte : je rejoins la partie
+//   J|nom|teinte|skin|code            client -> hôte : je rejoins la partie (code : V0.8.1, pour revenir en cours de partie)
 //   P|id|nom|teinte|skin|chenil       hôte -> clients : un joueur est présent (ou a changé de skin)
 //   K|skin                            client -> hôte : changement de skin en jeu
-//   S|id|x|y|z|yaw|anim|pv|flags|t    état d'un joueur, t = heure d'envoi (canal rapide ; l'hôte relaie ceux des clients, cf. PeerNet.jslib)
+//   S|id|x|y|z|yaw|anim|pv|flags|t[|inclinaison]   état d'un joueur, t = heure d'envoi (canal rapide ; l'hôte relaie ceux des clients,
+//                                     cf. PeerNet.jslib) ; dans sa niche (V0.8.1) : cap et inclinaison de sa caméra
 //   L|id                              hôte -> clients : un joueur est parti
 //   KK / FULL                         hôte -> client : expulsé / partie complète
 // Les autres messages sont transmis à GameSession.
@@ -36,6 +37,8 @@ public class NetworkGame : MonoBehaviour
     public const int FlagBonesShift = 17;
     // V0.7.31 : 4e bit du document tenu (Notice 2 = 8).
     public const int FlagDocumentHigh = 1 << 21;
+    // V0.8.1 : dans sa niche (sa tête dépasse) ; le cap envoyé est alors celui de sa caméra, et son inclinaison suit en 11e champ.
+    public const int FlagKennel = 1 << 22;
 
     enum State { Lobby, Hosting, Joining, InGame }
 
@@ -69,6 +72,9 @@ public class NetworkGame : MonoBehaviour
     public bool IsHost => isHost;
     public bool InGame => state == State.InGame;
     public string MyId => myId;
+    // V0.8.3 (16.4) : code de la partie (vide en Solo) et identifiant de l'hôte (chat vocal).
+    public string RoomCode => roomCode ?? "";
+    public string HostId => hostId;
     public string MyName => myName;
     public int MySkin => mySkin;
     public int SkinCount => library.Count;
@@ -110,6 +116,7 @@ public class NetworkGame : MonoBehaviour
     {
         Instance = this;
         gameObject.name = ObjectName;
+        VoiceChat.Attach(this);
         Application.runInBackground = true;
 
         localPlayer = FindObjectOfType<PlayerController>(true);
@@ -164,7 +171,9 @@ public class NetworkGame : MonoBehaviour
         Transform t = localPlayer.transform;
         // Tombé hors du monde (sous la fosse la plus profonde de sa zone : nZone x 4 m) : retour au Hub.
         // V0.7.19 (Note 01) : un personnage mort (tombé dans un ravin) y reste : pas de retour au Hub.
-        if (!session.LocalDead && t.position.y < -(4f * Mathf.Max(1, WorldBuilder.ZoneAt(t.position)) + 20f)) session.RespawnInHub();
+        // V0.8.5 : jamais pendant la chute dans la boîte de Rasput (elle mène toujours au Bureau SYM).
+        if (!session.LocalDead && !session.InSymTransit && t.position.y < -(4f * Mathf.Max(1, WorldBuilder.ZoneAt(t.position)) + 20f))
+            session.RespawnInHub();
 
         sendTimer += Time.unscaledDeltaTime;
         if (sendTimer >= SendInterval)
@@ -179,9 +188,14 @@ public class NetworkGame : MonoBehaviour
                 | (((int)GameSession.HeldDocument & 7) << FlagDocumentShift) | ((int)GameSession.HeldDocument > 7 ? FlagDocumentHigh : 0) | (GameSession.WearingGlasses ? FlagGlasses : 0)
                 | (GameSession.WearingBoneBag ? FlagBoneBag : 0) | (GameSession.HoldingMegaphone ? FlagMegaphone : 0)
                 | (GameSession.LocalBagBones << FlagBonesShift);
+            // V0.8.1 : dans sa niche, les autres voient sa tête tournée là où regarde sa caméra.
+            Camera cam = GameSession.InKennel && !session.LocalDead ? Camera.main : null;
+            if (cam != null) flags |= FlagKennel;
+            float yaw = cam != null ? cam.transform.eulerAngles.y : t.eulerAngles.y;
 
-            string msg = "S|" + myId + "|" + F(p.x) + "|" + F(p.y) + "|" + F(p.z) + "|" + F(t.eulerAngles.y)
-                + "|" + (int)localPlayer.CurrentAnimState + "|" + session.LocalHp + "|" + flags + "|" + Clock();
+            string msg = "S|" + myId + "|" + F(p.x) + "|" + F(p.y) + "|" + F(p.z) + "|" + F(yaw)
+                + "|" + (int)localPlayer.CurrentAnimState + "|" + session.LocalHp + "|" + flags + "|" + Clock()
+                + (cam != null ? "|" + F(Mathf.DeltaAngle(0f, cam.transform.eulerAngles.x)) : "");
             if (isHost) PeerNet.BroadcastFast(msg);
             else PeerNet.SendFast(hostId, msg);
         }
@@ -251,10 +265,13 @@ public class NetworkGame : MonoBehaviour
     }
 
     // V0.7.30 : l'hôte qui quitte prévient d'abord tous les clients (HQ), qui reviennent au lobby.
+    // V0.8.1 : ses connexions ne sont fermées qu'une fois HQ parti (avant, elles l'étaient aussitôt et HQ se perdait : les clients
+    // restaient jusqu'à 15 s dans une partie figée).
     public void LeaveGame()
     {
-        if (isHost && state == State.InGame) PeerNet.Broadcast("HQ");
-        ReturnToLobby("");
+        bool hostQuit = isHost && state == State.InGame;
+        if (hostQuit) PeerNet.HostQuit();
+        ReturnToLobby("", !hostQuit);
     }
 
     public void CopyInviteLink() => PeerNet.CopyText(InviteLink());
@@ -285,6 +302,8 @@ public class NetworkGame : MonoBehaviour
             PeerNet.Kick(kv.Key);
             string n = kv.Value.name;
             OnPeerDisconnected(kv.Key);
+            // V0.8.1 : un joueur expulsé ne peut pas revenir en cours de partie.
+            session.TakeDeparted(n);
             return n;
         }
         return null;
@@ -315,7 +334,7 @@ public class NetworkGame : MonoBehaviour
             roster[myId] = me;
             session.StartAsHost();
             EnterGame(me);
-            session.OnPlayerJoined(myId);
+            session.OnPlayerJoined(myId, false);
         }
         // En mode Joining, on attend OnPeerConnected de l'hôte.
     }
@@ -342,7 +361,7 @@ public class NetworkGame : MonoBehaviour
         // Côté hôte, on attend le message J du nouveau joueur.
         // Côté client, on entre en jeu à la réception de notre propre P.
         if (state == State.Joining && peerId == hostId)
-            PeerNet.Send(hostId, "J|" + myName + "|" + F(myHue) + "|" + mySkin);
+            PeerNet.Send(hostId, "J|" + myName + "|" + F(myHue) + "|" + mySkin + "|" + roomCode);
     }
 
     void OnPeerDisconnected(string peerId)
@@ -352,6 +371,9 @@ public class NetworkGame : MonoBehaviour
         {
             if (roster.TryGetValue(peerId, out var info))
             {
+                // V0.8.1 : position, état et inventaire gardés, pour un retour avec le même pseudo.
+                remotes.TryGetValue(peerId, out var gone);
+                session.SaveDeparted(peerId, info, gone);
                 roster.Remove(peerId);
                 PeerNet.Broadcast("L|" + peerId);
                 session.OnPlayerLeft(peerId, info.name);
@@ -373,9 +395,18 @@ public class NetworkGame : MonoBehaviour
         Dispatch(from, payload.Substring(nl + 1));
     }
 
+    // V0.8.3 (16.4) : paquet de voix capté par le navigateur ("rms" + saut de ligne + "base64").
+    void OnVoiceChunk(string payload)
+    {
+        int nl = payload.IndexOf('\n');
+        if (nl < 0) return;
+        GetComponent<VoiceChat>()?.OnCaptured(payload.Substring(nl + 1), P(payload.Substring(0, nl)));
+    }
+
     void Dispatch(string from, string msg)
     {
         string[] f = msg.Split('|');
+        if ((f[0] == "V" || f[0] == "VO") && VoiceChat.Handle(from, f, msg)) return;
         switch (f[0])
         {
             case "J" when isHost && from != myId && f.Length >= 4:
@@ -424,7 +455,8 @@ public class NetworkGame : MonoBehaviour
                 // L'hôte n'accepte d'un client que son propre état.
                 if (isHost && f[1] != from) break;
                 if (remotes.TryGetValue(f[1], out var rp))
-                    rp.SetTarget(D(f[9]), new Vector3(P(f[2]), P(f[3]), P(f[4])), P(f[5]), (AnimState)Mathf.Clamp(I(f[6]), 0, (int)AnimState.Dance3), I(f[7]), I(f[8]));
+                    rp.SetTarget(D(f[9]), new Vector3(P(f[2]), P(f[3]), P(f[4])), P(f[5]), (AnimState)Mathf.Clamp(I(f[6]), 0, (int)AnimState.Dance3), I(f[7]), I(f[8]),
+                        f.Length >= 11 ? P(f[10]) : 0f);
                 break;
             case "L" when !isHost && f.Length >= 2:
                 if (roster.TryGetValue(f[1], out var left))
@@ -441,7 +473,7 @@ public class NetworkGame : MonoBehaviour
                 ReturnToLobby(Loc.T("Vous avez été expulsé de la partie par l'hôte."));
                 break;
             case "STARTED" when !isHost:
-                ReturnToLobby(Loc.T("Impossible de rejoindre. La partie a déjà commencé."));
+                ReturnToLobby(Loc.T("Impossible de rejoindre. La partie a déjà commencé (seuls ses joueurs peuvent revenir, avec le même pseudo)."));
                 break;
             case "FULL" when !isHost:
                 ReturnToLobby(Loc.F("La partie est complète ({0} joueurs maximum).", GameRules.MaxPlayers));
@@ -456,32 +488,80 @@ public class NetworkGame : MonoBehaviour
     {
         if (state != State.InGame || roster.ContainsKey(from)) return;
         // Chapitre 9.2 (V0.6.6) : plus d'arrivée une fois le Bouton Rouge du Hub de départ enclenché.
+        // V0.8.1 : sauf pour un joueur inscrit au départ de la partie qui revient avec le même pseudo (plantage, coupure) : il
+        // retrouve sa place, son skin, sa position et son inventaire. Seulement en multijoueur, avec le code de cette partie, et tant
+        // que l'hôte y joue (il la tient en mémoire : partie quittée ou relancée, plus aucun retour possible).
+        GameSession.Departed back = null;
         if (session.RoundStarted)
         {
-            PeerNet.Send(from, "STARTED");
-            PeerNet.Kick(from);
-            return;
+            string wanted = SanitizeName(f[1]);
+            if (CanRejoin(f))
+            {
+                DropStaleConnection(wanted);
+                back = session.TakeDeparted(wanted);
+            }
+            if (back == null)
+            {
+                PeerNet.Send(from, "STARTED");
+                PeerNet.Kick(from);
+                return;
+            }
         }
         if (roster.Count >= GameRules.MaxPlayers)
         {
             PeerNet.Send(from, "FULL");
             PeerNet.Kick(from);
+            if (back != null) session.KeepDeparted(back);
             return;
         }
-        var info = new PlayerInfo
-        {
-            name = UniqueName(SanitizeName(f[1])),
-            hue = P(f[2]),
-            character = Mathf.Clamp(I(f[3]), 0, Mathf.Max(0, library.Count - 1)),
-            slot = FreeSlot(),
-        };
+        var info = back != null
+            ? new PlayerInfo { name = back.info.name, hue = back.info.hue, character = back.info.character, slot = SlotFree(back.info.slot) ? back.info.slot : FreeSlot() }
+            : new PlayerInfo
+            {
+                name = UniqueName(SanitizeName(f[1])),
+                hue = P(f[2]),
+                character = Mathf.Clamp(I(f[3]), 0, Mathf.Max(0, library.Count - 1)),
+                slot = FreeSlot(),
+            };
         foreach (var kv in roster)
             PeerNet.Send(from, PlayerMsg(kv.Key, kv.Value));
         session.SendSnapshot(from);
         roster[from] = info;
         PeerNet.Broadcast(PlayerMsg(from, info));
         SpawnRemote(from, info);
-        session.OnPlayerJoined(from);
+        if (back != null) session.SendRejoin(from, back);
+        session.OnPlayerJoined(from, back != null);
+    }
+
+    // V0.8.1 : retour possible seulement dans une partie multijoueur (avec un code ; pas en solo), si le joueur a demandé ce code-là,
+    // et si l'hôte est toujours dans cette partie.
+    bool CanRejoin(string[] f) =>
+        Multiplayer && state == State.InGame && f.Length >= 5 && string.Equals(f[4], roomCode, System.StringComparison.OrdinalIgnoreCase);
+
+    // Partie multijoueur (hébergée avec un code), et non partie solo.
+    public bool Multiplayer => !string.IsNullOrEmpty(roomCode);
+
+    // V0.8.1 : un joueur qui revient alors que son ancienne connexion figure encore dans la partie (le navigateur planté ne l'a pas
+    // fermée) : si elle ne donne plus signe de vie, elle est retirée (son état est sauvegardé) pour lui laisser la place.
+    void DropStaleConnection(string playerName)
+    {
+        foreach (var kv in roster)
+        {
+            if (kv.Key == myId || !string.Equals(kv.Value.name, playerName, System.StringComparison.OrdinalIgnoreCase)) continue;
+            if (remotes.TryGetValue(kv.Key, out var rp) && rp != null && Time.unscaledTime - rp.LastHeardAt < StaleConnection) return;
+            string old = kv.Key;
+            PeerNet.Kick(old);
+            OnPeerDisconnected(old);
+            return;
+        }
+    }
+
+    const float StaleConnection = 3f;
+
+    bool SlotFree(int slot)
+    {
+        foreach (var p in roster.Values) if (p.slot == slot) return false;
+        return slot >= 0 && slot < GameRules.MaxPlayers;
     }
 
     // ---------- Partie ----------
@@ -534,9 +614,9 @@ public class NetworkGame : MonoBehaviour
         UpdatePlayerCount();
     }
 
-    void ReturnToLobby(string message)
+    void ReturnToLobby(string message, bool closeNet = true)
     {
-        PeerNet.Leave();
+        if (closeNet) PeerNet.Leave();
         foreach (var rp in remotes.Values)
             if (rp != null) Destroy(rp.gameObject);
         remotes.Clear();

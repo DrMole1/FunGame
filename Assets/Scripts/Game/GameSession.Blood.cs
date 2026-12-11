@@ -82,17 +82,21 @@ public partial class GameSession
         }
     }
 
-    // ================= Corps traîné par La Tête de Cloche =================
+    // ================= Corps traîné par La Tête de Cloche, ou par Baba Yaga (V0.8.4) =================
 
-    TeteDeCloche draggedBy;
+    Entity draggedBy;
     bool dragging;
     // Le corps du joueur local a disparu avec l'entité (annoncé aux autres avec sa position).
     public static bool CorpseGone { get; private set; }
 
-    TeteDeCloche DraggedBy(string playerId)
+    // L'entité emporte le corps de sa victime.
+    static bool Drags(Entity e) => e is TeteDeCloche t && t.Current == TeteDeCloche.State.Leave
+        || e is BabaYaga b && b.Current == BabaYaga.State.Drag;
+
+    Entity DraggedBy(string playerId)
     {
         foreach (var e in entities.Values)
-            if (e is TeteDeCloche t && t.TargetId == playerId && t.Current == TeteDeCloche.State.Leave) return t;
+            if (e != null && e.TargetId == playerId && Drags(e)) return e;
         return null;
     }
 
@@ -105,7 +109,7 @@ public partial class GameSession
             dragging = draggedBy != null;
             if (!dragging) return;
         }
-        if (draggedBy == null || draggedBy.Current != TeteDeCloche.State.Leave)
+        if (draggedBy == null || !Drags(draggedBy))
         {
             // L'entité disparaît, le cadavre avec elle.
             dragging = false;

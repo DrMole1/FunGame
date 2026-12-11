@@ -12,6 +12,12 @@ public class TableauxArt : ScriptableObject
     public Texture2D bureau03, bureau04, bureau05, affiche, photoLiv;
     // V0.8 (17.3) : le tableau de la Salle du Tableau (Assets/Sprite/Tableau_Fille).
     public Texture2D tableauFille;
+    // V0.8.2 (Note 08) : l'affiche Affiche_Attention, au-dessus des bancs du Vestiaire.
+    public Texture2D afficheAttention;
+    // V0.8.6 (19, Note 02) : la photo d'Anastasia (Assets/Sprite/Anastasia), dans un porte-photo du Bureau SYM.
+    public Texture2D photoAnastasia;
+    // V0.8.6 (19, Note 03) : empreinte de patte ensanglantée (Assets/Sprite/BloodyPaw, lisible) laissée par une chute.
+    public Texture2D bloodyPaw;
 
     static TableauxArt cached;
     static bool loaded;
@@ -33,6 +39,9 @@ public class TableauxArt : ScriptableObject
     public static Texture2D Affiche => Art != null ? cached.affiche : null;
     public static Texture2D PhotoLiv => Art != null ? cached.photoLiv : null;
     public static Texture2D TableauFille => Art != null ? cached.tableauFille : null;
+    public static Texture2D AfficheAttention => Art != null ? cached.afficheAttention : null;
+    public static Texture2D PhotoAnastasia => Art != null ? cached.photoAnastasia : null;
+    public static Texture2D BloodyPaw => Art != null ? cached.bloodyPaw : null;
 
     public static Texture2D[] Images
     {

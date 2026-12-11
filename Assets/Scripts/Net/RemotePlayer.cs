@@ -17,6 +17,11 @@ public class RemotePlayer : MonoBehaviour
     public bool HasBoneBag { get; private set; }
     public int BagBones { get; private set; }
     public CharacterAvatar Avatar => avatar;
+    // Retour d'un joueur parti (V0.8.1) : dernier état reçu de lui (position la plus récente, cap) et quand.
+    public bool HasPosition => presence.HasNetPosition;
+    public Vector3 LastPosition => presence.HasNetPosition ? presence.NetPosition : transform.position;
+    public float LastYaw { get; private set; }
+    public float LastHeardAt { get; private set; }
 
     readonly NetSmoother smoother = new NetSmoother();
     bool hasTarget;
@@ -45,6 +50,7 @@ public class RemotePlayer : MonoBehaviour
 
         rp.PlayerId = id;
         rp.PlayerName = playerName;
+        rp.LastHeardAt = Time.unscaledTime;
         rp.avatar = go.AddComponent<CharacterAvatar>();
         rp.avatar.SetCharacter(library, character);
         rp.presence = go.AddComponent<PlayerPresence>();
@@ -76,12 +82,16 @@ public class RemotePlayer : MonoBehaviour
     public void PlayBounce() { if (!Dead) avatar.SetState(AnimState.Jump, true); }
 
     // État reçu, horodaté par l'émetteur ; ignoré s'il est plus ancien que le dernier (arrivé dans le désordre).
-    public void SetTarget(double time, Vector3 pos, float yaw, AnimState anim, int hp, int flags)
+    // 'pitch' : inclinaison de sa caméra, envoyée quand il est dans sa niche (V0.8.1).
+    public void SetTarget(double time, Vector3 pos, float yaw, AnimState anim, int hp, int flags, float pitch = 0f)
     {
+        LastHeardAt = Time.unscaledTime;
         if (!smoother.Push(time, pos, yaw)) return;
+        lookPitch = pitch;
         // La logique de jeu (La Dame, détection...) utilise la position la plus récente, pas celle affichée.
         presence.HasNetPosition = true;
         presence.NetPosition = pos;
+        LastYaw = yaw;
         SetStatus(anim, hp, flags);
         if (!hasTarget)
         {
@@ -100,6 +110,7 @@ public class RemotePlayer : MonoBehaviour
         HasBoneBag = (flags & NetworkGame.FlagBoneBag) != 0;
         BagBones = (flags >> NetworkGame.FlagBonesShift) & 15;
 
+        SetInKennel((flags & NetworkGame.FlagKennel) != 0 && !dead);
         avatar.SetArmRaised((flags & NetworkGame.FlagGlyphArm) != 0 && !dead);
         avatar.SetSeated((flags & NetworkGame.FlagSeated) != 0 && !dead);
         bool sitting = (flags & NetworkGame.FlagSitting) != 0 && !dead;
@@ -229,6 +240,58 @@ public class RemotePlayer : MonoBehaviour
         if (!hasTarget) return;
         smoother.Sample(out Vector3 pos2, out float yaw);
         transform.SetPositionAndRotation(pos2, Quaternion.Euler(0f, yaw, 0f));
+    }
+
+    // ---------- Dans sa niche (V0.8.1) ----------
+
+    // Sa tête et son cou dépassent de l'ouverture de sa niche, tournés là où regarde sa caméra (cap lissé avec sa position,
+    // inclinaison reçue en plus). Le reste du corps est caché, comme dans un Canon.
+    const float KennelHeadYawRange = 50f, KennelHeadPitchRange = 30f, KennelHeadTurnSpeed = 240f;
+    GameObject kennelHead;
+    Kennel headKennel;
+    int kennelHeadSkin = -1;
+    bool inKennel;
+    float lookPitch, shownPitch;
+
+    void SetInKennel(bool on)
+    {
+        if (on == inKennel) return;
+        inKennel = on;
+        headKennel = null;
+        if (on && (kennelHead == null || kennelHeadSkin != avatar.CharacterIndex))
+        {
+            if (kennelHead != null) Destroy(kennelHead);
+            kennelHead = avatar.CreateKennelHead(transform);
+            kennelHeadSkin = avatar.CharacterIndex;
+        }
+        if (kennelHead != null) kennelHead.SetActive(false);
+        shownPitch = lookPitch;
+    }
+
+    void LateUpdate()
+    {
+        // V0.8.2 (Note 02) : skin changé dans la niche : sa tête change aussi.
+        if (inKennel && kennelHeadSkin != avatar.CharacterIndex)
+        {
+            if (kennelHead != null) Destroy(kennelHead);
+            kennelHead = avatar.CreateKennelHead(transform);
+            kennelHeadSkin = avatar.CharacterIndex;
+            if (kennelHead != null) kennelHead.SetActive(false);
+        }
+        if (!inKennel || kennelHead == null) return;
+        if (headKennel == null) headKennel = Kennel.Nearest(PlayerId, transform.position);
+        // Niche introuvable (pas encore construite) : rien ne dépasse.
+        if (headKennel == null || (headKennel.transform.position - transform.position).sqrMagnitude > 4f)
+        {
+            kennelHead.SetActive(false);
+            headKennel = null;
+            return;
+        }
+        kennelHead.SetActive(true);
+        float baseYaw = headKennel.transform.eulerAngles.y;
+        float yaw = baseYaw + Mathf.Clamp(Mathf.DeltaAngle(baseYaw, transform.eulerAngles.y), -KennelHeadYawRange, KennelHeadYawRange);
+        shownPitch = Mathf.MoveTowards(shownPitch, Mathf.Clamp(lookPitch, -KennelHeadPitchRange, KennelHeadPitchRange), KennelHeadTurnSpeed * Time.deltaTime);
+        kennelHead.transform.SetPositionAndRotation(headKennel.HeadAnchor, Quaternion.Euler(shownPitch, yaw, 0f));
     }
 
     // Point du trajet à 'distance' mètres du départ (avant le départ : le disque ; au-delà : l'arrivée).

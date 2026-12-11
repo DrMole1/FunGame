@@ -18,6 +18,9 @@ public class GameAudio : MonoBehaviour
     readonly HashSet<AudioSource> entitySources = new HashSet<AudioSource>();
     int next;
     AudioSource hubMusic, mazeDrone, peaceMusic;
+    // V0.8.6 (14) : Ambiance_Secret, dans le Vestiaire, les ascenseurs, le Bureau L.I.V. et le Bureau SYM (ControlWing.InSecretMusic).
+    AudioSource secretMusic;
+    const float SecretMusicVolume = 0.35f;
     // V0.7.15 (14) : musique d'ambiance de chaque environnement (Échiquier, Château, Blockhaus), dans l'ordre de TerrainKind. Elles
     // démarrent doucement et tournent en boucle ; en changeant d'environnement (ou en rentrant au Hub), l'une s'efface pendant que
     // l'autre monte. Ambiance_Echiquier remplace le bourdon synthétisé du labyrinthe (Note 08 : 'maze_drone', gardé de côté, ne
@@ -99,6 +102,7 @@ public class GameAudio : MonoBehaviour
         hubMusic = AmbientLoop("hub_music");
         mazeDrone = AmbientLoop("maze_drone");
         peaceMusic = AmbientLoop("peace_music");
+        secretMusic = AmbientLoop("ambiance_secret");
         environmentMusic = new[] { AmbientLoop("music_echiquier"), AmbientLoop("music_chateau"), AmbientLoop("music_blockhaus") };
     }
 
@@ -171,6 +175,10 @@ public class GameAudio : MonoBehaviour
     }
 
     // Retourne la source utilisée (null si le son n'est pas joué), pour pouvoir le couper avant la fin.
+    // V0.8.6 : le son Creuser, au hasard à son pitch normal ou à l'un de deux pitchs légèrement plus hauts.
+    static readonly float[] DigPitches = { 1f, 1.06f, 1.12f };
+    public static float DigPitch() => DigPitches[Random.Range(0, DigPitches.Length)];
+
     public static AudioSource Play3D(string clip, Vector3 position, float volume = 1f, float maxDistance = 20f, float pitchVariation = 0.05f, float pitch = 1f)
     {
         if (instance == null || silenced || !InRange(position, maxDistance)) return null;
@@ -266,7 +274,12 @@ public class GameAudio : MonoBehaviour
     const float EchoDelay = 0.22f, EchoDecay = 0.5f, EchoLife = 0.8f, EchoAttack = 0.03f, EchoReleaseFade = 0.3f;
     const int EchoTaps = 4;
 
-    public static void ReleaseLoop(AudioSource src)
+    // V0.8.6 : écho court pour les sons qui doivent s'éteindre vite (JetonNoir_Deplacement) : le son baisse rapidement et
+    // progressivement, avec deux copies faibles et brèves, spatialisées comme lui.
+    const float ShortEchoDelay = 0.12f, ShortEchoDecay = 0.25f, ShortEchoLife = 0.3f, ShortEchoReleaseFade = 0.35f;
+    const int ShortEchoTaps = 2;
+
+    public static void ReleaseLoop(AudioSource src, bool shortEcho = false)
     {
         if (src == null) return;
         if (instance == null)
@@ -277,26 +290,31 @@ public class GameAudio : MonoBehaviour
         int i = instance.loops.FindIndex(l => l.Key == src);
         float volume = i >= 0 ? instance.loops[i].Value : src.volume / Mathf.Max(sfx, 0.001f);
         if (i >= 0) instance.loops.RemoveAt(i);
-        instance.StartCoroutine(instance.EchoOut(src, volume));
+        instance.StartCoroutine(shortEcho
+            ? instance.EchoOut(src, volume, ShortEchoTaps, ShortEchoDelay, ShortEchoDecay, ShortEchoLife, ShortEchoReleaseFade, true)
+            : instance.EchoOut(src, volume, EchoTaps, EchoDelay, EchoDecay, EchoLife, EchoReleaseFade, false));
     }
 
-    System.Collections.IEnumerator EchoOut(AudioSource src, float volume)
+    System.Collections.IEnumerator EchoOut(AudioSource src, float volume, int tapCount, float delay, float decay, float life,
+        float releaseFade, bool spatialTaps)
     {
-        var taps = new AudioSource[EchoTaps];
+        var taps = new AudioSource[tapCount];
         float position = src.time, start = Time.unscaledTime;
-        float total = EchoDelay * EchoTaps + EchoLife;
+        float total = Mathf.Max(delay * tapCount + life, releaseFade);
         while (src != null && Time.unscaledTime - start < total)
         {
             float t = Time.unscaledTime - start;
             float level = silenced ? 0f : volume * sfx;
-            src.volume = level * Mathf.Clamp01(1f - t / EchoReleaseFade);
-            for (int k = 0; k < EchoTaps; k++)
+            // Écho court : baisse progressive en courbe (rapide au début, douce à la fin) ; sinon linéaire, comme avant.
+            float fade = Mathf.Clamp01(1f - t / releaseFade);
+            src.volume = level * (spatialTaps ? fade * fade : fade);
+            for (int k = 0; k < tapCount; k++)
             {
-                float local = t - EchoDelay * (k + 1);
+                float local = t - delay * (k + 1);
                 if (local < 0f) continue;
-                if (taps[k] == null) taps[k] = StartEchoTap(src, position);
-                float envelope = Mathf.Clamp01(local / EchoAttack) * Mathf.Clamp01(1f - local / EchoLife);
-                taps[k].volume = level * Mathf.Pow(EchoDecay, k + 1) * envelope;
+                if (taps[k] == null) taps[k] = StartEchoTap(src, position, spatialTaps);
+                float envelope = Mathf.Clamp01(local / EchoAttack) * Mathf.Clamp01(1f - local / life);
+                taps[k].volume = level * Mathf.Pow(decay, k + 1) * envelope;
             }
             yield return null;
         }
@@ -304,12 +322,19 @@ public class GameAudio : MonoBehaviour
         if (src != null) Destroy(src.gameObject);
     }
 
-    static AudioSource StartEchoTap(AudioSource src, float position)
+    static AudioSource StartEchoTap(AudioSource src, float position, bool spatial = false)
     {
         var go = new GameObject("Echo");
         go.transform.SetParent(src.transform, false);
         var tap = go.AddComponent<AudioSource>();
         tap.spatialBlend = 0f;
+        if (spatial)
+        {
+            Configure3D(tap, src.maxDistance);
+            tap.rolloffMode = src.rolloffMode;
+            if (src.rolloffMode == AudioRolloffMode.Custom)
+                tap.SetCustomCurve(AudioSourceCurveType.CustomRolloff, src.GetCustomCurve(AudioSourceCurveType.CustomRolloff));
+        }
         tap.clip = src.clip;
         tap.loop = true;
         tap.volume = 0f;
@@ -393,7 +418,8 @@ public class GameAudio : MonoBehaviour
         src.spatialBlend = 0f;
         src.clip = SoundBank.Get("tv_static");
         src.loop = true;
-        src.volume = 0.45f * sfx;
+        // V0.8.3 (Note 01) : grésillement plus discret (avant : 0,45).
+        src.volume = 0.2f * sfx;
         src.Play();
         instance.loadingStatic = src;
     }
@@ -608,6 +634,13 @@ public class GameAudio : MonoBehaviour
         float k = 1f - Mathf.Exp(-1.5f * Time.unscaledDeltaTime);
         float on = AmbienceEnabled && !silenced && !Loading ? 1f : 0f;
         on *= deathDuck;
+        // V0.8.6 : Ambiance_Secret, la seule musique de ces pièces (le Bureau SYM, sinon silencieux comme le Hub 0, compris).
+        bool secret = cam != null && ControlWing.InSecretMusic(ListenerBody(cam));
+        secretMusic.volume = Mathf.Lerp(secretMusic.volume, secret ? SecretMusicVolume * on * music : 0f, 1f - Mathf.Exp(-0.8f * Time.unscaledDeltaTime));
+        if (Loading) secretMusic.volume = 0f;
+        if (secret) on = 0f;
+        // V0.8.2 : silence (aucune musique) dans le Hub 0, son tunnel caché et le Bureau SYM ; fondu comme ailleurs.
+        if (cam != null && HubZero.Silent(ListenerBody(cam))) on = 0f;
         // V0.6.1 : près d'une boule à facettes posée, les musiques d'ambiance s'effacent progressivement (sa musique disco
         // les remplace), et reviennent quand on s'en éloigne.
         float tv = DiscoNear ? 0f : 1f;

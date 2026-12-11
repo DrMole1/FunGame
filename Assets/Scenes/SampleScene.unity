@@ -158,6 +158,7 @@ MonoBehaviour:
   moveSpeed: 6
   jumpForce: 6
   cameraTransform: {fileID: 0}
+  TetherLength: 5
 --- !u!54 &469213006
 Rigidbody:
   m_ObjectHideFlags: 0

@@ -89,6 +89,8 @@ public static partial class WorldBuilder
         var l = AddLight(swing, bulbAt + Vector3.down * 0.15f, new Color(0.95f, 0.95f, 0.92f), 1.2f * LampDim, 9f * LampReach);
         var flicker = swing.gameObject.AddComponent<FlickerLight>();
         flicker.Init(l, glow, alwaysFlicker || rnd.NextDouble() < 0.15);
+        // V0.8.5 : ses grésillements suivent le son Ampoule_Clignote.
+        flicker.MakeBulb();
         return flicker;
     }
 

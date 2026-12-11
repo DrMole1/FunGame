@@ -47,6 +47,48 @@ public static class Fx
         return ps;
     }
 
+    // V0.8.6 (19, Note 01) : quelques petites particules rouges (la couleur du Pompon) qui flottent lentement autour de lui, déviées
+    // par un bruit (mouvement erratique). Purement local : rien sur le réseau.
+    public static ParticleSystem PomponMotes(Transform parent, Vector3 localCenter, float radius, Color color)
+    {
+        var go = new GameObject("ParticulesPompon");
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localCenter;
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.loop = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(2.5f, 4.5f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.02f, 0.08f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.018f, 0.04f);
+        main.startColor = new ParticleSystem.MinMaxGradient(color, Color.Lerp(color, Color.white, 0.2f));
+        main.maxParticles = 30;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.gravityModifier = 0f;
+        var emission = ps.emission;
+        emission.rateOverTime = 6f;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = radius;
+        var noise = ps.noise;
+        noise.enabled = true;
+        noise.strength = 0.12f;
+        noise.frequency = 0.6f;
+        noise.scrollSpeed = 0.2f;
+        noise.damping = true;
+        var fade = ps.colorOverLifetime;
+        fade.enabled = true;
+        var g = new Gradient();
+        g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                  new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.2f), new GradientAlphaKey(1f, 0.75f), new GradientAlphaKey(0f, 1f) });
+        fade.color = g;
+        var r = go.GetComponent<ParticleSystemRenderer>();
+        r.sharedMaterial = GameArt.Spark;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        ps.Play();
+        return ps;
+    }
+
     // Gerbe de petits cubes éclairés (terre, éclats) projetés vers le haut et autour, qui retombent.
     public static ParticleSystem Burst(Vector3 position, Material material, int count, float speed, float size, float lifetime = 1.1f, float gravity = 1.6f)
     {

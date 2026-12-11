@@ -324,9 +324,9 @@ public partial class GameSession
         if (!entities.TryGetValue(id, out var e) || e == null) return;
         Vector3 pos = e.transform.position;
         int zone = Mathf.Max(1, e.Zone);
-        bool shatter = e.Nightmare || e.Kind == EntityKind.TeteDeCloche;
+        bool shatter = e.Nightmare || e.Kind == EntityKind.TeteDeCloche || e.Kind == EntityKind.BabaYaga;
         // Le Réveil ne sort que des monticules, la Tête de Cloche que des Sanctions : ils ne réapparaissent pas.
-        if (e.Kind != EntityKind.Reveil && e.Kind != EntityKind.TeteDeCloche) respawns.Add((e.Kind, zone, Time.time + CannonRespawnDelay, round));
+        if (e.Kind != EntityKind.Reveil && e.Kind != EntityKind.TeteDeCloche && e.Kind != EntityKind.BabaYaga) respawns.Add((e.Kind, zone, Time.time + CannonRespawnDelay, round));
         // Chez tous (hôte compris, tout de suite) : effet et disparition de l'entité.
         net.ToAll("EX|" + NetworkGame.F(pos.x) + "|" + NetworkGame.F(pos.y + 1f) + "|" + NetworkGame.F(pos.z) + "|" + id + "|" + (shatter ? 1 : 0));
         if (entities.TryGetValue(id, out var left) && left != null) Destroy(left.gameObject);

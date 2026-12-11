@@ -187,7 +187,80 @@ public static class GameSetup
         ("sacoche", "Assets/Sounds/Sacoche.wav"),
         // V0.7.34 : Peluche Singe du Bureau L.I.V. ramassée (verre brisé, la lumière du Bureau s'éteint).
         ("verre_brise", "Assets/Sounds/Verre_Brise.wav"),
+        // V0.8.2 : boulon de la boîte de Rasput retiré (barre de fer de l'ascenseur : plus grave), boîtier d'ascenseur désactivé (tous),
+        // téléportation d'un ascenseur à l'autre (joueur concerné seulement).
+        ("boulon", "Assets/Sounds/Boulon.wav"),
+        ("ascenseur_off", "Assets/Sounds/Ascenseur_OFF.wav"),
+        ("ascenseur_on", "Assets/Sounds/Ascenseur_ON.wav"),
+        // V0.8.3 : début du chargement d'une partie (Intro), Baba Yaga tue un joueur (Baba_Tuer).
+        ("intro", "Assets/Sounds/Intro.wav"),
+        ("baba_tuer", "Assets/Sounds/Baba_Tuer.wav"),
+        // V0.8.4 : appui sur un Bouton Rouge (spatialisé, entendu des joueurs présents dans ce Hub).
+        ("bouton_rouge", "Assets/Sounds/BoutonRouge.wav"),
+        // V0.8.5 : flèches du tableau de bord de la Control Room (spatialisé, joueurs de la Control Room ; plus grave à gauche).
+        ("simple_bouton", "Assets/Sounds/Simple_Bouton.wav"),
+        // V0.8.5 : ampoule suspendue au plafond qui grésille (spatialisé ; la lumière se coupe sur les pics de volume).
+        ("ampoule_clignote", "Assets/Sounds/Ampoule_Clignote.wav"),
+        // V0.8.6 (14) : musique jouée dans le Vestiaire, les ascenseurs, le Bureau L.I.V. et le Bureau SYM.
+        ("ambiance_secret", "Assets/Sounds/Ambiance_Secret.wav"),
+        // V0.8.6 (14) : dégâts de chute ; monticule ou Super Monticule creusé (remplace le son synthétisé).
+        ("chute", "Assets/Sounds/Chute.wav"),
+        ("dig", "Assets/Sounds/Creuser.wav"),
     };
+
+    // V0.8.5 : sons dont le volume est relevé (GameSounds.Entry.envelope), pour caler une animation sur leurs pics.
+    static readonly string[] EnvelopeSounds = { "ampoule_clignote" };
+
+    // Volume d'un fichier WAV (PCM 16 bits) : moyenne quadratique de chaque tranche de 1/EnvelopeRate s, ramenée de 0 à 1.
+    static float[] WavEnvelope(string assetPath)
+    {
+        byte[] b;
+        try { b = System.IO.File.ReadAllBytes(assetPath); }
+        catch (System.Exception e) { Debug.LogError("Lecture impossible : " + assetPath + " (" + e.Message + ")"); return new float[0]; }
+        int channels = 0, rate = 0, bits = 0, dataStart = -1, dataLength = 0;
+        for (int p = 12; p + 8 <= b.Length;)
+        {
+            string id = System.Text.Encoding.ASCII.GetString(b, p, 4);
+            int size = System.BitConverter.ToInt32(b, p + 4);
+            if (id == "fmt ")
+            {
+                channels = System.BitConverter.ToInt16(b, p + 10);
+                rate = System.BitConverter.ToInt32(b, p + 12);
+                bits = System.BitConverter.ToInt16(b, p + 22);
+            }
+            else if (id == "data")
+            {
+                dataStart = p + 8;
+                dataLength = Mathf.Min(size, b.Length - dataStart);
+                break;
+            }
+            p += 8 + size + (size & 1);
+        }
+        if (dataStart < 0 || bits != 16 || channels < 1 || rate < GameSounds.EnvelopeRate)
+        {
+            Debug.LogError("WAV non pris en charge (PCM 16 bits attendu) : " + assetPath);
+            return new float[0];
+        }
+        int frames = dataLength / (2 * channels), step = rate / GameSounds.EnvelopeRate;
+        var env = new float[(frames + step - 1) / step];
+        float peak = 0f;
+        for (int s = 0; s < env.Length; s++)
+        {
+            double sum = 0;
+            int count = 0;
+            for (int f = s * step; f < Mathf.Min(frames, (s + 1) * step); f++)
+                for (int c = 0; c < channels; c++)
+                {
+                    float v = System.BitConverter.ToInt16(b, dataStart + (f * channels + c) * 2) / 32768f;
+                    sum += v * v;
+                    count++;
+                }
+            env[s] = count > 0 ? Mathf.Sqrt((float)(sum / count)) : 0f;
+            peak = Mathf.Max(peak, env[s]);
+        }
+        if (peak > 0f) for (int s = 0; s < env.Length; s++) env[s] /= peak;
+        return env;
+    }
 
     internal static void CreateSounds()
     {
@@ -207,7 +280,11 @@ public static class GameSetup
                 Debug.LogError("Son introuvable : " + clipPath);
                 continue;
             }
-            entries.Add(new GameSounds.Entry { key = key, clip = clip });
+            entries.Add(new GameSounds.Entry
+            {
+                key = key, clip = clip,
+                envelope = System.Array.IndexOf(EnvelopeSounds, key) >= 0 ? WavEnvelope(clipPath) : new float[0],
+            });
         }
         sounds.sounds = entries.ToArray();
         EditorUtility.SetDirty(sounds);
@@ -265,9 +342,9 @@ public static class GameSetup
     // Modèles statiques Meshy : pas d'animation, matériaux et textures extraits à côté du modèle.
     // Grands décors vus de près (entrée du chapiteau) : texture en 1024.
     // V0.7.25 : bougies (flammes repérées sur le maillage), cible humaine (bras de la cible truquée, EE3).
-    static readonly string[] ReadableArt = { "Tringle", "SuperMonticule1", "SuperMonticule2", "SuperMonticule3", "SuperMonticule4", "RasputzCouvercle", "PorteChapiteau", "Trampoline", "MasseCavalier", "ToitKremlin",
+    static readonly string[] ReadableArt = { "Tringle", "SuperMonticule1", "SuperMonticule2", "SuperMonticule3", "SuperMonticule4", "RasputCouvercle", "PorteChapiteau", "Trampoline", "MasseCavalier", "ToitKremlin",
         "Bougie01", "Bougie02", "Bougie03", "Bougie04", "Bougie05", "Bougie06", "Bougie07", "Bougie08", "Bougie09", "Bougie10", "CibleHumaine" };
-    static readonly string[] LargeArt = { "EntreeChapiteau", "Rideau", "PorteBlindee", "RasputzCouvercle", "PorteChapiteau", "ToitKremlin", "Rasputz" };
+    static readonly string[] LargeArt = { "EntreeChapiteau", "Rideau", "PorteBlindee", "RasputCouvercle", "PorteChapiteau", "ToitKremlin", "Rasput" };
 
     internal static void ImportArt()
     {

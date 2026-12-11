@@ -11,8 +11,11 @@ public class BloodMarks : MonoBehaviour
     const float Lifetime = 600f, FadeRefresh = 2f, Lift = 0.035f, GroundProbe = 4f;
     // Empreintes : rouge sombre uni. Gouttes : rouge très sombre, la texture l'ombre (bords séchés, centre épais).
     static readonly Color PawBlood = new Color(0.32f, 0.015f, 0.02f, 0.92f);
-    // V0.7.25 (EE4) : même rouge sang pour le message "Coupe la tête" du Rasputz Prototype.
+    // V0.7.25 (EE4) : même rouge sang pour le message "Coupe la tête" du Rasput Prototype.
     public static Color Ink => PawBlood;
+    // V0.8.6 (19, Note 03) : l'empreinte de chute est l'image BloodyPaw, déjà colorée : pas de teinte (sinon : la patte dessinée, en rouge).
+    static Color PawTint => pawImage ? new Color(1f, 1f, 1f, 0.95f) : PawBlood;
+    static bool pawImage;
     static readonly Color DropBlood = new Color(0.27f, 0.008f, 0.012f, 0.98f);
     const int Cells = 4, DropVariants = 3, Cell = 256;
 
@@ -95,7 +98,7 @@ public class BloodMarks : MonoBehaviour
         uvs[v + 2] = new Vector2(u1, 1f);
         uvs[v + 3] = new Vector2(u1, 0f);
         paw[next] = kind == Kind.Paw;
-        Color c = paw[next] ? PawBlood : DropBlood;
+        Color c = paw[next] ? PawTint : DropBlood;
         for (int n = 0; n < 4; n++) colors[v + n] = c;
         born[next] = Time.time;
         next = (next + 1) % Capacity;
@@ -110,7 +113,7 @@ public class BloodMarks : MonoBehaviour
             fadeTimer = FadeRefresh;
             for (int k = 0; k < Capacity; k++)
             {
-                Color c = paw[k] ? PawBlood : DropBlood;
+                Color c = paw[k] ? PawTint : DropBlood;
                 c.a *= Mathf.Clamp01(1f - (Time.time - born[k]) / Lifetime);
                 for (int n = 0; n < 4; n++) colors[k * 4 + n] = c;
             }
@@ -144,7 +147,7 @@ public class BloodMarks : MonoBehaviour
         s.Disc(104f, 184f, 22f, 30f);
         s.Disc(152f, 184f, 22f, 30f);
         s.Disc(192f, 144f, 22f, 30f);
-        Write(pixels, 0, field, null);
+        if (!CopyPaw(pixels, TableauxArt.BloodyPaw)) Write(pixels, 0, field, null);
 
         for (int variant = 0; variant < DropVariants; variant++)
         {
@@ -161,6 +164,24 @@ public class BloodMarks : MonoBehaviour
         tex.SetPixels32(pixels);
         tex.Apply(true);
         return tex;
+    }
+
+    // V0.8.6 : l'image BloodyPaw dans la case 0 (les doigts vers +V, l'avant du personnage), sa marge transparente gardée ; le
+    // voile gris presque transparent du fond est effacé. Faux si l'image manque ou n'est pas lisible.
+    static bool CopyPaw(Color32[] pixels, Texture2D image)
+    {
+        if (image == null || !image.isReadable) return false;
+        int width = Cell * Cells;
+        for (int y = 0; y < Cell; y++)
+            for (int x = 0; x < Cell; x++)
+            {
+                bool edge = x < 2 || y < 2 || x >= Cell - 2 || y >= Cell - 2;
+                Color c = image.GetPixelBilinear((x + 0.5f) / Cell, (y + 0.5f) / Cell);
+                float a = edge ? 0f : Mathf.Clamp01((c.a - 0.1f) / 0.9f);
+                pixels[y * width + x] = new Color32((byte)(c.r * 255f), (byte)(c.g * 255f), (byte)(c.b * 255f), (byte)(a * 255f));
+            }
+        pawImage = true;
+        return true;
     }
 
     // Flaque éclaboussée : une tache irrégulière, des lobes, des jets qui rayonnent et finissent en gouttelette, des

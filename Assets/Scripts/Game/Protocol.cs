@@ -12,20 +12,30 @@ using UnityEngine;
 // une feuille de journal, sans plaque, sert aux vieux Journaux J1 à J5 (17.5 : texte manuscrit à l'encre noire).
 // V0.7.27 (17.4, S4) : la Liste des Sujets, sur la planche du Protocole (encre blanche sur la feuille noircie), en 7 (3 bits réseau).
 // V0.7.31 : Notice 2 (O21) en 8 (4e bit : NetworkGame.FlagDocumentHigh) ; les deux Notices ne portent plus que leur image, centrée.
-public enum DocumentKind { Protocole = 0, Notice = 1, Journal1 = 2, Journal2 = 3, Journal3 = 4, Journal4 = 5, Journal5 = 6, ListeSujets = 7, Notice2 = 8 }
+// V0.8.2 (17.4, S6) : Notice LIV en 9 (image Notice_LIV, à l'encre blanche comme les Notices).
+// V0.8.3 : Notice 3 (O23) en 10 : une ligne manuscrite au-dessus de l'image et une autre dessous. V0.8.4 (Note 01) : plus de Notice 4 (11).
+// V0.8.6 (17.4, S7) : Lettre LIV en 11 (encre blanche sur la feuille noircie, comme la Liste des Sujets).
+public enum DocumentKind { Protocole = 0, Notice = 1, Journal1 = 2, Journal2 = 3, Journal3 = 4, Journal4 = 5, Journal5 = 6, ListeSujets = 7, Notice2 = 8, NoticeLiv = 9,
+    Notice3 = 10, LettreLiv = 11 }
 
 public static class ProtocolBoard
 {
     public static bool IsDocument(ItemType type) => type == ItemType.Protocole || Items.IsReadable(type);
 
     public static DocumentKind KindOf(ItemType type) =>
-        type == ItemType.Notice ? DocumentKind.Notice : type == ItemType.Notice2 ? DocumentKind.Notice2 : Items.IsJournal(type) ? DocumentKind.Journal1 + (type - ItemType.Journal1)
-        : type == ItemType.ListeSujets ? DocumentKind.ListeSujets : DocumentKind.Protocole;
+        type == ItemType.Notice ? DocumentKind.Notice : type == ItemType.Notice2 ? DocumentKind.Notice2 : type == ItemType.NoticeLiv ? DocumentKind.NoticeLiv
+        : type == ItemType.Notice3 ? DocumentKind.Notice3 : Items.IsJournal(type) ? DocumentKind.Journal1 + (type - ItemType.Journal1)
+        : type == ItemType.ListeSujets ? DocumentKind.ListeSujets : type == ItemType.LettreLiv ? DocumentKind.LettreLiv : DocumentKind.Protocole;
 
-    static bool IsNotice(DocumentKind kind) => kind == DocumentKind.Notice || kind == DocumentKind.Notice2;
+    static bool IsNotice(DocumentKind kind) => kind == DocumentKind.Notice || kind == DocumentKind.Notice2 || kind == DocumentKind.NoticeLiv
+        || kind == DocumentKind.Notice3;
     static bool IsJournal(DocumentKind kind) => kind >= DocumentKind.Journal1 && kind <= DocumentKind.Journal5;
     // Plaque : largeur x hauteur (m), le papier un peu plus petit.
     public const float Width = 0.4f, Height = 0.58f, Thickness = 0.012f;
+    // V0.8.5 : la Notice LIV se tient en paysage (plaque couchée sur le côté) ; largeur et hauteur de la plaque selon le document.
+    public static bool IsLandscape(DocumentKind kind) => kind == DocumentKind.NoticeLiv;
+    public static float WidthOf(DocumentKind kind) => IsLandscape(kind) ? Height : Width;
+    public static float HeightOf(DocumentKind kind) => IsLandscape(kind) ? Width : Height;
     // Feuille (proportions de la texture Meshy, 760 x 1084).
     const float PaperW = 0.33f, PaperH = 0.47f;
     // Surface où le texte peut s'écrire : il commence à 3,5 cm du bord gauche et 4,5 cm du haut ; 3 cm de marge à droite et en bas.
@@ -76,6 +86,7 @@ public static class ProtocolBoard
     {
         if (IsNotice(kind)) return "";
         if (kind == DocumentKind.ListeSujets) return SubjectList.Text();
+        if (kind == DocumentKind.LettreLiv) return LivLetter.Text();
         if (IsJournal(kind)) return Journals.Text(kind - DocumentKind.Journal1);
         return Text();
     }
@@ -103,7 +114,11 @@ public static class ProtocolBoard
     }
 
     static Material journalPaper;
-    static readonly Material[] noticeImages = new Material[2];
+    static readonly Material[] noticeImages = new Material[4];
+    // Proportions (hauteur / largeur) des images des Notices : Notice, Notice 2, Notice LIV (913 x 745), Notice 3 (500 x 303).
+    static readonly float[] NoticeAspects = { 392f / 627f, 469f / 618f, 745f / 913f, 672f / 1027f };
+    // V0.8.5 : Notice LIV (paysage) : l'image, droite, couvre 90 % de la feuille couchée (dans sa plus petite proportion).
+    const float NoticeLivCover = 0.9f;
 
     // Planche dressée : la face avec le texte regarde vers +Z (local), le bas à y = 0. 'scale' : 1 au sol ou en main.
     public static GameObject Build(Transform parent, float scale = 1f, bool castShadows = true, DocumentKind kind = DocumentKind.Protocole)
@@ -127,10 +142,23 @@ public static class ProtocolBoard
                                             : GameArt.Lit("PapierJournal", new Color(0.8f, 0.7f, 0.52f), null, 0.05f);
         }
         var root = new GameObject(kind == DocumentKind.Protocole ? "Protocole" : IsNotice(kind) ? kind.ToString()
-            : kind == DocumentKind.ListeSujets ? "ListeSujets" : "Journal");
+            : kind == DocumentKind.ListeSujets ? "ListeSujets" : kind == DocumentKind.LettreLiv ? "LettreLIV" : "Journal");
         root.transform.SetParent(parent, false);
         root.transform.localScale = Vector3.one * scale;
         var t = root.transform;
+        // V0.8.5 : paysage (Notice LIV) : tout le contenu tourne d'un quart de tour sur le côté, le bas de la plaque toujours à y = 0.
+        bool landscape = IsLandscape(kind);
+        if (landscape)
+        {
+            var pivot = new GameObject("Paysage").transform;
+            pivot.SetParent(t, false);
+            pivot.localPosition = new Vector3(0f, Width * 0.5f, 0f);
+            pivot.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            var inner = new GameObject("Contenu").transform;
+            inner.SetParent(pivot, false);
+            inner.localPosition = new Vector3(0f, -Height * 0.5f, 0f);
+            t = inner;
+        }
         // Plaque rouillée (texture sur ses deux faces) ; le Journal n'en a pas (une simple feuille, un peu épaisse).
         if (!journal) Prim(t, new Vector3(0f, Height * 0.5f, 0f), new Vector3(Width, Height, Thickness), plate);
         else Prim(t, new Vector3(0f, Height * 0.5f, 0f), new Vector3(PaperW * 1.08f, PaperH * 1.04f, 0.002f), journalPaper);
@@ -161,14 +189,22 @@ public static class ProtocolBoard
         // Notices : l'image (Assets/Sprite/Notice.png, Notice_02.png) à l'encre blanche. V0.7.31 (Note 04) : seule, au milieu de la feuille.
         if (IsNotice(kind))
         {
-            int n = kind == DocumentKind.Notice2 ? 1 : 0;
+            int n = kind == DocumentKind.Notice2 ? 1 : kind == DocumentKind.NoticeLiv ? 2 : kind == DocumentKind.Notice3 ? 3 : 0;
             if (noticeImages[n] == null)
                 noticeImages[n] = new Material(Shader.Find("Sprites/Default")) { name = "Image" + kind, color = Ink, mainTexture = Resources.Load<Texture2D>("Art/Protocole/" + kind) };
-            float iw = PaperW * 0.8f, ih = iw * (n == 1 ? 469f / 618f : 392f / 627f);
-            var image = GameArt.Prim(PrimitiveType.Quad, sheet, new Vector3(0f, 0f, 0.0015f), new Vector3(iw, ih, 1f), noticeImages[n]);
-            image.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            // V0.8.5 : en paysage (Notice LIV), la feuille couchée fait PaperH de large et PaperW de haut ; l'image garde son sens
+            // (contre-rotation d'un quart de tour) et couvre 90 % de la feuille, centrée.
+            float iw = landscape ? Mathf.Min(PaperH, PaperW / NoticeAspects[n]) * NoticeLivCover : PaperW * 0.8f, ih = iw * NoticeAspects[n];
+            // V0.8.5 (7.20) : Notice 3 : sa ligne manuscrite en haut de la feuille, l'image juste dessous.
+            bool third = kind == DocumentKind.Notice3;
+            float captionY = PaperH * 0.5f - 0.07f;
+            float imageY = third ? captionY - 0.04f - ih * 0.5f : 0f;
+            var image = GameArt.Prim(PrimitiveType.Quad, sheet, new Vector3(0f, imageY, 0.0015f), new Vector3(iw, ih, 1f), noticeImages[n]);
+            image.transform.localRotation = (landscape ? Quaternion.Euler(0f, 0f, -90f) : Quaternion.identity) * Quaternion.Euler(0f, 180f, 0f);
             foreach (var c in image.GetComponentsInChildren<Collider>()) Object.Destroy(c);
             image.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // V0.8.3 : ligne manuscrite de la Notice 3, centrée, traduite (V0.8.5 : une seule, en haut de la feuille).
+            if (third) NoticeCaption.Add(sheet, new Vector3(0f, captionY, 0.0015f), "Cas d'alerte : restez groupés.");
         }
         foreach (var r in root.GetComponentsInChildren<Renderer>())
             if (!castShadows) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -221,7 +257,7 @@ public class ProtocolText : MonoBehaviour
         if (text == null) return;
         text.text = ProtocolBoard.Text(kind);
         text.characterSize = ProtocolBoard.SizeFor(text.text, kind);
-        if (kind == DocumentKind.ListeSujets) FitInPage();
+        if (kind == DocumentKind.ListeSujets || kind == DocumentKind.LettreLiv) FitInPage();
         PlaceGlyphs();
     }
 
@@ -310,7 +346,47 @@ public class ProtocolView : MonoBehaviour
         float k = Mathf.SmoothStep(0f, 1f, shown);
         // Monte depuis le bas de l'écran ; léger balancement des mains.
         float sway = Mathf.Sin(Time.time * 1.3f) * 0.004f;
-        transform.localPosition = new Vector3(0f, -0.36f, 0.62f) + Vector3.down * (1f - k) * 0.35f + new Vector3(sway, sway * 0.5f, 0f);
+        // V0.8.5 : en paysage (Notice LIV), plus basse que large : remontée pour garder son milieu à la même hauteur à l'écran.
+        float lift = (ProtocolBoard.Height - ProtocolBoard.HeightOf(kind)) * 0.5f;
+        transform.localPosition = new Vector3(0f, -0.36f + lift, 0.62f) + Vector3.down * (1f - k) * 0.35f + new Vector3(sway, sway * 0.5f, 0f);
         transform.localRotation = Quaternion.Euler(8f, 0f, -1.5f);
+    }
+}
+
+// V0.8.3 : ligne manuscrite centrée d'une Notice (3), à l'encre blanche, traduite au changement de langue. "<r>...</r>" : en rouge.
+public class NoticeCaption : MonoBehaviour
+{
+    TextMesh text;
+    string key;
+    const float Size = 0.0048f;
+
+    public static void Add(Transform sheet, Vector3 pos, string french)
+    {
+        var mesh = GameArt.CreateText(sheet, "Legende", pos, Size, ProtocolBoard.Ink, TextAnchor.MiddleCenter, TextAlignment.Center);
+        // Comme le texte du Protocole : retourné pour se lire depuis l'avant de la plaque.
+        mesh.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        if (ProtocolBoard.Hand != null)
+        {
+            mesh.font = ProtocolBoard.Hand;
+            mesh.GetComponent<MeshRenderer>().sharedMaterial = ProtocolBoard.HandMaterial;
+        }
+        mesh.richText = true;
+        var caption = mesh.gameObject.AddComponent<NoticeCaption>();
+        caption.text = mesh;
+        caption.key = french;
+        caption.Refresh();
+        Loc.Changed += caption.Refresh;
+    }
+
+    void OnDestroy() => Loc.Changed -= Refresh;
+
+    void Refresh()
+    {
+        if (text == null) return;
+        string s = Loc.T(key).Replace("<r>", "<color=#D01818>").Replace("</r>", "</color>");
+        text.text = s;
+        // Tient dans la largeur de la feuille quelle que soit la langue.
+        string plain = Loc.T(key).Replace("<r>", "").Replace("</r>", "");
+        text.characterSize = Size * Mathf.Min(1f, 26f / Mathf.Max(1, plain.Length));
     }
 }

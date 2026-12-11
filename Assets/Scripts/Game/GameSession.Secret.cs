@@ -25,7 +25,7 @@ public partial class GameSession
     public static bool SecretDoorOpen(int door) => door == 2 ? VestiaireOpen : ControlRoomOpen;
 
     int SecretFlags => (SecretCardTaken ? 1 : 0) | (ControlRoomOpen ? 2 : 0) | (VestiaireOpen ? 4 : 0) | (LivDoorPushed ? 8 : 0) | (lockerBits << 4)
-        | (LivOfficeDark ? OfficeDarkBit : 0);
+        | (LivOfficeDark ? OfficeDarkBit : 0) | SymFlags;
 
     // Le joueur local ramasse la carte dans la main du cadavre.
     public void TakeSecretCard()
@@ -77,6 +77,8 @@ public partial class GameSession
 
     bool HandleSecretMessage(string from, string[] f, bool host)
     {
+        // V0.8.2 (17.3) : boulons de la boîte de Rasput du Hub 0, barre de fer et ascenseurs.
+        if (HandleSymMessage(from, f, host)) return true;
         switch (f[0])
         {
             case "XT" when host:
@@ -164,6 +166,7 @@ public partial class GameSession
         bool taken = (flags & 1) != 0, open = (flags & 2) != 0, vestiaire = (flags & 4) != 0, pushed = (flags & 8) != 0;
         int lockers = (flags >> 4) & ((1 << Lockers.TotalDoors) - 1);
         LivOfficeDark = (flags & OfficeDarkBit) != 0;
+        ApplySymFlags(flags);
         if (lockers != lockerBits)
         {
             lockerBits = lockers;
@@ -187,5 +190,6 @@ public partial class GameSession
     {
         ApplySecretFlags(0);
         ResetControlScreen();
+        ResetSymTransit();
     }
 }

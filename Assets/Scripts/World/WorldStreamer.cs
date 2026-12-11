@@ -34,6 +34,13 @@ public class WorldStreamer : MonoBehaviour
     readonly List<FlickerLight> lamps = new List<FlickerLight>();
     readonly Stopwatch watch = new Stopwatch();
     int nextLamp;
+    // V0.8.6 (performances, point 4) : capture en cours, étalée sur plusieurs images (une face par image) ; ses lampes restent
+    // allumées jusqu'à la fin.
+    ReflectionProbe capturing;
+    int captureId;
+    float captureStart;
+    // Au-delà, la capture est abandonnée (sonde désactivée en route : elle ne finirait jamais).
+    const float CaptureTimeout = 1.5f;
 
     static WorldStreamer Instance
     {
@@ -100,8 +107,12 @@ public class WorldStreamer : MonoBehaviour
         while (work.Count > 0 && watch.ElapsedMilliseconds < (Loading ? LoadingBudgetMs : BudgetMs)) work.Dequeue()();
         // Les reflets montrent le décor et les lampes : ils attendent que tout soit en place.
         // (Pas pendant le Couvre Feu : le reflet garderait des lampes éteintes une fois le courant revenu.)
-        bool captured = work.Count == 0 && probes.Count > 0 && FlickerLight.Power >= 1f && Time.frameCount % ProbeFrameInterval == 0
+        if (capturing != null && (!capturing.isActiveAndEnabled || capturing.IsFinishedRendering(captureId) || Time.unscaledTime - captureStart > CaptureTimeout))
+            capturing = null;
+        bool busyCapture = capturing != null;
+        bool captured = !busyCapture && work.Count == 0 && probes.Count > 0 && FlickerLight.Power >= 1f && Time.frameCount % ProbeFrameInterval == 0
             && Time.unscaledTime >= fastUntil && CaptureNearestProbe();
+        if (busyCapture) return;
         // La capture se fait plus tard dans l'image : ses lampes doivent rester allumées jusque-là.
         if (!captured) CullLamps();
     }
@@ -150,8 +161,26 @@ public class WorldStreamer : MonoBehaviour
         float range = ProbeLampRange * ProbeLampRange;
         foreach (var lamp in lamps)
             if (lamp != null && (lamp.transform.position - at).sqrMagnitude < range) lamp.SetLit(true);
-        probe.RenderProbe();
+        if (GameRules.PerfProbeSlicing)
+        {
+            probe.timeSlicingMode = UnityEngine.Rendering.ReflectionProbeTimeSlicingMode.IndividualFaces;
+            captureId = probe.RenderProbe();
+            capturing = probe;
+            captureStart = Time.unscaledTime;
+        }
+        else probe.RenderProbe();
         return true;
+    }
+
+    // V0.8.6 (performances, point 3) : zone réaffichée : ses lampes proches de la caméra se rallument tout de suite (sans attendre le
+    // balayage de CullLamps, quelques images plus tard).
+    public static void RelightNear(FlickerLight[] zoneLamps)
+    {
+        Camera cam = Camera.main;
+        if (zoneLamps == null || cam == null) return;
+        Vector3 eye = cam.transform.position;
+        foreach (var lamp in zoneLamps)
+            if (lamp != null) lamp.SetLit((lamp.transform.position - eye).sqrMagnitude < LampRange * LampRange);
     }
 
     void CullLamps()

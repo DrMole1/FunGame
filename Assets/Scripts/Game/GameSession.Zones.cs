@@ -110,7 +110,7 @@ public partial class GameSession
             hubs.RemoveAt(i);
             buttons.RemoveAt(i);
             skipButtons.RemoveAt(i);
-            rasputzs.RemoveAt(i);
+            rasputs.RemoveAt(i);
         }
         beacons.RemoveHubsAbove(1);
         foreach (var list in kennels.Values)
@@ -122,7 +122,7 @@ public partial class GameSession
         ClearGlyphState();
     }
 
-    // Équipements d'un Hub : Bouton Rouge, Bouton Skip, Terminal, Rasputz, Balise principale, Chenils (identiques au Hub 1).
+    // Équipements d'un Hub : Bouton Rouge, Bouton Skip, Terminal, Rasput, Balise principale, Chenils (identiques au Hub 1).
     // V0.7.30 : le Hub VII n'a ni Bouton Rouge ni Balise principale.
     void AddHubFixtures(WorldBuilder.HubRefs h)
     {
@@ -133,13 +133,13 @@ public partial class GameSession
         skip.gameObject.SetActive(CanSkipRound);
         skipButtons.Add(skip);
         TerminalStation.Create(h.terminalAnchor);
-        var p = Rasputz.Create(h.rasputzAnchor);
-        rasputzs.Add(p);
+        var p = Rasput.Create(h.rasputAnchor);
+        rasputs.Add(p);
         if (h.index > 1)
         {
             if (!deadEnd) beacons.AddHub(h.index, h.beaconPosition, h.beaconYaw);
-            p.SetState(rasputzs[0].State, false, "");
-            p.SetKills(rasputzs[0].Kills);
+            p.SetState(rasputs[0].State, false, "");
+            p.SetKills(rasputs[0].Kills);
             OnRosterChanged();
             UpdateScreens();
         }
@@ -158,11 +158,11 @@ public partial class GameSession
         return best;
     }
 
-    Rasputz NearestRasputz()
+    Rasput NearestRasput()
     {
-        Rasputz best = rasputzs[0];
+        Rasput best = rasputs[0];
         float bestDist = float.MaxValue;
-        foreach (var p in rasputzs)
+        foreach (var p in rasputs)
         {
             if (p == null) continue;
             float d = (p.transform.position - player.transform.position).sqrMagnitude;
@@ -184,6 +184,8 @@ public partial class GameSession
         ClearPerfume();
         ClearNewItems();
         ResetSecret();
+        // V0.8.1 : nouvelle partie : plus de joueurs inscrits, ni de joueurs partis à attendre.
+        ClearRejoin();
         brokenCases.Clear();
         activatedGlyphs.Clear();
         openedHubs.Clear();
@@ -371,7 +373,7 @@ public partial class GameSession
     // V0.7.30 (gestion d'apparition des entités) : dans toutes les zones ouvertes, et seulement elles ; une zone qui s'ouvre en
     // cours de manche reçoit ses entités à ce moment-là.
     // Manche 1 : les Normal après 2 minutes de jeu, et un seul Cauchemar, dans la Zone 1, après 3 minutes.
-    // V0.6.11 : aux manches suivantes, les Cauchemars après 1 minute de jeu.
+    // V0.8.1 : aux manches suivantes, les Normal après 30 secondes de jeu et les Cauchemars après 90 secondes.
     void PopulateZones()
     {
         float played = GameRules.RoundDuration - timeLeft;
@@ -380,8 +382,8 @@ public partial class GameSession
         {
             if (!ZoneUnlocked(z.index) || !z.nav.Ready) continue;
             var rnd = new System.Random(seed * 17 + round * 613 + z.index * 7907 + nextEntityId * 131);
-            if ((!first || played >= GameRules.LateNormalsDelay) && normalsSpawned.Add(z.index))
-                for (int k = 0; k < GameRules.NormalsPerZone(round); k++) SpawnNormal(z.index, rnd);
+            if (played >= (first ? GameRules.LateNormalsDelay : GameRules.NormalsDelay) && normalsSpawned.Add(z.index))
+                for (int k = 0; k < GameRules.NormalsPerZone; k++) SpawnNormal(z.index, rnd);
             bool nightmares = first ? z.index == 1 && played >= GameRules.LateNightmareDelay : played >= GameRules.NightmareDelay;
             if (nightmares && nightmaresSpawned.Add(z.index))
                 for (int k = 0, n = first ? 1 : GameRules.NightmaresPerZone; k < n; k++) SpawnNightmare(z.index, rnd, k);
@@ -433,7 +435,7 @@ public partial class GameSession
             if (e == null) continue;
             bool fresh = knownEntities.Add(e.Id);
             bool active;
-            if (e.Zone <= 0 || e is TeteDeCloche || !zoneEmptySince.ContainsKey(e.Zone)) active = true;
+            if (e.Zone <= 0 || e is TeteDeCloche || e is BabaYaga || !zoneEmptySince.ContainsKey(e.Zone)) active = true;
             else if (pausedZones.Contains(e.Zone) || fresh) active = false;
             else active = !standbyEntities.Contains(e.Id);
             if (active == !standbyEntities.Contains(e.Id)) continue;
@@ -646,10 +648,11 @@ public partial class GameSession
             }
             if (t == 0)
             {
-                // V0.7.4 : toujours pas assis au bout de 3,5 secondes, ou relevé avant la fin après s'être assis : la Sanction.
+                // V0.7.4 : toujours pas assis au bout de 3,5 secondes : la Sanction. V0.8.3 (10.2) : assis avant 3,5 s puis relevé
+                // avant 6 secondes : la Sanction (avant : avant la fin de l'ordre) ; au-delà, il peut se relever.
                 bool seated = InKennel || PlayerController.SeatedOnFloor;
                 if (seated && elapsed < GameRules.GlyphSitDelay) order.sat = true;
-                if (!seated && (order.sat || elapsed >= GameRules.GlyphSitDelay)) CheckOrder(order, false);
+                if (!seated && (order.sat ? elapsed < GameRules.GlyphSitHold : elapsed >= GameRules.GlyphSitDelay)) CheckOrder(order, false);
             }
             else if (t == 2)
                 CheckOrder(order, InKennel || Time.time - Mathf.Max(lastBarkAt, order.start) <= GameRules.GlyphBarkGap);
@@ -681,7 +684,10 @@ public partial class GameSession
         // V0.7.25 (chapitre 8, Note 03) : jamais dans un endroit interdit (Tours, appartements fermés, cages d'escalier, ponts, ravins).
         var refsZ = zones[zone - 1];
         System.Func<Vector3, bool> allowed = q => !refsZ.SpawnForbidden(q) && !WorldBuilder.IsInHub(q);
-        int node = nav.RandomNode(0, rnd, prey.Position, d - 4f, d + 4f, allowed);
+        // V0.8.4 : tirée dans l'anneau autour du joueur (RandomNode pouvait la faire naître à l'autre bout de la zone) ; en dernier
+        // recours seulement, n'importe où à plus de 15 m.
+        int node = nav.RingNode(0, rnd, prey.Position, d - 4f, d + 4f, allowed);
+        if (node < 0) node = nav.RingNode(0, rnd, prey.Position, 15f, 60f, allowed);
         if (node < 0) node = nav.RandomNode(0, rnd, prey.Position, 15f, float.MaxValue, allowed);
         if (node < 0) return false;
         var tete = WatchTete(Entity.Create<TeteDeCloche>(entitiesRoot, nextEntityId++, nav.Position(node), (float)rnd.NextDouble() * 360f, nav));

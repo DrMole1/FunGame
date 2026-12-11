@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // V0.7.11 (GDD 17.5) : vieux Journaux J1 à J5. Durant les 5 premières manches, un monticule simple de plus, dans la zone 1,
-// contient un Journal tiré au hasard (un autre à chaque manche) ; il se vend 15 croquettes à Rasputz. Sélectionné dans
+// contient un Journal tiré au hasard (un autre à chaque manche) ; il se vend 15 croquettes à Rasput. Sélectionné dans
 // l'inventaire, le personnage le tient entre ses mains ; à la première personne, on lit le texte, écrit à la main dans un noir
 // d'encre, traduit dans la langue du joueur. Le texte est coupé en lignes courtes pour ne jamais dépasser de la feuille.
 public static class Journals

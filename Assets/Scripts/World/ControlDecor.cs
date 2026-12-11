@@ -439,14 +439,21 @@ public static class ControlDecor
 // dos contre le mur, immobile. Sans arme, sans comportement : un simple décor (avec une collision).
 public static class SeatedTete
 {
-    public static void Build(Transform room, Vector3 wallFoot, Vector3 inward, System.Action<Vector3, Vector3> box)
+    public static void Build(Transform room, Vector3 wallFoot, Vector3 inward, System.Action<Vector3, Vector3> box) =>
+        Build(room, wallFoot, inward, box, "TeteDeClocheArt", "TeteDeClocheAssise", 16f);
+
+    // V0.8.4 : même pose assise pour un autre personnage riggé (Baba Yaga) ; 'headTilt' : tête penchée vers sa gauche (degrés).
+    // V0.8.5 : 'trunkAngle' > 0 (Baba Yaga) : jambes allongées au sol, dos à 'trunkAngle' degrés des cuisses, et le modèle calé sur son
+    // maillage réel, au-dessus du sol et devant le mur (FitSeat).
+    public static GameObject Build(Transform room, Vector3 wallFoot, Vector3 inward, System.Action<Vector3, Vector3> box, string artName,
+        string objectName, float headTilt, float trunkAngle = 0f)
     {
-        var pivot = new GameObject("TeteDeClocheAssise").transform;
+        var pivot = new GameObject(objectName).transform;
         pivot.SetParent(room, false);
         pivot.localPosition = wallFoot;
         pivot.localRotation = Quaternion.LookRotation(inward);
-        var art = Resources.Load<CreatureArt>("TeteDeClocheArt");
-        if (art == null || art.model == null) { Object.Destroy(pivot.gameObject); return; }
+        var art = Resources.Load<CreatureArt>(artName);
+        if (art == null || art.model == null) { Object.Destroy(pivot.gameObject); return null; }
         var model = Object.Instantiate(art.model, pivot);
         model.name = "Modele";
         model.transform.localPosition = Vector3.zero;
@@ -456,7 +463,8 @@ public static class SeatedTete
         var animator = model.GetComponent<Animator>();
         if (animator != null && animator.isHuman)
         {
-            Pose(animator, pivot);
+            Pose(animator, pivot, headTilt);
+            if (trunkAngle > 0f) FitSeat(animator, pivot, trunkAngle);
             animator.enabled = false;
         }
         foreach (var r in model.GetComponentsInChildren<Renderer>())
@@ -466,13 +474,90 @@ public static class SeatedTete
         }
         // Dans la pièce : une boîte qui couvre le buste et les jambes allongées.
         box(wallFoot + inward * 0.75f + Vector3.up * 0.6f, Abs(Quaternion.LookRotation(inward) * new Vector3(0.9f, 1.2f, 1.5f)));
+        return pivot.gameObject;
     }
 
     static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
 
+    // ---------- V0.8.5 : assise sans rien qui traverse le sol ni le mur (Baba Yaga) ----------
+
+    const float SeatGap = 0.01f, WallGap = 0.03f, LegZone = 0.6f, BackZone = 0.3f;
+    // Cuisses un peu relevées vers les genoux, tibias redescendant vers le sol (au départ ; elles s'abaissent ensuite au contact du sol).
+    const float ThighRaise = 10f, ShinDrop = 10f, MaxThighDrop = 30f;
+
+    // Les cuisses et les tibias, allongés devant (un peu écartés), puis le dos penché en arrière jusqu'à 'trunkAngle' degrés des
+    // cuisses (plus d'angle droit). Le modèle est ensuite remonté juste au-dessus du sol (aucun sommet du maillage, posé, n'est sous
+    // le sol) et avancé juste devant le mur ; les cuisses s'abaissent alors jusqu'à ce que les jambes touchent le sol sans le traverser.
+    static void FitSeat(Animator a, Transform pivot, float trunkAngle)
+    {
+        var skins = a.GetComponentsInChildren<SkinnedMeshRenderer>();
+        var baked = new Mesh();
+        // Plus bas sommet (repère du pivot) : de tout le corps, et des jambes (loin du mur) ; sommet le plus en arrière du buste.
+        void Measure(out float lowest, out float lowestLeg, out float rearmost)
+        {
+            lowest = lowestLeg = rearmost = float.MaxValue;
+            foreach (var sk in skins)
+            {
+                sk.BakeMesh(baked, true);
+                Matrix4x4 m = pivot.worldToLocalMatrix * sk.transform.localToWorldMatrix;
+                foreach (var v in baked.vertices)
+                {
+                    Vector3 p = m.MultiplyPoint3x4(v);
+                    if (p.y < lowest) lowest = p.y;
+                    if (p.z > LegZone && p.y < lowestLeg) lowestLeg = p.y;
+                    if (p.y > BackZone && p.z < rearmost) rearmost = p.z;
+                }
+            }
+        }
+        Vector3 right = pivot.right, fwd = pivot.forward;
+        Transform B(HumanBodyBones bone) => a.GetBoneTransform(bone);
+        void Aim(Transform bone, Transform tip, Vector3 dir)
+        {
+            if (bone != null && tip != null) bone.rotation = Quaternion.FromToRotation(tip.position - bone.position, dir) * bone.rotation;
+        }
+        void Legs(float thighDrop)
+        {
+            foreach (int s in new[] { -1, 1 })
+            {
+                bool left = s < 0;
+                Transform upper = B(left ? HumanBodyBones.LeftUpperLeg : HumanBodyBones.RightUpperLeg);
+                Transform lower = B(left ? HumanBodyBones.LeftLowerLeg : HumanBodyBones.RightLowerLeg);
+                Transform foot = B(left ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot);
+                Vector3 side = right * s * 0.12f;
+                Aim(upper, lower, Quaternion.AngleAxis(thighDrop - ThighRaise, right) * fwd + side);
+                Aim(lower, foot, Quaternion.AngleAxis(ShinDrop, right) * fwd + side);
+            }
+            // Le dos suit les cuisses : 'trunkAngle' degrés entre le buste (bassin -> cou) et les cuisses.
+            Transform hips = B(HumanBodyBones.Hips), spine = B(HumanBodyBones.Spine), neck = B(HumanBodyBones.Neck);
+            Transform lu = B(HumanBodyBones.LeftUpperLeg), ll = B(HumanBodyBones.LeftLowerLeg), ru = B(HumanBodyBones.RightUpperLeg), rl = B(HumanBodyBones.RightLowerLeg);
+            if (hips == null || spine == null || neck == null || lu == null || ll == null || ru == null || rl == null) return;
+            Vector3 thigh = (ll.position - lu.position + rl.position - ru.position).normalized;
+            for (int k = 0; k < 3; k++)
+                spine.rotation = Quaternion.FromToRotation(neck.position - hips.position, Quaternion.AngleAxis(-trunkAngle, right) * thigh) * spine.rotation;
+        }
+        // Bassin calé : le corps juste au-dessus du sol, le dos juste devant le mur.
+        void Settle()
+        {
+            Measure(out float lowest, out _, out float rearmost);
+            a.transform.position += pivot.up * (SeatGap - lowest) + fwd * (WallGap - rearmost);
+        }
+        Legs(0f);
+        Settle();
+        // Les cuisses s'abaissent (par pas d'un degré) tant que les jambes ne touchent pas le sol.
+        for (float drop = 1f; drop <= MaxThighDrop; drop += 1f)
+        {
+            Measure(out _, out float leg, out _);
+            if (leg <= SeatGap * 2f) break;
+            Legs(drop);
+        }
+        // Dernier calage (la robe suit les cuisses) : rien sous le sol, rien dans le mur.
+        Settle();
+        Object.Destroy(baked);
+    }
+
     // Pose assise à partir de la pose en T : bassin au sol, jambes allongées devant (genoux un peu relevés), dos légèrement
     // renversé contre le mur, bras tombant le long du corps, mains au sol, cloche penchée sur le côté.
-    static void Pose(Animator a, Transform pivot)
+    static void Pose(Animator a, Transform pivot, float headTilt)
     {
         Vector3 right = pivot.right, up = pivot.up, fwd = pivot.forward;
         void Turn(HumanBodyBones bone, Vector3 axis, float angle)
@@ -483,7 +568,8 @@ public static class SeatedTete
         Turn(HumanBodyBones.Spine, right, -12f);
         Turn(HumanBodyBones.Chest, right, 6f);
         Turn(HumanBodyBones.Neck, right, 18f);
-        Turn(HumanBodyBones.Head, fwd, 16f);
+        // Autour de l'axe avant : un angle positif penche le haut de la tête vers la gauche du personnage.
+        Turn(HumanBodyBones.Head, fwd, headTilt);
         Turn(HumanBodyBones.Head, right, 14f);
         foreach (int s in new[] { -1, 1 })
         {
@@ -724,5 +810,31 @@ public class LockerDoor : Interactable
     void OnDestroy()
     {
         if (doors[Index] == this) doors[Index] = null;
+    }
+}
+
+// V0.8.3 (Note 04) : Baba Yaga inanimée au pied du mur ouest de la Control Room (à la place de la Tête-De-Cloche assise). V0.8.4
+// (Note 02) : assise, le dos contre le mur, la tête inclinée sur sa gauche (même pose que la Tête-De-Cloche). Après le Bouton
+// Rouge du Hub V, elle disparaît (10.3, GameSession) : son modèle est désactivé (la boîte de collision, basse, reste).
+public static class LyingBaba
+{
+    static GameObject instance;
+    static bool visible = true;
+    const float HeadTilt = 38f;
+    // V0.8.5 : le dos à 110° des cuisses (plus d'angle droit).
+    const float TrunkAngle = 110f;
+
+    public static bool Build(Transform room, Vector3 wallFoot, Vector3 inward, System.Action<Vector3, Vector3> box)
+    {
+        instance = SeatedTete.Build(room, wallFoot, inward, box, "BabaYagaArt", "BabaYagaAssise", HeadTilt, TrunkAngle);
+        if (instance == null) return false;
+        instance.SetActive(visible);
+        return true;
+    }
+
+    public static void SetVisible(bool on)
+    {
+        visible = on;
+        if (instance != null && instance.activeSelf != on) instance.SetActive(on);
     }
 }

@@ -4,7 +4,7 @@ using UnityEngine;
 public static class GameRules
 {
     // Version du jeu, affichée en bas à droite du lobby.
-    public const string Version = "V0.8";
+    public const string Version = "V0.8.6";
 
     // V0.7.11 (9.1) : les Hubs sont numérotés en chiffres romains (Hub I, Hub II...).
     public static string Roman(int n)
@@ -110,10 +110,10 @@ public static class GameRules
     // V0.7.11, avant : 120). Les Super Monticules ne comptent pas dans ce tableau.
     public static float ValuePercent(int round, int zone) => Mathf.Max(0f, 100f + 30f * zone - 10f * round) / 100f;
     // V0.6 : à chaque manche, 2 entités de type "Normal" et 2 de type "Cauchemar" apparaissent par zone (choisies au hasard),
-    // et celles de la manche précédente disparaissent. V0.7.11 : 3 entités "Normal" par zone à partir de la manche 4.
+    // et celles de la manche précédente disparaissent. V0.8.1 : toujours 2 entités "Normal" par zone (plus 3 à partir de la
+    // manche 4, règle de la V0.7.11).
     public const int NightmaresPerZone = 2;
-    public const int MoreNormalsRound = 4;
-    public static int NormalsPerZone(int round) => round >= MoreNormalsRound ? 3 : 2;
+    public const int NormalsPerZone = 2;
 
     // Notes 01 et 02 du chapitre 10 : génération d'objets de valeur x2,5 seul (V0.7.11, avant : x3), x2 à deux, x1,5 à trois,
     // x1,2 à quatre.
@@ -133,9 +133,11 @@ public static class GameRules
     public const int LateSpawnRound = 1;
     public const float LateNightmareDelay = 3f * 60f;
     public const float LateNormalsDelay = 2f * 60f;
-    // V0.6.11 : aux manches suivantes, les Cauchemars apparaissent à partir de 1 minute de jeu (son Spawn_Manche, une fois
-    // par manche, pour les joueurs hors d'un Hub).
-    public const float NightmareDelay = 60f;
+    // V0.6.11 : aux manches suivantes, les Cauchemars apparaissent à partir de 90 secondes de jeu (V0.8.1 ; avant : 1 minute ;
+    // son Spawn_Manche, une fois par manche, pour les joueurs hors d'un Hub), les Normal à partir de 30 secondes (V0.8.1 ;
+    // avant : dès le début de la manche).
+    public const float NightmareDelay = 90f;
+    public const float NormalsDelay = 30f;
 
     // ---------- Le Couvre Feu (chapitre 10.1, ex-Abjuration) ----------
 
@@ -338,6 +340,40 @@ public static class GameRules
     // Une action bruyante (aboiement, saut, objet ramassé ou posé) trahit un joueur accroupi pendant ce délai.
     public const float NoiseMemory = 0.6f;
 
+    // ---------- Baba Yaga (entité ID 20, Sanction, V0.8.3, 8.20) ----------
+
+    public const int BabaDamage = 100;
+    public const float BabaSpawnDistance = 25f;           // elle apparaît à 25 m du joueur isolé
+    public const float BabaCuriousDistance = 15f;         // elle court jusqu'à 15 m, puis passe en état curieux
+    // V0.8.4 : cachée par un mur, elle se déplace pour le revoir, même plus près ; elle ne s'arrête qu'à 3 m (non précisé).
+    public const float BabaCuriousMin = 3f;
+    public const float BabaCuriousSlack = 6f;             // s'il s'éloigne au-delà de 21 m, elle se remet à courir (non précisé)
+    // V0.8.4 (Note 02) : plus de bond au bout de 20 s d'état curieux. À moins de 0,8 m l'un de l'autre (qu'elle s'approche ou que le
+    // joueur s'approche d'elle), elle l'immobilise et le tue.
+    public const float BabaKillDistance = 1.2f;           // V0.8.5 (8.20 ; avant : 0,8)
+    public const float BabaKillTime = 0.6f;               // du moment où elle l'immobilise au coup mortel (non précisé)
+    public const float BabaLeaveTime = 7f;                // elle s'enfuit et disparaît au bout de 7 s
+    // V0.8.4 : elle s'enfuit si sa proie s'approche à moins de 18 m d'un autre joueur (30 m auparavant ; l'isolement de la Lumière
+    // Rouge reste à 30 m, RedIsolationRange).
+    public const float BabaFleeRange = 18f;
+    // V0.8.4 : en état curieux, une Balise à moins de 5 m du joueur (7 m auparavant) est volée (mise dans sa poche).
+    public const float BabaBeaconRange = 5f;
+    public const float BabaGrabReach = 0.8f;              // distance de la Balise à laquelle elle la saisit (non précisé ; 1,3 m auparavant)
+    public const float BabaGrabTime = 0.7f;               // durée du grand geste du bras (non précisé ; 1,2 s auparavant)
+    public const float BabaStealTimeout = 10f;            // Balise hors d'atteinte : elle y renonce (non précisé)
+    // V0.8.4 : elle traîne le cadavre de sa victime puis disparaît avec lui (durée non précisée : celle de sa fuite).
+    public const float BabaDragTime = 7f;
+    public const float BabaRunMultiplier = 1.5f;          // vitesse de course (non précisée)
+
+    // ---------- Lumière Rouge (10.3, V0.8.3) ----------
+
+    // Bouton Rouge du Hub qui la déclenche : Lumière Rouge en zone 5 pour la manche en cours, puis dans 1 zone au hasard à chaque manche
+    // (V0.8.5 ; avant : 2), jamais la même deux manches de suite.
+    public const int RedLightHub = 5, RedLightZonesPerRound = 1;
+    // Isolé : aucun autre joueur à moins de 30 m pendant plus de 10 s d'affilée ; V0.8.5 : 60 s s'il n'y a qu'un joueur dans la partie.
+    public const float RedIsolationRange = 30f, RedIsolationTime = 10f, RedIsolationTimeSolo = 60f;
+    public static readonly Color RedLightColor = new Color(1f, 0.12f, 0.08f);
+
     // ---------- La Tête de Cloche (entité ID 11, Sanction, V0.6) ----------
 
     public const int TeteDamage = 100;
@@ -361,18 +397,35 @@ public static class GameRules
     public static float TeteRingDelay(float distance) =>
         Mathf.Lerp(TeteRingFast, TeteRingSlow, Mathf.InverseLerp(TeteRingNear, TeteSpawnDistance, distance));
 
+    // V0.8.6 (performances) : chaque amélioration peut être coupée ici (false : comportement d'avant).
+    // 1. Petit décor immobile fusionné par blocs de 10 m (WorldBuilder.MergeStaticDecor ; jamais les monticules).
+    // 2. Zone masquée : ses animations purement visuelles (bougies, lustres, ampoules qui se balancent...) sont en pause.
+    // 3. Zone masquée : toutes ses lumières sont éteintes (néons, bougies et autres lampes), même près de la caméra.
+    // 4. Reflets : chaque capture est étalée sur plusieurs images (une face par image), une seule à la fois ; pas de capture dans
+    //    une zone masquée.
+    public static bool PerfMergeDecor = true, PerfPauseHiddenZones = true, PerfHiddenZoneLights = true, PerfProbeSlicing = true;
+
     // ---------- Terrain (chapitre 9, V0.6.5) ----------
 
-    // Hauteur maximale d'une salle : nZone x 10, sans excéder 40 mètres (V0.8 ; avant : 50 m).
-    public static float MaxRoomHeight(int zone) => Mathf.Min(10f * zone, 40f);
+    // Hauteur maximale d'une salle : nZone x 10, sans excéder 35 mètres (V0.8.1 ; V0.8 : 40 m ; avant : 50 m).
+    public static float MaxRoomHeight(int zone) => Mathf.Min(10f * zone, 35f);
+    // V0.8.5 (11.1) : nombre de salles de plus de 25 m de haut dans une zone : 3 à 6 en zone 3, 6 à 12 en zone 4, 8 à 16 en zone 5
+    // (autres zones : non précisé, rien d'imposé ; min = max = -1).
+    public const float TallRoomHeight = 25f;
+    public static (int min, int max) TallRoomCount(int zone) =>
+        zone == 3 ? (3, 6) : zone == 4 ? (6, 12) : zone == 5 ? (8, 16) : (-1, -1);
+    // V0.8.6 (11.2) : salles Haute Unique : 40 % des salles d'Échiquier (hors structure) de plus de 25 m, carrées, de 26 m au moins ;
+    // 1er étage à 8 m, 2e à 16 m. Zones 6 et suivantes (nombre de salles hautes non précisé) : bornes de la zone 5.
+    public const float HighRoomShare = 0.4f, HighRoomMinHeight = 26f, HighRoomFirst = 8f, HighRoomSecond = 16f;
+    public static (int min, int max) HighRoomTallCount(int zone) => zone >= 6 ? TallRoomCount(5) : TallRoomCount(zone);
     // Chapitre 11.2 (V0.7.11) : au moins 4 tunnels par zone d'Échiquier (hors Zone 1).
     public static int MinTunnels(int zone) => zone < 2 ? 0 : 4;
     // Salles de plus de 21 m : la moitié seulement ont les grandes plateformes (au moins 10 m²).
     public const float LargePlatformChance = 0.5f;
     // Chapitre 9.2 (V0.6.6) : les zones sont générées à la création de la partie, derrière un écran de chargement.
-    // V0.7.30 : 6 zones seulement (avant : 8, puis d'autres au fil de la partie) ; aucune autre n'est générée. Au bout de la
-    // Zone 6, le Hub VII (ouvert par les glyphes) est un cul-de-sac : ni Balise principale, ni Bouton Rouge, ni porte au nord.
-    public const int InitialZones = 6;
+    // V0.8.3 : 5 zones seulement (V0.7.30 : 6 ; avant : 8) ; aucune autre n'est générée. Au bout de la Zone 5, le Hub VI
+    // (ouvert par les glyphes) est un cul-de-sac : ni Balise principale, ni Bouton Rouge, ni porte au nord.
+    public const int InitialZones = 5;
     public const int DeadEndHub = InitialZones + 1;
     // V0.7.30 (Note 03) : une zone sans joueur met ses entités en pause au bout de ce délai.
     public const float ZonePauseDelay = 10f;
@@ -386,7 +439,7 @@ public static class GameRules
     // 70 % de chance (V0.7.17 ; avant : 60 %) par zone à partir de la Zone 3 ; Château une fois sur deux. 3 entrées par rempart, 3 ponts par ravin, espacés
     // d'au moins 30 m. V0.7.30 : une zone sans structure est toujours suivie d'une zone avec structure (Terrains).
     public const float StructureChance = 0.7f, ChateauChance = 0.5f;
-    public const int BothStructuresZones = 6;   // V0.7.30 : au moins 1 Château et 1 Blockhaus dans les 6 premières zones (avant : 8)
+    public const int BothStructuresZones = 5;   // V0.8.3 : au moins 1 Château et 1 Blockhaus dans les 5 premières zones (avant : 6, puis 8)
     public const int StructureCrossings = 3;
     public const float CrossingSpacing = 30f;
     // Chapitre 10.3 (V0.6.8) : renfoncements en biseau des couloirs, rambardes des très hautes salles, fenêtres brutalistes, statue.
@@ -409,10 +462,14 @@ public static class GameRules
     // étincelles pendant 1 seconde. Un joueur proche (CorpseScareRange) qui le regarde a des pulsations cardiaques et perd
     // 20 points de sérénité.
     public const int SecretCorpseZone = 3;
-    // V0.8 (17.3) : Salle du Tableau, dans l'Échiquier de la zone 5, haute de 40 m ; derrière le tableau, un tunnel caché de 10 m
-    // mène au Hub 0.
+    // V0.8 (17.3) : Salle du Tableau, dans l'Échiquier de la zone 5, haute de 26 m (V0.8.3 ; V0.8.1 : 30 m ; avant : 40 m) ; derrière le tableau,
+    // un tunnel caché de 10 m mène au Hub 0.
     public const int PaintingRoomZone = 5;
-    public const float PaintingRoomHeight = 40f, PaintingTunnelLength = 10f;
+    public const float PaintingRoomHeight = 26f, PaintingTunnelLength = 10f;
+    // V0.8.2 (17.3) : chute dans la boîte vide de Rasput du Hub 0, jusqu'au Bureau SYM : fondu au noir au fond du puits de la boîte de Rasput, avant de reparaître au-dessus du trou du plafond du Bureau SYM.
+    public const float SymFallFade = 0.2f;
+    // V0.8.5 (17.3) : 1 s de chute dans le noir sous la boîte de Rasput, avant d'arriver au Bureau SYM.
+    public const float SymFallTime = 1f;
     public const float CorpseTwitchDelay = 1f, CorpseTwitchDuration = 1f, CorpseScareRange = 15f;
     public const int CorpseScareSerenity = 20;
     // Tunnel derrière l'Écran des Logs du Hub 1 : porte métallique à 10 m de l'entrée, puis la Control Room (V0.7 : 16 x 24 m,
@@ -439,8 +496,9 @@ public static class GameRules
     // 1 ; 2-3 ; 4-5 ; 6).
     public static int GlyphPaws(int players) => players <= 1 ? 1 : players <= 4 ? 2 : 3;
     // Durée de l'ordre de chaque glyphe (immobile et accroupi, aller à la niche, aboyer).
-    public static readonly float[] GlyphDuration = { 8f, 30f, 8f };   // V0.7.11 (avant : 10, 30, 10)
-    public const float GlyphSitDelay = 3.5f;     // "Assis !" : assis au bout de 3,5 secondes, et jusqu'à la fin (V0.7.4)
+    public static readonly float[] GlyphDuration = { 7f, 30f, 7f };   // V0.8.1 (V0.7.11 : 8, 30, 8 ; avant : 10, 30, 10)
+    public const float GlyphSitDelay = 3.5f;     // "Assis !" : assis au bout de 3,5 secondes (V0.7.4)
+    public const float GlyphSitHold = 6f;        // V0.8.3 (10.2) : ... et pas relevé avant 6 secondes (avant : jusqu'à la fin)
     public const float GlyphBarkGap = 3.5f;      // "Aboie !" : au plus 3,5 secondes consécutives sans aboyer (V0.7.4, avant : 3)
 
     // ---------- Super Monticules (chapitre 10.2, V0.7.2) ----------
@@ -498,11 +556,11 @@ public static class GameRules
     // Cloche Décorative : son tintement s'entend (et obnubile) en ligne de vue, jusqu'à cette distance.
     public const float BellSightRange = 80f;
 
-    // ---------- Rasputz (chapitre 4) ----------
+    // ---------- Rasput (chapitre 4) ----------
 
-    public const float RasputzIdleClose = 10f;    // sans achat pendant 10 s, il rentre dans sa boîte
-    public const float RasputzSmile = 3f;         // il sourit 3 s après un achat
-    public const float RasputzCooldown = 5f;      // après avoir frappé, impossible de l'appeler pendant 5 s
+    public const float RasputIdleClose = 10f;    // sans achat pendant 10 s, il rentre dans sa boîte
+    public const float RasputSmile = 3f;         // il sourit 3 s après un achat
+    public const float RasputCooldown = 5f;      // après avoir frappé, impossible de l'appeler pendant 5 s
 }
 
 public enum ItemType
@@ -528,6 +586,12 @@ public enum ItemType
     ListeSujets = 47,
     // V0.7.31 : Sacoche (O20, une case de plus, jamais dans l'inventaire), Notice 2 (O21), Clef à Molette (17.4, S5).
     Sacoche = 48, Notice2 = 49, ClefMolette = 50,
+    // V0.8.2 (17.4, S6) : Notice LIV, sur le bureau du Bureau L.I.V. ; se lit en main comme les Notices (image Notice_LIV).
+    NoticeLiv = 51,
+    // V0.8.3 : Notice 3 (V0.8.5 : O22, Hub V). V0.8.4 (Note 01) : plus de Notice 4 (54). V0.8.5 (Note 01) : plus de Statuette (52).
+    Notice3 = 53,
+    // V0.8.6 (17.4, S7) : Lettre LIV, sur une commode du Bureau SYM ; se lit en main comme la Liste des Sujets (54 : ancienne Notice 4).
+    LettreLiv = 54,
     // V0.7.11 (7.9) : Parfum Odorant, acheté au Terminal : il parfume l'acheteur (pas d'objet dans l'inventaire).
     ParfumOdorant = 32,
     // V0.7.11 (7.11 à 7.17) : objets des Super Monticules (O13 à O17), Sac à Os et Notice du Hub II (O18, O19).
@@ -567,9 +631,12 @@ public static class Items
     public const int PostItMaxChars = 20;
     public const float PostItLockSeconds = 2f; // un Post-It ne peut pas être retiré juste après avoir été accroché
 
-    // V0.7.11 (Note 14) : un Canard Coloré par zone (son "palier" est le numéro de la zone où il a été ramassé) : valeur
-    // 25 + (nZone / 2) x 25, couleur de la Balise du Hub de la zone précédente (le Hub I, bleu, pour les zones 1 et 2).
+    // V0.7.11 (Note 14) : un Canard Coloré par zone (son "palier" est le numéro de la zone où il a été ramassé) : couleur de la Balise
+    // du Hub de la zone précédente (le Hub I, bleu, pour les zones 1 et 2). V0.8.5 (Note 02) : valeur 25 + nManche x 25, nManche étant
+    // la manche en cours (avant : 25 + (nZone / 2) x 25) ; elle suit la manche, tenue à jour par GameSession (CurrentRound).
     public const int MaxDuckTier = 120;
+    public static int CurrentRound = 1;
+    public static int ColoredDuckValue => 25 + Mathf.Max(1, CurrentRound) * 25;
     static readonly System.Collections.Generic.Dictionary<int, ItemDef> coloredDucks = new System.Collections.Generic.Dictionary<int, ItemDef>();
 
     static ItemDef ColoredDuck(int zone)
@@ -578,8 +645,9 @@ public static class Items
             coloredDucks[zone] = def = new ItemDef
             {
                 type = ItemType.CanardColore + zone, otherId = zone == 1 ? "O4" : null, name = "Canard en Plastique Coloré", shortName = "Canard col.",
-                buyPrice = 0, sellPrice = Mathf.RoundToInt(25f + zone / 2f * 25f), color = Beacon.HubColor(DuckHub(zone)),
+                buyPrice = 0, color = Beacon.HubColor(DuckHub(zone)),
             };
+        def.sellPrice = ColoredDuckValue;
         return def;
     }
 
@@ -649,10 +717,13 @@ public static class Items
         // O18 : Sac à Os (Hub II), il ne se vend pas (ses Os, si) ; O19 : Notice (Hub II), prix de vente 1.
         new ItemDef { type = ItemType.SacOs, otherId = "O18", name = "Sac à Os", shortName = "Sac à Os", buyPrice = 0, sellPrice = 0, sellable = false, color = new Color(0.55f, 0.42f, 0.28f) },
         new ItemDef { type = ItemType.Notice, otherId = "O19", name = "Notice", shortName = "Notice", buyPrice = 0, sellPrice = 1, color = new Color(0.86f, 0.8f, 0.64f) },
-        // V0.7.31 : O20, Sacoche (Hubs III à VII) : prise, elle ajoute une case à l'inventaire ; O21, Notice 2 (Hub III).
+        // V0.7.31 : O20, Sacoche (Hubs III à VI depuis la V0.8.3) : prise, elle ajoute une case à l'inventaire ; O21, Notice 2 (Hub III).
         new ItemDef { type = ItemType.Sacoche, otherId = "O20", name = "Sacoche", shortName = "Sacoche", buyPrice = 0, sellPrice = 0, sellable = false, color = new Color(0.4f, 0.22f, 0.15f), inventory = false },
         new ItemDef { type = ItemType.Notice2, otherId = "O21", name = "Notice 2", shortName = "Notice 2", buyPrice = 0, sellPrice = 1, color = new Color(0.86f, 0.8f, 0.64f) },
-        // 17.5 : vieux Journaux (Zone 1, 5 premières manches), 15 croquettes chez Rasputz.
+        // V0.8.3 : Notice 3. V0.8.4 (Note 01) : la Notice 4 est supprimée. V0.8.5 (Note 01) : la Statuette aussi ; la Notice 3 devient
+        // O22 et se trouve au Hub V.
+        new ItemDef { type = ItemType.Notice3, otherId = "O22", name = "Notice 3", shortName = "Notice 3", buyPrice = 0, sellPrice = 1, color = new Color(0.86f, 0.8f, 0.64f) },
+        // 17.5 : vieux Journaux (Zone 1, 5 premières manches), 15 croquettes chez Rasput.
         new ItemDef { type = ItemType.Journal1, otherId = "J1", name = "Journal", shortName = "Journal", buyPrice = 0, sellPrice = 15, color = new Color(0.8f, 0.7f, 0.5f) },
         new ItemDef { type = ItemType.Journal2, otherId = "J2", name = "Journal", shortName = "Journal", buyPrice = 0, sellPrice = 15, color = new Color(0.8f, 0.7f, 0.5f) },
         new ItemDef { type = ItemType.Journal3, otherId = "J3", name = "Journal", shortName = "Journal", buyPrice = 0, sellPrice = 15, color = new Color(0.8f, 0.7f, 0.5f) },
@@ -664,6 +735,8 @@ public static class Items
         new ItemDef { type = ItemType.Cassette, otherId = "S3", name = "Cassette", shortName = "Cassette", buyPrice = 0, sellPrice = 0, color = new Color(0.12f, 0.12f, 0.13f) },
         new ItemDef { type = ItemType.ListeSujets, otherId = "S4", name = "Liste des Sujets", shortName = "Liste", buyPrice = 0, sellPrice = 0, color = new Color(0.4f, 0.24f, 0.16f) },
         new ItemDef { type = ItemType.ClefMolette, otherId = "S5", name = "Clef à Molette", shortName = "Clef", buyPrice = 0, sellPrice = 0, color = new Color(0.45f, 0.28f, 0.18f) },
+        new ItemDef { type = ItemType.NoticeLiv, otherId = "S6", name = "Notice LIV", shortName = "Notice LIV", buyPrice = 0, sellPrice = 0, color = new Color(0.86f, 0.8f, 0.64f) },
+        new ItemDef { type = ItemType.LettreLiv, otherId = "S7", name = "Lettre LIV", shortName = "Lettre LIV", buyPrice = 0, sellPrice = 0, color = new Color(0.4f, 0.24f, 0.16f) },
     };
 
     // Note 06 du chapitre 7 : une peluche vaut une part du quota de la manche en cours au moment où elle est vendue :
@@ -717,7 +790,8 @@ public static class Items
     public static ItemType JournalOf(int index) => ItemType.Journal1 + Mathf.Clamp(index, 0, 4);
     // V0.7.11 : objets qu'on tient entre ses mains pour les lire (Notice, Journaux).
     // V0.7.27 : la Liste des Sujets aussi.
-    public static bool IsReadable(ItemType type) => type == ItemType.Notice || type == ItemType.Notice2 || IsJournal(type) || type == ItemType.ListeSujets;
+    public static bool IsReadable(ItemType type) => type == ItemType.Notice || type == ItemType.Notice2 || IsJournal(type) || type == ItemType.ListeSujets
+        || type == ItemType.NoticeLiv || type == ItemType.Notice3 || type == ItemType.LettreLiv;
     public static bool IsDiscoBall(ItemType type) => type == ItemType.BouleDisco;
     // Objet précieux (peluches, Boule de Disco) : à terre, il scintille de petites particules.
     public static bool IsPrize(ItemType type) => IsPlush(type) || IsDiscoBall(type);
@@ -798,7 +872,7 @@ public static class Items
 
     public static bool LeftOnDeath(ItemType type) => type != ItemType.None && Get(type) != null && !DestroyedOnDeath(type) && !IsPlaceable(type);
     public static bool IsSecret(ItemType type) => type == ItemType.CarteMagnetique1 || type == ItemType.CarteMagnetique2 || type == ItemType.Cassette
-        || type == ItemType.ListeSujets || type == ItemType.ClefMolette;
+        || type == ItemType.ListeSujets || type == ItemType.ClefMolette || type == ItemType.NoticeLiv || type == ItemType.LettreLiv;
 
     public static ItemDef Get(ItemType type)
     {
@@ -834,7 +908,8 @@ public static class Items
     // Posés au sol comme une Balise, Hub compris : objets uniques, peluches et boules à facettes (V0.6.1), canards (V0.6.3).
     // V0.7.11 : Métronome, Super Balle, Sac à Os, Notice et Journaux aussi (pas le Mégaphone, le Collier ni les Lunettes).
     public static bool IsPlaceable(ItemType type) => IsUnique(type) || IsPlush(type) || IsDiscoBall(type) || IsDuck(type) || type == ItemType.Protocole
-        || type == ItemType.Metronome || type == ItemType.SuperBalle || IsBoneBag(type) || IsReadable(type) || type == ItemType.Cassette || type == ItemType.ClefMolette;
+        || type == ItemType.Metronome || type == ItemType.SuperBalle || IsBoneBag(type) || IsReadable(type) || type == ItemType.Cassette || type == ItemType.ClefMolette
+;
 
     // Ils se balancent près d'une Boule de Disco posée.
     public static bool Dances(ItemType type) => IsDuck(type) || IsPlush(type);

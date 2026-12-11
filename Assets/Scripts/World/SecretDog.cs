@@ -176,6 +176,8 @@ public class FallingPortrait : MonoBehaviour
 {
     public static FallingPortrait Current { get; private set; }
     const float Delay = 2f, Gravity = 9.81f, Lean = 14f;
+    // V0.8.5 (Note 05) : il tombe 50 % plus vite (chute 1,5 fois plus courte ; le délai de 2 s ne change pas).
+    const float FallSpeed = 1.5f;
     Vector3 restPos, fallenPos;
     Quaternion restRot, fallenRot;
     float timer = -1f;
@@ -211,7 +213,7 @@ public class FallingPortrait : MonoBehaviour
     {
         if (timer < 0f || landed) return;
         timer += Time.deltaTime;
-        float t = timer - Delay;
+        float t = (timer - Delay) * FallSpeed;
         if (t < 0f) return;
         float drop = restPos.y - fallenPos.y, k = Mathf.Clamp01(0.5f * Gravity * t * t / Mathf.Max(0.01f, drop));
         transform.localPosition = Vector3.Lerp(restPos, fallenPos, k);

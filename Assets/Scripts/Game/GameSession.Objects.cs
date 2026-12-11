@@ -21,6 +21,41 @@ public partial class GameSession
         PlaceSubjectList();
         PlaceWrench();
         PlaceOfficeMonkey();
+        PlaceNoticeLiv();
+        PlaceLettreLiv();
+    }
+
+    // V0.8.6 (17.4, S7) : la Lettre LIV, à plat sur une commode du Bureau SYM.
+    void PlaceLettreLiv()
+    {
+        if (ControlWing.LetterSpot == null)
+        {
+            Debug.LogWarning("Lettre LIV : commode du Bureau SYM introuvable.");
+            return;
+        }
+        PlaceDevice(DeviceKind.LettreLiv, ControlWing.LetterSpot.position, ControlWing.LetterSpot.eulerAngles.y, "");
+    }
+
+    // V0.8.2 (17.3) : hôte : le Métronome en marche sur le podium du Hub 0, posé quand le Hub 0 est construit (avec la zone 5), une
+    // fois par partie ; un objet Métronome comme les autres (on peut le ramasser).
+    bool hubZeroMetronomePlaced;
+
+    public void PlaceHubZeroMetronome(Vector3 pos, float yaw)
+    {
+        if (!net.IsHost || !net.InGame || hubZeroMetronomePlaced) return;
+        hubZeroMetronomePlaced = true;
+        PlaceDevice(DeviceKind.Metronome, pos, yaw, "");
+    }
+
+    // V0.8.2 (17.4, S6 ; Note 07) : la Notice LIV sur le bureau du Bureau L.I.V., lisible depuis la chaise.
+    void PlaceNoticeLiv()
+    {
+        if (ControlWing.NoticeSpot == null)
+        {
+            Debug.LogWarning("Notice LIV : bureau du Bureau L.I.V. introuvable.");
+            return;
+        }
+        PlaceDevice(DeviceKind.NoticeLiv, ControlWing.NoticeSpot.position, ControlWing.NoticeSpot.eulerAngles.y, "");
     }
 
     // Hôte : pose un appareil, annoncé à tous et gardé pour les joueurs qui arrivent ; 'placer' : joueur qui l'a posé

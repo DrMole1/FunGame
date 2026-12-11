@@ -7,8 +7,8 @@ using UnityEngine;
 // - Costumes vides (Note 06) : pour chaque skin de la liste du joueur, le personnage posé bras et jambes tombants, tête penchée en
 //   avant, cuit en maillage statique puis aplati (sans épaisseur), comme un costume vide pendu à un cintre (Resources/CostumeArt et
 //   Resources/Art/Decor/CostumeVide*.asset).
-// - Rasputz Prototype (EE4) : textures en noir et blanc de la boîte et du couvercle de Rasputz (Resources/Art/Decor/RasputzBoxGris,
-//   RasputzCouvercleGris).
+// - Rasput Prototype (EE4) : textures en noir et blanc de la boîte et du couvercle de Rasput (Resources/Art/Decor/RasputBoxGris,
+//   RasputCouvercleGris).
 public static class V0725Setup
 {
     const string DecorDir = "Assets/Resources/Art/Decor";
@@ -23,10 +23,10 @@ public static class V0725Setup
         // (Les nouveaux modèles Meshy ont été importés une fois par GameSetup.ImportArt ; on ne le relance pas ici : il réinitialise
         // aussi les réglages retouchés à la main des autres modèles, comme le matériau commun des cailloux.)
         BakeCostumes();
-        GreyRasputz();
+        GreyRasput();
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
-        Debug.Log("V0.7.25 installée : costumes vides, Rasputz Prototype.");
+        Debug.Log("V0.7.25 installée : costumes vides, Rasput Prototype.");
     }
 
     // ---------- Costumes vides ----------
@@ -188,16 +188,16 @@ public static class V0725Setup
         bone.rotation = Quaternion.FromToRotation(cur, dir) * bone.rotation;
     }
 
-    // ---------- Rasputz Prototype (EE4) : textures en noir et blanc ----------
+    // ---------- Rasput Prototype (EE4) : textures en noir et blanc ----------
 
-    static void GreyRasputz()
+    static void GreyRasput()
     {
-        foreach (var (model, output) in new[] { ("RasputzBox", "RasputzBoxGris"), ("RasputzCouvercle", "RasputzCouvercleGris") })
+        foreach (var (model, output) in new[] { ("RasputBox", "RasputBoxGris"), ("RasputCouvercle", "RasputCouvercleGris") })
         {
             var go = Resources.Load<GameObject>("Art/" + model);
             var r = go != null ? go.GetComponentInChildren<Renderer>() : null;
             var tex = r != null && r.sharedMaterial != null ? r.sharedMaterial.mainTexture as Texture2D : null;
-            if (tex == null) { Debug.LogWarning("Rasputz Prototype : texture introuvable pour " + model); continue; }
+            if (tex == null) { Debug.LogWarning("Rasput Prototype : texture introuvable pour " + model); continue; }
             string src = AssetDatabase.GetAssetPath(tex);
             var copy = new Texture2D(2, 2);
             if (!copy.LoadImage(File.ReadAllBytes(src))) continue;

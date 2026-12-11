@@ -83,11 +83,11 @@ public class JetonNoir : MonoBehaviour
         EndMoveSound();
     }
 
-    // Fin du déplacement : la boucle s'éteint en fondu (pas de fin abrupte).
+    // Fin du déplacement : la boucle baisse vite et progressivement, avec un écho court (V0.8.6 : moins de réverbération).
     void EndMoveSound()
     {
         if (moveLoop == null) return;
-        GameAudio.ReleaseLoop(moveLoop);
+        GameAudio.ReleaseLoop(moveLoop, true);
         moveLoop = null;
     }
 

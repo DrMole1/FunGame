@@ -6,7 +6,7 @@ public enum Lang { En, Fr, Es, Ru }
 
 // Traduction du jeu : le texte français sert de clé, la table donne l'anglais, l'espagnol et le russe.
 // Langue anglaise par défaut, choisie avec les drapeaux du lobby et du menu pause (retenue d'une partie à l'autre).
-// Ne sont pas traduits : noms propres (Rasputz, Couvre Feu… ; V0.7.30 : les noms des entités le sont, Note 02), skins, titre du jeu, commandes du Terminal, et les
+// Ne sont pas traduits : noms propres (Rasput, Couvre Feu… ; V0.7.30 : les noms des entités le sont, Note 02), skins, titre du jeu, commandes du Terminal, et les
 // inscriptions "Neutral Room" et "Acquisition Room" sur les murs.
 // Pluriels : formes séparées par '|' (français, anglais, espagnol : 2 formes ; russe : 3 formes).
 public static class Loc
@@ -125,7 +125,7 @@ public static class Loc
         R("Normal", "Normal", "Normal", "Обычно"),
         R("Maximal", "Maximum", "Máximo", "Максимум"),
         R("Chargement…", "Loading…", "Cargando…", "Загрузка…"),
-        R("Impossible de rejoindre. La partie a déjà commencé.", "Cannot join. The game has already started.", "No se puede unir. La partida ya ha comenzado.", "Невозможно присоединиться. Игра уже началась."),
+        R("Impossible de rejoindre. La partie a déjà commencé (seuls ses joueurs peuvent revenir, avec le même pseudo).", "Cannot join. The game has already started (only its players can come back, with the same name).", "No se puede unir. La partida ya ha comenzado (solo sus jugadores pueden volver, con el mismo apodo).", "Невозможно присоединиться. Игра уже началась (вернуться могут только её игроки, с тем же ником)."),
         R("Bas", "Low", "Bajo", "Низкое"),
         R("Standard", "Standard", "Estándar", "Обычное"),
         R("Haut", "High", "Alto", "Высокое"),
@@ -309,6 +309,7 @@ public static class Loc
         R("Téléporté dans la Zone {0}.", "Teleported to Zone {0}.", "Teletransportado a la Zona {0}.", "Вы телепортировались в Зону {0}."),
         R("Téléporté dans la Zone {0} ({1}).", "Teleported to Zone {0} ({1}).", "Teletransportado a la Zona {0} ({1}).", "Вы телепортировались в Зону {0} ({1})."),
         R("Téléporté dans le Hub {0}.", "Teleported to Hub {0}.", "Teletransportado al Hub {0}.", "Вы телепортировались в Хаб {0}."),
+        R("Baba Yaga vous observe...", "Baba Yaga is watching you...", "Baba Yaga te observa...", "Баба-яга наблюдает за вами..."),
         R("La Tête de Cloche vous traque...", "La Tête de Cloche is hunting you...", "La Tête de Cloche te está cazando...", "La Tête de Cloche охотится на вас..."),
 
         // ---------- Partie ----------
@@ -360,11 +361,16 @@ public static class Loc
         R("Appuyer sur le bouton", "Press the button", "Pulsar el botón", "Нажать кнопку"),
         R("Zone précédente", "Previous zone", "Zona anterior", "Предыдущая зона"),
         R("Zone suivante", "Next zone", "Zona siguiente", "Следующая зона"),
-        R("Rasputz n'en veut pas.", "Rasputz doesn't want it.", "Rasputz no lo quiere.", "Распуц это не нужно."),
+        R("Rasput n'en veut pas.", "Rasput doesn't want it.", "Rasput no lo quiere.", "Распут это не нужно."),
         R("Le Couvre Feu se déclenche.", "The Couvre Feu is triggered.", "El Couvre Feu se activa.", "Couvre Feu начинается."),
         R("Le Couvre Feu se réinitialise. Pour le moment.", "The Couvre Feu resets. For now.", "El Couvre Feu se reinicia. Por ahora.", "Couvre Feu сбрасывается. Пока что."),
         R("Le sujet {0} est connecté.", "Subject {0} has connected.", "El sujeto {0} se ha conectado.", "Субъект {0} подключился."),
         R("Le sujet {0} est déconnecté.", "Subject {0} has disconnected.", "El sujeto {0} se ha desconectado.", "Субъект {0} отключился."),
+        R("Le sujet {0} est reconnecté.", "Subject {0} has reconnected.", "El sujeto {0} se ha reconectado.", "Субъект {0} переподключился."),
+        // V0.8.1 : commande /dev (rapports d'erreurs des autres joueurs, chez l'hôte).
+        R("Rapports d'erreurs affichés.", "Error reports shown.", "Informes de errores visibles.", "Отчёты об ошибках показаны."),
+        R("Rapports d'erreurs cachés.", "Error reports hidden.", "Informes de errores ocultos.", "Отчёты об ошибках скрыты."),
+        R("Aucun rapport d'erreur.", "No error report.", "Ningún informe de error.", "Нет отчётов об ошибках."),
         R("Le quota de la manche {0} est validé ! Nouveau quota : {1}", "Round {0} quota met! New quota: {1}", "¡Cuota de la ronda {0} validada! Nueva cuota: {1}", "Квота раунда {0} выполнена! Новая квота: {1}"),
         R("Le sujet {0} a vendu {1} pour {2}.", "Subject {0} sold {1} for {2}.", "El sujeto {0} ha vendido {1} por {2}.", "Субъект {0} продал «{1}» за {2}."),
         // V0.7.27 : Os vendus avec le Sac à Os.
@@ -374,7 +380,7 @@ public static class Loc
         R("Le sujet {0} a acheté {1} pour {2}.", "Subject {0} bought {1} for {2}.", "El sujeto {0} ha comprado {1} por {2}.", "Субъект {0} купил «{1}» за {2}."),
         R("Le sujet {0} a été réanimé par {1}.", "Subject {0} was revived by {1}.", "El sujeto {0} ha sido reanimado por {1}.", "Субъект {0} оживлён. Спаситель: {1}."),
         R("Le sujet {0} est mort par {1}.", "Subject {0} was killed by {1}.", "El sujeto {0} ha muerto por {1}.", "Субъект {0} погиб. Причина: {1}."),
-        // V0.7.25 (EE5) : téléphone piégé ; (EE4) papier du Rasputz Prototype.
+        // V0.7.25 (EE5) : téléphone piégé ; (EE4) papier du Rasput Prototype.
         R("Le joueur {0} est décédé de mort naturelle provoquée.", "Player {0} died of a provoked natural death.",
             "El jugador {0} ha fallecido de muerte natural provocada.", "Игрок {0} скончался естественной смертью, вызванной извне."),
         R("Prototype", "Prototype", "Prototipo", "Прототип"),
@@ -425,9 +431,9 @@ public static class Loc
         R("Briser le boîtier", "Break the case", "Romper la urna", "Разбить футляр"),
         R("Retirer le Post-It", "Remove the Post-It", "Quitar el Post-It", "Снять Post-It"),
         R("Creuser", "Dig", "Cavar", "Копать"),
-        R("Ouvrir la boîte de Rasputz", "Open Rasputz's box", "Abrir la caja de Rasputz", "Открыть коробку Rasputz"),
+        R("Ouvrir la boîte de Rasput", "Open Rasput's box", "Abrir la caja de Rasput", "Открыть коробку Rasput"),
         R("Vendre", "Sell", "Vender", "Продать"),
-        R("Rasputz attend un objet", "Rasputz is waiting for an item", "Rasputz espera un objeto", "Rasputz ждёт предмет"),
+        R("Rasput attend un objet", "Rasput is waiting for an item", "Rasput espera un objeto", "Rasput ждёт предмет"),
 
         // ---------- Objets (nom complet, puis nom court de la case d'inventaire) ----------
         R("Balise", "Beacon", "Baliza", "Маяк"),
@@ -464,6 +470,42 @@ public static class Loc
         R("Sacoche", "Satchel", "Bandolera", "Сумка"),
         R("Notice 2", "Instructions 2", "Instrucciones 2", "Инструкция 2"),
         R("Clef à Molette", "Wrench", "Llave inglesa", "Гаечный ключ"),
+        // V0.8.3 : Notice 3 (V0.8.5 : O22) et sa ligne manuscrite (V0.8.4 : plus de Notice 4 ; V0.8.5 : plus de Statuette).
+        // V0.8.3 (6.2, Note 06) : réglage du chat vocal de proximité.
+        R("Chat Vocal", "Voice Chat", "Chat de Voz", "Голосовой чат"),
+        R("Désactivé", "Disabled", "Desactivado", "Отключено"),
+        R("Notice 3", "Instructions 3", "Instrucciones 3", "Инструкция 3"),
+        R("Cas d'alerte : restez groupés.", "In case of alert: stay together.", "En caso de alerta: permaneced juntos.", "В случае тревоги: держитесь вместе."),
+        // V0.8.2 (17.3) : Écran des manches du Hub 0.
+        R("Expérience 114", "Experiment 114", "Experimento 114", "Эксперимент 114"),
+        R("Nombre de sujets : {0}", "Number of subjects: {0}", "Número de sujetos: {0}", "Число испытуемых: {0}"),
+        R("Durée : indéterminée", "Duration: indefinite", "Duración: indeterminada", "Продолжительность: не определена"),
+        R("Objet d'analyse : Appliquer l'expérience à son créateur. Je pense que cela devrait apporter matière à réfléchir.",
+            "Subject of analysis: Apply the experiment to its creator. I think this should provide food for thought.",
+            "Objeto de análisis: Aplicar el experimento a su creador. Creo que esto debería dar que pensar.",
+            "Предмет анализа: применить эксперимент к его создателю. Думаю, это должно дать пищу для размышлений."),
+        // V0.8.2 (17.4, S6) : Notice LIV.
+        R("Notice LIV", "L.I.V. Instructions", "Instrucciones L.I.V.", "Инструкция L.I.V."),
+        // V0.8.6 (17.4, S7) : la Lettre LIV (Bureau SYM), paragraphe par paragraphe (LivLetter).
+        R("Lettre LIV", "L.I.V. Letter", "Carta L.I.V.", "Письмо L.I.V."),
+        R("Bonjour Sergei,", "Hello Sergei,", "Hola, Sergei:", "Здравствуй, Сергей,"),
+        R("Je sais que tu préfères rester seul, ainsi je t'écris cette lettre.",
+            "I know you prefer to be left alone, so I am writing you this letter.",
+            "Sé que prefieres estar solo, así que te escribo esta carta.",
+            "Я знаю, что ты предпочитаешь оставаться один, поэтому пишу тебе это письмо."),
+        R("La Direction aimerait savoir pourquoi le budget annuel alloué à ton pôle est quatre fois plus élevé que l'an dernier. Il se raconte que personne n'a donné son accord, mais tu as quand même reçu l'argent.",
+            "The Management would like to know why the annual budget allocated to your department is four times higher than last year. Word is that no one approved it, yet you still received the money.",
+            "La Dirección quisiera saber por qué el presupuesto anual asignado a tu departamento es cuatro veces mayor que el del año pasado. Se dice que nadie dio su aprobación, pero aun así recibiste el dinero.",
+            "Руководство хотело бы знать, почему годовой бюджет, выделенный твоему отделу, в четыре раза больше, чем в прошлом году. Говорят, никто не давал на это согласия, но деньги ты всё равно получил."),
+        R("Je ne te reproche pas d'avoir besoin de moyens, je sais que le coût des automates reste élevé.",
+            "I don't blame you for needing resources, I know automatons are still expensive.",
+            "No te reprocho que necesites medios, sé que el coste de los autómatas sigue siendo elevado.",
+            "Я не упрекаю тебя в том, что тебе нужны средства, я знаю, что автоматы по-прежнему стоят дорого."),
+        R("Mais la Direction souhaite que tu lui rendes des comptes.", "But the Management wants you to account for it.",
+            "Pero la Dirección desea que le rindas cuentas.", "Но Руководство хочет, чтобы ты перед ним отчитался."),
+        R("On pourra en parler quand tu auras le temps.", "We can talk about it when you have time.",
+            "Podremos hablarlo cuando tengas tiempo.", "Сможем поговорить об этом, когда у тебя будет время."),
+        R("Dr. Vosiliev", "Dr. Vosiliev", "Dr. Vosiliev", "Д-р Восильев"),
         R("Clef", "Wrench", "Llave", "Ключ"),
         R("Vous êtes parfumé.", "You are perfumed.", "Estás perfumado.", "Вы надушены."),
         R("Télé", "TV", "Tele", "ТВ"),

@@ -239,7 +239,7 @@ public static partial class WorldBuilder
 
     // ---------- Enclumes ----------
 
-    // V0.7.25 : caisses dont le dessus est pris (enclume, bougie, Rasputz Prototype).
+    // V0.7.25 : caisses dont le dessus est pris (enclume, bougie, Rasput Prototype).
     static readonly HashSet<GameObject> crateTopsUsed = new HashSet<GameObject>();
 
     // 10 % des caisses portent une enclume, posée sur leur dessus.

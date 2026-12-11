@@ -785,11 +785,12 @@ public static partial class WorldBuilder
         kit.grey.WorldQuad(new Vector3(top.xMin, BlockhausTop, top.yMin), new Vector3(top.xMin, BlockhausTop, top.yMax),
             new Vector3(top.xMax, BlockhausTop, top.yMax), new Vector3(top.xMax, BlockhausTop, top.yMin), Vector3.down, 0.5f);
         kit.Collider(new Vector3(top.center.x, BlockhausTop + 0.5f, top.center.y), new Vector3(top.width, 1f, top.height));
-        // Objets décoratifs (jamais sur les escaliers) : au rez-de-chaussée, sous le vide et au pied des marches ; un sur chaque palier,
+        // Objets décoratifs (jamais sur les escaliers) : au rez-de-chaussée, une commode et un canapé ; un sur chaque palier,
         // dans un coin du fond.
+        // V0.8.6 : plus de lampadaire au sol du rez-de-chaussée (son tirage de place est gardé : le reste de la cage ne change pas).
+        Rand(rnd, -run * 0.3f, run * 0.3f);
         var spots = new List<(Vector3 pos, Vector3 facing, string model)>
         {
-            (At(0f, Rand(rnd, -run * 0.3f, run * 0.3f), bottom), A, "Luminaire"),
             (At(-halfA + 0.6f, -halfL + 0.6f, bottom), A, "Commode"),
             (At(halfA - 1.2f, halfL - 1.2f, bottom), -A, "Canape"),
             (At(rnd.NextDouble() < 0.5 ? -halfA + 0.7f : halfA - 0.7f, halfL - 0.7f, mid), -L, "Luminaire"),

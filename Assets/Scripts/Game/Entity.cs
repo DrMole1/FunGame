@@ -6,7 +6,9 @@ using UnityEngine;
 // variantes du Pion (Pion.Breed), de même type réseau : un Pion peut devenir Dominateur en cours de partie.
 public enum EntityKind : byte { Dame = 2, Tour = 3, Pion = 4, Cloche = 5, Fou = 6, Roi = 7, Cavalier = 8, Reveil = 9, TeteDeCloche = 10,
     // V0.7.32 (8.16 à 8.19) : Cloches Améliorées.
-    ClocheAilee = 16, ClocheRessort = 17, ClocheAlerte = 18, ClocheCombat = 19 }
+    ClocheAilee = 16, ClocheRessort = 17, ClocheAlerte = 18, ClocheCombat = 19,
+    // V0.8.3 (8.20) : Baba Yaga, Sanction de la Lumière Rouge.
+    BabaYaga = 20 }
 
 // Ce que les entités demandent au jeu (implémenté par GameSession, chez l'hôte).
 public interface IEntityHost
@@ -41,6 +43,10 @@ public interface IEntityHost
     void LureNightmares(Entity entity, float range, float seconds);
     // V0.7.32 (8.19) : projeté par la Cloche de Combat, ce joueur brise les Balises qu'il heurte.
     void Hurled(string targetId);
+    // V0.8.4 (8.20) : Balise posée hors Hub (ni Canon ni autre objet) la plus proche de 'around', à moins de 'range' mètres.
+    bool NearestBeacon(Vector3 around, float range, out int id, out Vector3 position);
+    // V0.8.5 (8.20) : le Couvre-Feu est en cours (Baba Yaga s'enfuit et n'apparaît plus).
+    bool CurfewActive { get; }
 }
 
 // Entité mobile : l'hôte simule (Simulate) et envoie position, état, cible, compteur d'événements et données propres

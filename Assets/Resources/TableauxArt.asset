@@ -28,3 +28,6 @@ MonoBehaviour:
   affiche: {fileID: 2800000, guid: f8d439052dab4e84c915fe98421a4c30, type: 3}
   photoLiv: {fileID: 2800000, guid: 126baafbdc97409478b6d14c5a551ddd, type: 3}
   tableauFille: {fileID: 2800000, guid: a4f75d6e4f2b46340aaeca57d3a048ef, type: 3}
+  afficheAttention: {fileID: 2800000, guid: 6297b3d1bf1084d43bb0ca98d94a3494, type: 3}
+  photoAnastasia: {fileID: 2800000, guid: 1adad7224d849c64b8ae542a7ef7eca7, type: 3}
+  bloodyPaw: {fileID: 2800000, guid: 384805d207f66be42a361d20c77e1b60, type: 3}

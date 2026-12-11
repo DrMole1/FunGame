@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -171,8 +172,65 @@ public static partial class WorldBuilder
         name.StartsWith("Tuyaux") || name.StartsWith("Fenetres_") || name.StartsWith("Rambardes")
         || name.Length > 2 && name[0] == 'Z' && char.IsDigit(name[1]) && name.IndexOf('_') > 1;
 
-    static void SplitCrowdedMeshes(Transform root, int seed)
+    // Optimisation du chargement (V0.8.4) : avant, chaque morceau comptait une à une toutes les lampes autour de la zone (jusqu'à
+    // 1 400, sur plus de 15 000 morceaux : 13 s de chargement, dont près de 9 s d'un bloc pour une seule zone). Les lampes sont
+    // maintenant rangées dans une grille (cases de LightGridCell mètres, chaque lampe dans toutes les cases que sa portée touche) :
+    // un morceau ne teste que les lampes de ses cases, et le compte s'arrête dès que la limite est dépassée. Même résultat, au
+    // morceau près. Le travail est aussi étalé sur plusieurs images (CrowdedSliceMs par étape) : l'écran de chargement ne se fige plus.
+    const float LightGridCell = 8f;
+    const long CrowdedSliceMs = 12;
+
+    sealed class LightGrid
     {
+        readonly Dictionary<long, List<int>> cells = new Dictionary<long, List<int>>();
+        readonly List<Light> lights;
+        readonly int[] stamp;
+        int query;
+
+        static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
+        static int Cell(float v) => Mathf.FloorToInt(v / LightGridCell);
+
+        public LightGrid(List<Light> lights)
+        {
+            this.lights = lights;
+            stamp = new int[lights.Count];
+            for (int k = 0; k < lights.Count; k++)
+            {
+                Vector3 p = lights[k].transform.position;
+                float r = lights[k].range;
+                for (int x = Cell(p.x - r); x <= Cell(p.x + r); x++)
+                    for (int z = Cell(p.z - r); z <= Cell(p.z + r); z++)
+                    {
+                        if (!cells.TryGetValue(Key(x, z), out var list)) cells[Key(x, z)] = list = new List<int>();
+                        list.Add(k);
+                    }
+            }
+        }
+
+        // Plus de 'limit' lampes (qui éclairent ce calque) atteignent-elles la boîte ?
+        public bool Exceeds(Bounds b, int layer, int limit)
+        {
+            query++;
+            int n = 0, mask = 1 << layer;
+            for (int x = Cell(b.min.x); x <= Cell(b.max.x); x++)
+                for (int z = Cell(b.min.z); z <= Cell(b.max.z); z++)
+                {
+                    if (!cells.TryGetValue(Key(x, z), out var list)) continue;
+                    foreach (int k in list)
+                    {
+                        if (stamp[k] == query) continue;
+                        stamp[k] = query;
+                        Light l = lights[k];
+                        if ((l.cullingMask & mask) != 0 && b.SqrDistance(l.transform.position) < l.range * l.range && ++n > limit) return true;
+                    }
+                }
+            return false;
+        }
+    }
+
+    static IEnumerator SplitCrowdedMeshes(Transform root, int seed)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         Transform world = root.parent != null ? root.parent : root;
         // Étendue de la zone, élargie de la portée des plus grandes lampes.
         bool any = false;
@@ -182,20 +240,14 @@ public static partial class WorldBuilder
             if (!any) { area = r.bounds; any = true; }
             else area.Encapsulate(r.bounds);
         }
-        if (!any) return;
+        if (!any) yield break;
         area.Expand(CrowdedReach * 2f);
         var lights = new List<Light>();
         foreach (var l in Object.FindObjectsOfType<Light>())
             if (l.type == LightType.Point && l.renderMode == LightRenderMode.Auto && l.intensity > 0.01f && l.range > 0.01f && area.Contains(l.transform.position))
                 lights.Add(l);
-        if (lights.Count <= MaxLightsPerSurface) return;
-        int Count(Bounds b, int layer)
-        {
-            int n = 0;
-            foreach (var l in lights)
-                if ((l.cullingMask & (1 << layer)) != 0 && b.SqrDistance(l.transform.position) < l.range * l.range) n++;
-            return n;
-        }
+        if (lights.Count <= MaxLightsPerSurface) yield break;
+        var grid = new LightGrid(lights);
         // Pans de la zone et des zones voisines déjà construites, seulement dans un Château ou un Blockhaus.
         var queue = new Queue<MeshRenderer>();
         foreach (var r in world.GetComponentsInChildren<MeshRenderer>(false))
@@ -204,12 +256,17 @@ public static partial class WorldBuilder
                 queue.Enqueue(r);
         for (int guard = 0; queue.Count > 0 && guard < 50000; guard++)
         {
+            if (watch.ElapsedMilliseconds >= CrowdedSliceMs)
+            {
+                yield return null;
+                watch.Restart();
+            }
             var mr = queue.Dequeue();
             if (mr == null || !mr.enabled || !StructureSurface(mr.name) || mr.GetComponentInParent<FlickerLight>() != null) continue;
             if (!Splittable(mr, out var mf)) continue;
             Bounds b = mr.bounds;
             int axis = b.size.x >= b.size.y && b.size.x >= b.size.z ? 0 : b.size.z >= b.size.y ? 2 : 1;
-            if (b.size[axis] < CrowdedMinPiece * 2f || Count(b, mr.gameObject.layer) <= MaxLightsPerSurface) continue;
+            if (b.size[axis] < CrowdedMinPiece * 2f || !grid.Exceeds(b, mr.gameObject.layer, MaxLightsPerSurface)) continue;
             foreach (var piece in SplitInTwo(mr, mf, axis, b.center[axis])) queue.Enqueue(piece);
         }
     }

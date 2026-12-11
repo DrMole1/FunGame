@@ -130,6 +130,8 @@ public partial class GameSession
         {
             loadingSounds = true;
             GameAudio.SetLoading(true);
+            // V0.8.3 (14) : son Intro, au tout début du chargement (chez chaque joueur).
+            GameAudio.Play2D("intro", 1f);
         }
         LoadingScreen.Show(LoadingPercent());
         if (zipperEnd >= 0f)

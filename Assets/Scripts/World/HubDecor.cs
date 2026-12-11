@@ -17,11 +17,11 @@ public static class HubDecor
     // Gamelle : sous le Rendu de Gamelle, au pied du mur.
     public const float BowlAngle = 28f, BowlRadius = 10.7f;
 
-    public static void Build(Transform hub, Material gold, Material red)
+    public static void Build(Transform hub, Material gold, Material red, bool bowl = true)
     {
         if (CurtainsEnabled)
             foreach (float angle in CurtainAngles) AddCurtain(hub, angle, gold, red);
-        HubBowl.Create(hub, Polar(BowlAngle, BowlRadius, 0f), Quaternion.Euler(0f, BowlAngle + 180f, 0f));
+        if (bowl) HubBowl.Create(hub, Polar(BowlAngle, BowlRadius, 0f), Quaternion.Euler(0f, BowlAngle + 180f, 0f));
     }
 
     static Vector3 Polar(float angle, float r, float y)

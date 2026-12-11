@@ -34,8 +34,8 @@ using UnityEngine;
 //   BN|x|y|z|appareil / BG|id                                   joueur -> hôte : poser / ramasser un appareil
 //   BW|id|x|y|z|appareil|cap|joueur / BZ|id                     hôte -> tous : appareil posé / retiré (Balise,
 //                                                               Téléporteur, Canon, objets uniques)
-//   JO / JS|objet / JE                                          joueur -> hôte : ouvrir Rasputz / lui vendre un objet / cliquer les mains vides
-//   JX|état|sourire|frappé|victimes / JK / JN|raison                    hôte -> tous : état de Rasputz ; -> joueur : coup mortel / refus
+//   JO / JS|objet / JE                                          joueur -> hôte : ouvrir Rasput / lui vendre un objet / cliquer les mains vides
+//   JX|état|sourire|frappé|victimes / JK / JN|raison                    hôte -> tous : état de Rasput ; -> joueur : coup mortel / refus
 //   DF|durée                                                    hôte -> joueur : La Dame vous attaque, immobilisé
 //   SK|hub -> SX|hub                                            Bouton Skip (confettis à côté du bouton)
 //   BK|pitch -> BA|id|pitch                                     aboiement d'un joueur
@@ -72,14 +72,14 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     PostItUI postItUI;
 
     Transform worldRoot, itemsRoot, notesRoot, entitiesRoot;
-    // Hub 1 (celui du départ) ; tous les Hubs générés, dans l'ordre, avec leurs boutons et leur Rasputz.
+    // Hub 1 (celui du départ) ; tous les Hubs générés, dans l'ordre, avec leurs boutons et leur Rasput.
     WorldBuilder.HubRefs hub;
     readonly List<WorldBuilder.HubRefs> hubs = new List<WorldBuilder.HubRefs>();
     readonly List<RedButton> buttons = new List<RedButton>();
     readonly List<SkipButton> skipButtons = new List<SkipButton>();
-    readonly List<Rasputz> rasputzs = new List<Rasputz>();
+    readonly List<Rasput> rasputs = new List<Rasput>();
     RedButton button;
-    Rasputz rasputz;
+    Rasput rasput;
     BeaconNetwork beacons;
     // Chenils de chaque joueur, un par Hub (index : numéro du Hub - 1).
     readonly Dictionary<string, List<Kennel>> kennels = new Dictionary<string, List<Kennel>>();
@@ -140,10 +140,10 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     // Balises posées (hôte : message complet, pour les joueurs qui arrivent).
     readonly Dictionary<int, string> beaconMessages = new Dictionary<int, string>();
     int nextBeaconId;
-    // Rasputz (hôte) : humeur, dernière activité (achat ou ouverture), fin du sourire et de la pénitence.
-    Rasputz.Mood rasputzMood;
-    float rasputzActiveAt, rasputzSmileUntil, rasputzCooldownUntil;
-    int rasputzKills;
+    // Rasput (hôte) : humeur, dernière activité (achat ou ouverture), fin du sourire et de la pénitence.
+    Rasput.Mood rasputMood;
+    float rasputActiveAt, rasputSmileUntil, rasputCooldownUntil;
+    int rasputKills;
     bool hostCurfew;
 
     float syncTimer, regenAcc, serenityRegenAcc, curfewDrain, screenTimer, entityTimer;
@@ -168,6 +168,15 @@ public partial class GameSession : MonoBehaviour, IEntityHost
 
     public PlayerPresence LocalPresence => net.InGame ? presence : null;
     public bool LocalDead => status.Dead;
+    // V0.8.3 (16.4) : où le joueur entend les voix : sa position, ou mort, celle du joueur qu'il regarde.
+    public Vector3 VoiceListener
+    {
+        get
+        {
+            if (status.Dead && spectateId != null && net.Remotes.TryGetValue(spectateId, out var rp) && rp != null) return rp.transform.position;
+            return player != null ? player.transform.position : Vector3.zero;
+        }
+    }
     public int LocalHp => status.Hp;
     public int Cash => cash;
     public bool IsHost => net.IsHost;
@@ -178,7 +187,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     public bool HasFreeSlot => status.FreeSlots - pendingPickups > 0;
     public ItemType SelectedItem => status.Selected >= 0 ? status[status.Selected] : ItemType.None;
     public IEnumerable<Entity> Entities => entities.Values;
-    bool CurfewActive => phase == Phase.Running && timeLeft <= GameRules.CurfewStart;
+    public bool CurfewActive => phase == Phase.Running && timeLeft <= GameRules.CurfewStart;
 
     public void Init(NetworkGame network, PlayerController localPlayer)
     {
@@ -190,6 +199,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         avatar = player.GetComponent<CharacterAvatar>();
         orbit = FindObjectOfType<OrbitCamera>();
         status.Changed += RefreshHud;
+        status.Changed += SaveInventoryIfChanged;
+        Application.logMessageReceived += ReportError;
         player.Jumped += () => net.ToHost("NZ");
 
         ConfigureRendering();
@@ -203,7 +214,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         BloodMarks.Create(worldRoot);
         AddHubFixtures(hub);
         button = buttons[0];
-        rasputz = rasputzs[0];
+        rasput = rasputs[0];
         itemsRoot = new GameObject("Objets").transform;
         itemsRoot.SetParent(worldRoot, false);
         notesRoot = new GameObject("PostIts").transform;
@@ -285,21 +296,22 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         PlaceUniquesWhenReady();
     }
 
-    // Balises et Rasputz au début d'une partie.
+    // Balises et Rasput au début d'une partie.
     void ResetHubFixtures()
     {
         beaconMessages.Clear();
+        hubZeroMetronomePlaced = false;
         bellZones.Clear();
         tvZones.Clear();
         ClearNightmareKills();
         beacons.Clear();
         bellObsession = -1;
-        rasputzMood = Rasputz.Mood.Closed;
-        rasputzSmileUntil = rasputzCooldownUntil = 0f;
-        rasputzKills = 0;
-        foreach (var p in rasputzs) if (p != null)
+        rasputMood = Rasput.Mood.Closed;
+        rasputSmileUntil = rasputCooldownUntil = 0f;
+        rasputKills = 0;
+        foreach (var p in rasputs) if (p != null)
         {
-            p.SetState(Rasputz.Mood.Closed, false, "");
+            p.SetState(Rasput.Mood.Closed, false, "");
             p.SetKills(0);
         }
     }
@@ -419,6 +431,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         progress = cash = 0;
         timeLeft = GameRules.RoundDuration;
         ClearProgress();
+        ResetRejoinSession();
         logs.Clear();
         terminalUser = "";
         roundStats.Clear();
@@ -449,10 +462,10 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         if (orbit != null) orbit.target = player.transform;
         hub.door.SetOpen(false, true);
         button.SetRaised(true, false);
-        rasputzKills = 0;
-        foreach (var p in rasputzs) if (p != null)
+        rasputKills = 0;
+        foreach (var p in rasputs) if (p != null)
         {
-            p.SetState(Rasputz.Mood.Closed, false, "");
+            p.SetState(Rasput.Mood.Closed, false, "");
             p.SetKills(0);
         }
         UpdateScreens();
@@ -709,7 +722,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             timeLeft = Mathf.Max(0f, timeLeft - Time.deltaTime);
             if (net.IsHost && inGame && timeLeft <= 0f) EndRound();
         }
-        if (net.IsHost && inGame) UpdateHostRasputz();
+        if (net.IsHost && inGame) UpdateHostRasput();
         if (net.IsHost && inGame)
         {
             syncTimer += Time.unscaledDeltaTime;
@@ -736,6 +749,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             ClearPeace();
             return;
         }
+        UpdateRejoin();
         UpdateLocalPoses();
 
         presence.Alive = !status.Dead;
@@ -801,6 +815,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         UpdateV732();
         UpdateWatching();
         UpdateDread();
+        UpdateV083();
         UpdateCorpseDrag();
         UpdateBlood();
         UpdateRoundSpawnSound();
@@ -894,8 +909,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     }
 
     // Sons liés à l'état de la partie, détectés chez tous les clients (hôte compris) par changement d'état :
-    // Bouton Rouge, quota validé, game over, générateur qui s'éteint (Couvre Feu), tic-tac de la dernière minute.
-    Phase soundPhase;
+    // quota validé, game over, générateur qui s'éteint (Couvre Feu), tic-tac de la dernière minute.
     int soundRound = 1, lastTickSecond = -1;
     float audioMuteUntil;
     bool soundCurfew;
@@ -907,12 +921,10 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         bool curfew = CurfewActive;
         if (!mute)
         {
-            if (soundPhase == Phase.Waiting && phase == Phase.Running)
-                GameAudio.Play3D("button", hub.buttonAnchor.position + Vector3.up, 0.8f, 40f, 0f);
+            // V0.8.4 : le son du Bouton Rouge (BoutonRouge) est joué à chaque appui (message BS), plus au lancement de la partie.
             if (phase == Phase.Running && round > soundRound) GameAudio.Play2D("fanfare", 0.8f);
             if (curfew && !soundCurfew) GameAudio.Play2D("generator_off", 1f);
         }
-        soundPhase = phase;
         soundRound = round;
         soundCurfew = curfew;
 
@@ -1044,7 +1056,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         if (sinceDeath < OrbitCamera.DeathViewDuration && phase != Phase.GameOver)
         {
             orbit.target = player.transform;
-            // Avant (Rasputz), la caméra garde sa place habituelle.
+            // Avant (Rasput), la caméra garde sa place habituelle.
             OrbitCamera.DeathView = sinceDeath >= 0f ? sinceDeath : -1f;
             hud.SetSpectate("");
             return;
@@ -1127,8 +1139,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             if (h0 == null || h0.root == null) continue;
             h0.timerText.text = time;
             h0.quotaText.text = quotaLine;
-            h0.cashText.text = cashLine;
-            h0.roundBoardText.text = board;
+            if (h0.cashText != null) h0.cashText.text = cashLine;
+            // V0.8.2 (17.3) : l'Écran des manches du Hub 0 affiche l'Expérience 114.
+            if (h0.roundBoardText != null) h0.roundBoardText.text = HubZero.BoardText(experienceSubjects > 0 ? experienceSubjects : net.Roster.Count);
         }
         foreach (var b in skipButtons) if (b != null && b.gameObject.activeSelf != CanSkipRound) b.gameObject.SetActive(CanSkipRound);
     }
@@ -1371,7 +1384,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         // Note 03 (V0.4.3) : tué par un Cauchemar (ou par la Tête de Cloche, "horriblement"), la caméra plonge environ
         // 1,5 seconde dans ses yeux, puis le corps s'effondre.
         killerId = by != null ? by.Id : -1;
-        if (by != null && by.Kind == EntityKind.TeteDeCloche) OrbitCamera.DeathSpot = player.transform.position;
+        // V0.8.4 : tué par Baba Yaga aussi, la caméra reste sur l'endroit de sa mort pendant qu'elle traîne le corps.
+        if (by != null && (by.Kind == EntityKind.TeteDeCloche || by.Kind == EntityKind.BabaYaga)) OrbitCamera.DeathSpot = player.transform.position;
+        // V0.8.4 (Note 02) : plus de caméra tournée vers Baba Yaga : elle reste sur l'endroit de la mort (DeathSpot).
         if (by != null && (by.Nightmare || by.Kind == EntityKind.TeteDeCloche))
         {
             float stare = by.Kind == EntityKind.TeteDeCloche ? GameRules.TeteStareDuration : GameRules.NightmareStareDuration;
@@ -1483,6 +1498,12 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             // V0.7.31 : la Notice 2 et la Clef à Molette aussi.
             case ItemType.Notice2:
             case ItemType.ClefMolette:
+            // V0.8.2 (17.4, S6) : la Notice LIV aussi.
+            case ItemType.NoticeLiv:
+            // V0.8.3 : Notice 3 (V0.8.5 : plus de Statuette).
+            case ItemType.Notice3:
+            // V0.8.6 (17.4, S7) : la Lettre LIV aussi.
+            case ItemType.LettreLiv:
             // V0.7.27 (17.4, S4) : la Liste des Sujets se remet au sol.
             case ItemType.ListeSujets:
             // V0.7.27 : la Cassette aussi se pose au sol en visant le sol (17.4).
@@ -1629,26 +1650,26 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         net.ToHost("BG|" + beacon.Id);
     }
 
-    // ================= Rasputz =================
+    // ================= Rasput =================
 
-    string RasputzMsg(string attacked) => "JX|" + (int)rasputzMood + "|" + (Time.time < rasputzSmileUntil ? 1 : 0) + "|" + attacked + "|" + rasputzKills;
+    string RasputMsg(string attacked) => "JX|" + (int)rasputMood + "|" + (Time.time < rasputSmileUntil ? 1 : 0) + "|" + attacked + "|" + rasputKills;
 
-    void SetRasputz(Rasputz.Mood mood, string attacked = "")
+    void SetRasput(Rasput.Mood mood, string attacked = "")
     {
-        rasputzMood = mood;
-        net.ToAll(RasputzMsg(attacked));
+        rasputMood = mood;
+        net.ToAll(RasputMsg(attacked));
     }
 
-    // Sans achat pendant 10 secondes (ou à la fin de la partie), Rasputz rentre dans sa boîte.
-    void UpdateHostRasputz()
+    // Sans achat pendant 10 secondes (ou à la fin de la partie), Rasput rentre dans sa boîte.
+    void UpdateHostRasput()
     {
-        if (rasputzMood == Rasputz.Mood.Closed) return;
-        if (phase != Phase.Running || Time.time - rasputzActiveAt > GameRules.RasputzIdleClose) SetRasputz(Rasputz.Mood.Closed);
+        if (rasputMood == Rasput.Mood.Closed) return;
+        if (phase != Phase.Running || Time.time - rasputActiveAt > GameRules.RasputIdleClose) SetRasput(Rasput.Mood.Closed);
     }
 
-    public void InteractRasputz()
+    public void InteractRasput()
     {
-        if (rasputzs[0].State == Rasputz.Mood.Closed)
+        if (rasputs[0].State == Rasput.Mood.Closed)
         {
             net.ToHost("JO");
             return;
@@ -1663,7 +1684,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         // V0.6.14 : les objets secrets (Carte Magnétique 1) ne se vendent pas.
         if (Items.IsSecret(type))
         {
-            hud.Toast(Loc.T("Rasputz n'en veut pas."));
+            hud.Toast(Loc.T("Rasput n'en veut pas."));
             return;
         }
         // V0.7.11 (7.16) : le Sac à Os ne se vend pas, mais ses Os, si : il reste dans l'inventaire, vidé.
@@ -1671,7 +1692,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         {
             if (Items.BonesIn(type) == 0)
             {
-                hud.Toast(Loc.T("Rasputz n'en veut pas."));
+                hud.Toast(Loc.T("Rasput n'en veut pas."));
                 return;
             }
             status.Replace(slot, Items.BoneBagOf(0));
@@ -1739,6 +1760,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             case 17: return SpawnAt<ClocheRessort>(zone, rnd, GameRules.EntitySpawnClearance) != null ? Loc.F("Une Cloche à Ressort bondit désormais dans la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
             case 18: return SpawnAt<ClocheAlerte>(zone, rnd, GameRules.EntitySpawnClearance) != null ? Loc.F("Une Cloche d'Alerte arpente désormais la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
             case 19: return SpawnAt<ClocheCombat>(zone, rnd, GameRules.EntitySpawnClearance) != null ? Loc.F("Une Cloche de Combat arpente désormais la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
+            // V0.8.3 : Baba Yaga (Sanction de la Lumière Rouge), à 25 m de l'hôte.
+            case 20: return SpawnBaba(net.MyId) ? Loc.T("Baba Yaga vous observe...") : Loc.T("Impossible pour le moment.");
             default: return Loc.F("Aucune entité n'a l'ID {0}.", id);
         }
     }
@@ -1937,6 +1960,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             case EntityKind.Cavalier: return Entity.Create<Cavalier>(entitiesRoot, id, pos, yaw, nav);
             case EntityKind.Reveil: return Entity.Create<Reveil>(entitiesRoot, id, pos, yaw, nav);
             case EntityKind.TeteDeCloche: return WatchTete(Entity.Create<TeteDeCloche>(entitiesRoot, id, pos, yaw, nav));
+            case EntityKind.BabaYaga: return Entity.Create<BabaYaga>(entitiesRoot, id, pos, yaw, nav);
             default: return Entity.Create<Dame>(entitiesRoot, id, pos, yaw, nav);
         }
     }
@@ -1957,6 +1981,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             case EntityKind.Cavalier: return "Le Cavalier";
             case EntityKind.Reveil: return "Le Réveil";
             case EntityKind.TeteDeCloche: return "La Tête de Cloche";
+            case EntityKind.BabaYaga: return "Baba Yaga";
             default: return "La Dame";
         }
     }
@@ -2154,7 +2179,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         if (!status.Dead && !Teleporting && cam != null && !WorldBuilder.IsInHub(player.transform.position))
             foreach (var e in entities.Values)
             {
-                bool sanction = e is TeteDeCloche tete && tete.Current == TeteDeCloche.State.Hunt;
+                bool sanction = e is TeteDeCloche tete && tete.Current == TeteDeCloche.State.Hunt
+                    || e is BabaYaga baba && baba.Hunting;
                 if (e == null || !e.Nightmare && !sanction) continue;
                 float d = Vector3.Distance(player.transform.position, e.transform.position);
                 // Traqué : la tension ne descend pas sous un plancher, même de loin.
@@ -2629,19 +2655,27 @@ public partial class GameSession : MonoBehaviour, IEntityHost
 
     public void PressButton(int hubIndex = 1)
     {
+        // Hub 1, joueur non hôte : il ne peut pas l'activer ; il entend seul Ascenseur_OFF à la place de BoutonRouge.
+        if (hubIndex == 1 && !net.IsHost)
+        {
+            var anchor = hubs.Count > 0 && hubs[0] != null ? hubs[0].buttonAnchor : null;
+            if (anchor != null) GameAudio.Play3D("ascenseur_off", anchor.position + Vector3.up, 1f, 20f, 0.03f);
+            else GameAudio.Play2D("ascenseur_off", 1f);
+            hud.Toast(Loc.T("Seul l'hôte de la partie peut appuyer sur le Bouton Rouge."));
+            return;
+        }
+        // V0.8.4 : chaque appui fait entendre le son BoutonRouge aux joueurs présents dans ce Hub (relayé par l'hôte).
+        net.ToHost("BP|" + hubIndex);
         // Hubs 2 et suivants : le Bouton Rouge ouvre seulement la porte vers la zone suivante (n'importe quel joueur).
         if (hubIndex > 1)
         {
             net.ToHost("HB|" + hubIndex);
             return;
         }
-        if (!net.IsHost)
-        {
-            hud.Toast(Loc.T("Seul l'hôte de la partie peut appuyer sur le Bouton Rouge."));
-            return;
-        }
         if (phase != Phase.Waiting) return;
         phase = Phase.Running;
+        RegisterPlayers();
+        experienceSubjects = net.Roster.Count;
         timeLeft = GameRules.RoundDuration;
         // Le nombre de joueurs au départ fixe la quantité d'objets de valeur (personne n'a encore pu en ramasser).
         valueBoost = GameRules.ValueBoost(net.Roster.Count);
@@ -2887,13 +2921,16 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     // ================= Hôte =================
 
     string StateMsg() => "G|" + seed + "|" + round + "|" + quota + "|" + progress + "|" + cash + "|" + (int)phase + "|" + NetworkGame.F(timeLeft)
-        // Le 13e champ (anciens sujets de test du Terminal, V0.6.10) reste vide pour ne pas décaler les suivants.
-        + "|0|" + JoinIds(brokenCases) + "|1" + "|" + NetworkGame.F(valueBoost) + "|0"
+        // Le 9e champ (anciens sujets de test du Terminal, V0.6.10) : V0.8.2, nombre de joueurs au premier Bouton Rouge (Écran des
+        // manches du Hub 0, "Nombre de sujets").
+        + "|" + experienceSubjects + "|" + JoinIds(brokenCases) + "|1" + "|" + NetworkGame.F(valueBoost) + "|0"
         + "|" + zoneCount + "|" + JoinIds(openedHubs) + "||" + JoinIds(activatedGlyphs) + "|0|" + JoinIds(brokenBridges) + "|" + itemZones + "|" + (timerPaused ? 1 : 0)
         // V0.6.14 (chapitre 15) : Carte Magnétique 1 prise, porte de la Control Room ouverte.
         + "|" + SecretFlags
         // V0.7.5 : écran de la Control Room (caractères saisis, déverrouillé, zone des caméras).
-        + "|" + ControlState;
+        + "|" + ControlState
+        // V0.8.3 : zones à Lumière Rouge, drapeaux (champs 23 et 24 ; le 25, joueur qui tenait la Statuette, reste vide depuis la V0.8.5).
+        + "|" + V083State;
 
     static string JoinIds(HashSet<int> ids) => string.Join(".", ids);
 
@@ -2930,7 +2967,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         SendObjectSnapshot(to);
         SendJetonSnapshot(to);
         foreach (var kv in dropped) net.ToPeer(to, DropMsg(kv.Key, kv.Value));
-        net.ToPeer(to, RasputzMsg(""));
+        net.ToPeer(to, RasputMsg(""));
         SendGlyphSnapshot(to);
         SendSuperMoundSnapshot(to);
         SendPerfumeSnapshot(to);
@@ -2957,9 +2994,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         hostCurfew = active;
     }
 
-    public void OnPlayerJoined(string id)
+    public void OnPlayerJoined(string id, bool rejoined)
     {
-        if (net.Roster.TryGetValue(id, out var info)) Log("Le sujet {0} est connecté.", info.name);
+        if (net.Roster.TryGetValue(id, out var info)) Log(rejoined ? "Le sujet {0} est reconnecté." : "Le sujet {0} est connecté.", info.name);
         OnRosterChanged();
     }
 
@@ -2967,6 +3004,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     {
         ForgetCollarsOf(id);
         ForgetEntitySync(id);
+        savedInventories.Remove(id);
         if (net.IsHost)
         {
             Log("Le sujet {0} est déconnecté.", playerName);
@@ -2992,6 +3030,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             if (hostCurfew) Log("Le Couvre Feu se réinitialise. Pour le moment.");
             hostCurfew = false;
             ResetRoundStats(round, false);
+            RollRedZones();
             ApplyWorld();
             StartRoundEntities();
             BroadcastState();
@@ -3027,7 +3066,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         ResetRoundStats(1, true);
         ResetHubFixtures();
         net.ToAll("TS|");
-        net.ToAll(RasputzMsg(""));
+        net.ToAll(RasputMsg(""));
         ApplyWorld();
         BroadcastState();
         ResetGlyphs();
@@ -3223,6 +3262,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     public void HandleMessage(string from, string[] f, string raw)
     {
         bool host = net.IsHost;
+        if (HandleRejoinMessage(from, f, host)) return;
         if (HandleZoneMessage(from, f, host)) return;
         if (HandleCannonMessage(from, f, host)) return;
         if (HandleJetonMessage(from, f, host)) return;
@@ -3247,6 +3287,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 cash = NetworkGame.I(f[5]);
                 phase = (Phase)Mathf.Clamp(NetworkGame.I(f[6]), 0, 2);
                 timeLeft = NetworkGame.P(f[7]);
+                experienceSubjects = NetworkGame.I(f[8]);
                 ReadIds(f[9], brokenCases);
                 if (f.Length >= 12) valueBoost = Mathf.Clamp(NetworkGame.P(f[11]), 1f, 3f);
                 if (f.Length >= 14) zoneCount = Mathf.Max(1, NetworkGame.I(f[13]));
@@ -3257,6 +3298,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 timerPaused = f.Length >= 21 && f[20] == "1";
                 ApplySecretFlags(f.Length >= 22 ? NetworkGame.I(f[21]) : 0);
                 if (f.Length >= 23) ApplyControlState(f[22]);
+                ReadV083State(f);
                 ApplyWorld();
                 if (net.InGame)
                 {
@@ -3545,15 +3587,15 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 break;
             }
 
-            // ---------- Rasputz ----------
+            // ---------- Rasput ----------
             case "JO" when host:
-                if (rasputzMood != Rasputz.Mood.Closed) break;
+                if (rasputMood != Rasput.Mood.Closed) break;
                 if (phase != Phase.Running) net.ToPeer(from, "JN|0");
-                else if (Time.time < rasputzCooldownUntil) net.ToPeer(from, "JN|1");
+                else if (Time.time < rasputCooldownUntil) net.ToPeer(from, "JN|1");
                 else
                 {
-                    rasputzActiveAt = Time.time;
-                    SetRasputz(Rasputz.Mood.Open);
+                    rasputActiveAt = Time.time;
+                    SetRasput(Rasput.Mood.Open);
                 }
                 break;
             case "JS" when host && f.Length >= 2:
@@ -3574,36 +3616,36 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 else Log("Le sujet {0} a vendu {1} pour {2}.", NameOf(from), Loc.Tr(def.frName), Loc.Pr(value));
                 BroadcastState();
                 // Un achat le rend heureux (3 s de sourire) et le calme.
-                rasputzActiveAt = Time.time;
-                rasputzSmileUntil = Time.time + GameRules.RasputzSmile;
-                SetRasputz(Rasputz.Mood.Open);
+                rasputActiveAt = Time.time;
+                rasputSmileUntil = Time.time + GameRules.RasputSmile;
+                SetRasput(Rasput.Mood.Open);
                 break;
             }
             case "JE" when host:
-                if (rasputzMood == Rasputz.Mood.Open) SetRasputz(Rasputz.Mood.Angry);
-                else if (rasputzMood == Rasputz.Mood.Angry)
+                if (rasputMood == Rasput.Mood.Open) SetRasput(Rasput.Mood.Angry);
+                else if (rasputMood == Rasput.Mood.Angry)
                 {
                     // Coup de tête mortel, puis il rentre dans sa boîte : 5 s avant de pouvoir le rappeler.
-                    rasputzCooldownUntil = Time.time + GameRules.RasputzCooldown;
-                    rasputzSmileUntil = 0f;
-                    rasputzKills++;
-                    SetRasputz(Rasputz.Mood.Closed, from);
+                    rasputCooldownUntil = Time.time + GameRules.RasputCooldown;
+                    rasputSmileUntil = 0f;
+                    rasputKills++;
+                    SetRasput(Rasput.Mood.Closed, from);
                     net.ToPeer(from, "JK");
                 }
                 break;
             case "JX" when f.Length >= 5:
-                foreach (var p in rasputzs) if (p != null)
+                foreach (var p in rasputs) if (p != null)
                 {
-                    p.SetState((Rasputz.Mood)Mathf.Clamp(NetworkGame.I(f[1]), 0, 2), f[2] == "1", f[3]);
+                    p.SetState((Rasput.Mood)Mathf.Clamp(NetworkGame.I(f[1]), 0, 2), f[2] == "1", f[3]);
                     p.SetKills(NetworkGame.I(f[4]));
                 }
                 break;
             case "JK":
                 if (!status.Dead && !Invincible)
                 {
-                    // Droit dans les yeux de Rasputz, puis la mort (la caméra ne quitte le corps qu'après).
-                    OrbitCamera.StartJumpscare(NearestRasputz().Head, Rasputz.EyesLocal);
-                    KillLocal("Rasputz");
+                    // Droit dans les yeux de Rasput, puis la mort (la caméra ne quitte le corps qu'après).
+                    OrbitCamera.StartJumpscare(NearestRasput().Head, Rasput.EyesLocal);
+                    KillLocal("Rasput");
                     deathAt = Time.time + 2f;
                 }
                 break;
@@ -3628,13 +3670,33 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 break;
             }
             case "FP" when f.Length >= 5:
-                StampPaws(new Vector3(NetworkGame.P(f[1]), NetworkGame.P(f[2]), NetworkGame.P(f[3])), NetworkGame.P(f[4]));
+            {
+                var at = new Vector3(NetworkGame.P(f[1]), NetworkGame.P(f[2]), NetworkGame.P(f[3]));
+                StampPaws(at, NetworkGame.P(f[4]));
+                // V0.8.6 (14) : son Chute, entendu par tous, spatialisé.
+                GameAudio.Play3D("chute", at, 1f, 30f, 0.05f);
                 break;
+            }
+            // V0.8.4 : appui sur le Bouton Rouge du Hub 'hub' (BP : vers l'hôte ; BS : relayé à tous).
+            case "BP" when host && f.Length >= 2:
+                net.ToAll("BS|" + NetworkGame.I(f[1]));
+                break;
+            case "BS" when f.Length >= 2:
+            {
+                int h = NetworkGame.I(f[1]);
+                if (h < 1 || h > hubs.Count || hubs[h - 1] == null || hubs[h - 1].buttonAnchor == null || player == null) break;
+                // Entendu seulement des joueurs présents dans ce Hub, spatialisé depuis le bouton.
+                if (WorldBuilder.HubAt(player.transform.position) != h) break;
+                // Sans variation de hauteur : sa durée est exactement celle de la montée de la porte (HubDoor).
+                GameAudio.Play3D("bouton_rouge", hubs[h - 1].buttonAnchor.position + Vector3.up, 1f, 40f, 0f);
+                break;
+            }
             case "HB" when host && f.Length >= 2:
             {
                 int h = NetworkGame.I(f[1]);
                 if (h < 2 || h > hubs.Count || openedHubs.Contains(h) || phase == Phase.GameOver) break;
                 openedHubs.Add(h);
+                OnHubButtonV083(h);
                 UpdateDoors(true);
                 BroadcastState();
                 break;

@@ -25,6 +25,12 @@ public enum DeviceKind : byte
     ListeSujets = 149,
     // V0.7.31 : Sacoche (O20), Notice 2 (O21) et Clef à Molette (S5) posées.
     Sacoche = 166, Notice2 = 167, ClefMolette = 168,
+    // V0.8.2 (17.4, S6) : Notice LIV posée (sur le bureau du Bureau L.I.V. au début de la partie).
+    NoticeLiv = 169,
+    // V0.8.3 : Notice 3 posée (V0.8.5 : O22). V0.8.4 (Note 01) : plus de Notice 4 (172). V0.8.5 (Note 01) : plus de Statuette (170).
+    Notice3 = 171,
+    // V0.8.6 (17.4, S7) : Lettre LIV posée (sur une commode du Bureau SYM au début de la partie ; 172 : ancienne Notice 4).
+    LettreLiv = 172,
 }
 
 // Balise (GDD 7.1) : petite borne posée au sol, ramassable. La Balise du Hub, plus grande, ne se ramasse pas : elle est
@@ -53,7 +59,7 @@ public class Beacon : Interactable
     public const float SatchelHeight = 0.5f, WrenchLength = 0.4f;
     public const float CassetteLength = 0.28f, CassetteThickness = 0.04f;
     public static bool IsPaperKind(DeviceKind kind) => kind == DeviceKind.Notice || kind == DeviceKind.Notice2 || kind >= DeviceKind.Journal1 && kind <= DeviceKind.Journal5
-        || kind == DeviceKind.ListeSujets;
+        || kind == DeviceKind.ListeSujets || kind == DeviceKind.NoticeLiv || kind == DeviceKind.Notice3 || kind == DeviceKind.LettreLiv;
     public static bool IsBagKind(DeviceKind kind) => kind >= DeviceKind.SacOs && kind <= DeviceKind.SacOsPlein;
     static readonly Color ChargedTint = Color.white, DischargedTint = new Color(0.42f, 0.42f, 0.46f);
 
@@ -63,10 +69,10 @@ public class Beacon : Interactable
     public int HubIndex => IsHub ? -Id : 0;
 
     // Couleur du cristal de la Balise principale du Hub N.
-    // V0.7.30 : Hub V cyan, Hub VI orange ; le Hub VII n'a pas de Balise ; les couleurs cyclent ensuite (Hub VIII bleu...).
+    // V0.7.30 : Hub V cyan, Hub VI orange. V0.8.3 (9.1) : le Hub VI n'a pas de Balise ; les couleurs cyclent ensuite (Hub VII bleu, VIII violet...).
     static readonly Color[] HubColors = { new Color(0.3f, 0.6f, 1f), new Color(0.65f, 0.3f, 1f), new Color(0.3f, 1f, 0.45f), new Color(1f, 0.78f, 0.25f),
         new Color(0.2f, 0.95f, 1f), new Color(1f, 0.5f, 0.12f) };
-    public const int NoBeaconHub = 7;
+    public const int NoBeaconHub = 6;
     public static int ColorIndex(int hub)
     {
         hub = Mathf.Max(1, hub);
@@ -118,7 +124,7 @@ public class Beacon : Interactable
         if (kind == DeviceKind.Notice) return ItemType.Notice;
         if (kind == DeviceKind.Cassette) return ItemType.Cassette;
         if (kind == DeviceKind.ListeSujets) return ItemType.ListeSujets;
-        if (kind >= DeviceKind.Sacoche && kind <= DeviceKind.ClefMolette) return (ItemType)((int)ItemType.Sacoche + (kind - DeviceKind.Sacoche));
+        if (kind >= DeviceKind.Sacoche && kind <= DeviceKind.LettreLiv) return (ItemType)((int)ItemType.Sacoche + (kind - DeviceKind.Sacoche));
         if (kind >= DeviceKind.CanardColore && kind <= LastKind) return ItemType.CanardColore + (kind - DeviceKind.CanardColore + 1);
         switch (kind)
         {
@@ -151,7 +157,7 @@ public class Beacon : Interactable
         if (item == ItemType.Notice) return DeviceKind.Notice;
         if (item == ItemType.Cassette) return DeviceKind.Cassette;
         if (item == ItemType.ListeSujets) return DeviceKind.ListeSujets;
-        if (item >= ItemType.Sacoche && item <= ItemType.ClefMolette) return (DeviceKind)((int)DeviceKind.Sacoche + (item - ItemType.Sacoche));
+        if (item >= ItemType.Sacoche && item <= ItemType.LettreLiv) return (DeviceKind)((int)DeviceKind.Sacoche + (item - ItemType.Sacoche));
         for (var k = DeviceKind.Beacon; k <= DeviceKind.Canard; k++) if (ItemOf(k) == item) return k;
         return DeviceKind.Beacon;
     }
@@ -245,10 +251,11 @@ public class Beacon : Interactable
         else if (kind == DeviceKind.Protocole || IsPaperKind(kind))
         {
             // À plat sur le sol, le texte vers le ciel, le haut de la feuille vers l'avant de l'appareil.
-            var board = ProtocolBoard.Build(visual, 1f, true, kind == DeviceKind.Protocole ? DocumentKind.Protocole
-                : ProtocolBoard.KindOf(ItemOf(kind)));
+            var document = kind == DeviceKind.Protocole ? DocumentKind.Protocole : ProtocolBoard.KindOf(ItemOf(kind));
+            var board = ProtocolBoard.Build(visual, 1f, true, document);
             board.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
-            board.transform.localPosition = new Vector3(0f, ProtocolBoard.Thickness * 0.5f + 0.004f, ProtocolBoard.Height * 0.5f);
+            // V0.8.5 : la Notice LIV, en paysage, est moins longue que large.
+            board.transform.localPosition = new Vector3(0f, ProtocolBoard.Thickness * 0.5f + 0.004f, ProtocolBoard.HeightOf(document) * 0.5f);
             // Liste des Sujets dans son casier ('hanging') : dressée, le haut appuyé en arrière contre le fond, le texte vers la porte.
             if (leaning)
             {
@@ -349,6 +356,7 @@ public class Beacon : Interactable
             solid.radius = 0.22f;
         }
         beacon.FitTrigger(leaning ? new Vector3(ProtocolBoard.Width + 0.1f, ProtocolBoard.Height, 0.2f)
+            : kind == DeviceKind.NoticeLiv ? new Vector3(ProtocolBoard.Height + 0.1f, 0.2f, ProtocolBoard.Width + 0.1f)
             : kind == DeviceKind.Protocole || IsPaperKind(kind) ? new Vector3(ProtocolBoard.Width + 0.1f, 0.2f, ProtocolBoard.Height + 0.1f)
             : kind == DeviceKind.SuperBalle ? Vector3.one * SuperBallSize * 1.05f
             : inMouth ? new Vector3(WrenchLength, 0.14f, 0.14f)
@@ -558,7 +566,7 @@ public class Beacon : Interactable
         if (block == null) block = new MaterialPropertyBlock();
         // La Boule de Disco, les canards colorés et les planches au papier noirci (Protocole, Notices, Liste des Sujets) gardent leur teinte.
         if (IsDisco || IsDuck || Kind == DeviceKind.Protocole || IsPaperKind(Kind)
-            || Kind >= DeviceKind.Sacoche && Kind <= DeviceKind.ClefMolette) return;
+            || Kind >= DeviceKind.Sacoche && Kind <= DeviceKind.LettreLiv) return;
         block.SetColor("_Color", on || !Networked ? ChargedTint : DischargedTint);
         foreach (var r in bodies) if (r != null) r.SetPropertyBlock(block);
     }
@@ -642,8 +650,10 @@ public class Beacon : Interactable
     }
 
     // V0.7.2 : plus de Chargeur, la Balise du Hub n'est jamais interactive. V0.7.30 : un Canon posé ne se ramasse plus.
+    // V0.8.5 (7.16) : un Sac à Os ne se ramasse pas quand on en a déjà un.
     public override bool CanInteract => !IsHub && Kind != DeviceKind.Canon
-        && (Kind != DeviceKind.Sacoche || GameSession.Instance != null && GameSession.Instance.CanTakeSatchel);
+        && (Kind != DeviceKind.Sacoche || GameSession.Instance != null && GameSession.Instance.CanTakeSatchel)
+        && (!IsBagKind(Kind) || GameSession.Instance == null || !GameSession.Instance.HasBoneBag);
     public override void Interact() => GameSession.Instance.InteractBeacon(this);
 }
 

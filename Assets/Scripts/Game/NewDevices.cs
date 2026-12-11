@@ -12,6 +12,10 @@ public class MetronomeDevice : MonoBehaviour
     public const float Bpm = 120f, SoundRange = 25f, LookRange = 20f, SwingAngle = 28f, HeadTilt = 6f;
     public static readonly List<MetronomeDevice> All = new List<MetronomeDevice>();
 
+    // V0.8.2 (17.3) : un Métronome du Hub 0 ne fait pas pencher la tête des joueurs restés dans les zones (la Salle du Tableau) ; celui-ci
+    // aussi, où qu'il soit.
+    public bool OutsideZonesOnly;
+
     Transform arm;
     int lastBeat = -1;
     float height;
@@ -75,7 +79,7 @@ public class MetronomeDevice : MonoBehaviour
         if (cam == null) return null;
         foreach (var m in All)
         {
-            if (m == null) continue;
+            if (m == null || (m.OutsideZonesOnly || HubZero.Holds(m.transform.position)) && WorldBuilder.ZoneAt(cam.transform.position) != 0) continue;
             Vector3 p = m.transform.position + Vector3.up * m.height * 0.5f;
             Vector3 d = p - cam.transform.position;
             if (d.sqrMagnitude > LookRange * LookRange) continue;

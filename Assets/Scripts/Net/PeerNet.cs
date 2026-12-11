@@ -14,6 +14,7 @@ public static class PeerNet
     [DllImport("__Internal")] static extern void PeerNet_SendFast(string to, string msg);
     [DllImport("__Internal")] static extern void PeerNet_BroadcastFast(string msg);
     [DllImport("__Internal")] static extern void PeerNet_Leave();
+    [DllImport("__Internal")] static extern void PeerNet_HostQuit();
     [DllImport("__Internal")] static extern void PeerNet_CopyText(string text);
     [DllImport("__Internal")] static extern void PeerNet_Kick(string id);
     [DllImport("__Internal")] static extern int PeerNet_TimezoneOffset();
@@ -29,6 +30,8 @@ public static class PeerNet
     public static void SendFast(string to, string msg) => PeerNet_SendFast(to, msg);
     public static void BroadcastFast(string msg) => PeerNet_BroadcastFast(msg);
     public static void Leave() => PeerNet_Leave();
+    // V0.8.1 : l'hôte quitte : HQ à tous les clients, connexions fermées un peu après (le temps que HQ parte).
+    public static void HostQuit() => PeerNet_HostQuit();
     public static void CopyText(string text) => PeerNet_CopyText(text);
     public static void Kick(string id) => PeerNet_Kick(id);
     // La souris est réellement capturée par le navigateur (il peut refuser, alors qu'Unity la croit verrouillée).
@@ -49,6 +52,7 @@ public static class PeerNet
     public static void SendFast(string to, string msg) => NativePeer.SendFast(to, msg);
     public static void BroadcastFast(string msg) => NativePeer.BroadcastFast(msg);
     public static void Leave() => NativePeer.Leave();
+    public static void HostQuit() => NativePeer.HostQuit();
     public static void CopyText(string text) => GUIUtility.systemCopyBuffer = text;
     public static void Kick(string id) => NativePeer.Kick(id);
     public static System.DateTime LocalNow => System.DateTime.Now;

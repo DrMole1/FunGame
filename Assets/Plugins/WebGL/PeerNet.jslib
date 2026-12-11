@@ -30,8 +30,9 @@ var PeerNetLib = {
         return null;
       }
       var peer = id ? new Peer(id, { debug: 1 }) : new Peer({ debug: 1 });
-      peer.on('open', function (myId) { PN.emit('OnNetOpen', myId); });
-      peer.on('error', function (err) { PN.emit('OnNetError', String(err.type || err)); });
+      // V0.8.1 : un pair abandonné (hôte parti, en cours de fermeture) ne parle plus au jeu.
+      peer.on('open', function (myId) { if (PN.peer === peer) PN.emit('OnNetOpen', myId); });
+      peer.on('error', function (err) { if (PN.peer === peer) PN.emit('OnNetError', String(err.type || err)); });
       peer.on('disconnected', function () {
         // Perte du serveur de signalisation : les connexions existantes restent, on tente de se reconnecter.
         if (PN.peer === peer && !peer.destroyed) { try { peer.reconnect(); } catch (e) {} }
@@ -88,7 +89,7 @@ var PeerNetLib = {
         PN.openFast(conn);
         PN.emit('OnPeerConnected', conn.peer);
       });
-      conn.on('data', function (data) { PN.receive(conn.peer, data); });
+      conn.on('data', function (data) { if (PN.conns[conn.peer] === conn) PN.receive(conn.peer, data); });
       conn.on('close', function () {
         if (PN.conns[conn.peer] === conn) {
           delete PN.conns[conn.peer];
@@ -97,6 +98,43 @@ var PeerNetLib = {
         }
       });
       conn.on('error', function (err) { console.warn('PeerNet connection error', err); });
+    },
+
+    // V0.8.3 (16.4) : contexte audio du chat vocal, relancé au premier geste du joueur (les navigateurs le suspendent sinon).
+    voiceContext: function () {
+      if (PN.voiceCtx) return PN.voiceCtx;
+      var C = window.AudioContext || window.webkitAudioContext;
+      PN.voiceCtx = new C();
+      var resume = function () { if (PN.voiceCtx.state === 'suspended') PN.voiceCtx.resume(); };
+      window.addEventListener('pointerdown', resume);
+      window.addEventListener('keydown', resume);
+      resume();
+      return PN.voiceCtx;
+    },
+
+    // G.711 µ-law.
+    muEncode: function (x) {
+      var pcm = Math.max(-32768, Math.min(32767, Math.round(x * 32767)));
+      var sign = (pcm >> 8) & 0x80;
+      if (sign) pcm = -pcm;
+      if (pcm > 32635) pcm = 32635;
+      pcm += 0x84;
+      var exp = 7;
+      for (var mask = 0x4000; (pcm & mask) === 0 && exp > 0; mask >>= 1) exp--;
+      var man = (pcm >> (exp + 3)) & 0x0F;
+      return (~(sign | (exp << 4) | man)) & 0xFF;
+    },
+
+    muDecode: function (b) {
+      var u = ~b & 0xFF;
+      var sign = u & 0x80, exp = (u >> 4) & 0x07, man = u & 0x0F;
+      var s = (((man << 3) + 0x84) << exp) - 0x84;
+      return (sign ? -s : s) / 32768;
+    },
+
+    // V0.8.1 : l'hôte quitte : HQ à chaque client (ils reviennent au lobby).
+    sendQuit: function (conns) {
+      for (var k in conns) { try { if (conns[k].open) conns[k].send('HQ'); } catch (e) {} }
     }
   },
 
@@ -111,10 +149,13 @@ var PeerNetLib = {
     // V0.7.30 : onglet de l'hôte fermé ou rechargé : les clients sont prévenus aussitôt (ils reviennent au lobby).
     if (!PN.unloadHooked) {
       PN.unloadHooked = true;
+      // V0.8.1 : les canaux sont fermés sans détruire la connexion : un canal qui se ferme envoie d'abord ses messages en attente
+      // (HQ). Détruire la connexion aussitôt (comme avant) pouvait perdre HQ. La page, en se fermant, coupe le reste ; à défaut de
+      // HQ, les clients voient le canal se fermer et reviennent au lobby tout de même.
       window.addEventListener('pagehide', function () {
         if (!PN.isHost) return;
-        for (var k in PN.conns) { try { if (PN.conns[k].open) PN.conns[k].send('HQ'); } catch (e) {} }
-        PN.reset();
+        PN.sendQuit(PN.conns);
+        for (var k in PN.conns) { try { if (PN.conns[k].dataChannel) PN.conns[k].dataChannel.close(); } catch (e) {} }
       });
     }
   },
@@ -154,6 +195,21 @@ var PeerNetLib = {
     PN.reset();
   },
 
+  // V0.8.1 : bouton "Quitter la partie" de l'hôte : HQ à chaque client, puis connexions fermées un peu plus tard pour laisser partir
+  // le message (avant, elles étaient détruites aussitôt et HQ se perdait). Le jeu, lui, est aussitôt libre (nouvelle partie possible).
+  PeerNet_HostQuit: function () {
+    var conns = PN.conns, peer = PN.peer;
+    PN.sendQuit(conns);
+    PN.conns = {};
+    PN.fast = {};
+    PN.peer = null;
+    PN.isHost = false;
+    setTimeout(function () {
+      for (var k in conns) { try { conns[k].close(); } catch (e) {} }
+      if (peer) { try { peer.destroy(); } catch (e) {} }
+    }, 500);
+  },
+
   PeerNet_Kick: function (idPtr) {
     var id = UTF8ToString(idPtr);
     var c = PN.conns[id];
@@ -176,6 +232,103 @@ var PeerNetLib = {
 
   PeerNet_TimezoneOffset: function () {
     return new Date().getTimezoneOffset();
+  },
+
+  // ---------- V0.8.3 (16.4) : chat vocal de proximité ----------
+  // Micro capté (getUserMedia), ramené à 8 kHz, codé en G.711 µ-law par paquets de 60 ms (480 octets), envoyé au jeu en base64 avec
+  // son volume (VoiceChat.OnCaptured). Lecture : un GainNode par joueur (volume réglé par le jeu), paquets enchaînés avec 120 ms
+  // d'avance.
+  PeerNet_VoiceStart: function () {
+    var V = PN.voice || (PN.voice = { players: {} });
+    V.wanted = true;
+    if (V.stream || V.pending) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { console.warn('Chat vocal : micro indisponible'); return; }
+    var ctx = PN.voiceContext();
+    V.pending = true;
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
+      V.pending = false;
+      if (!V.wanted) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      V.stream = stream;
+      var src = ctx.createMediaStreamSource(stream);
+      var proc = ctx.createScriptProcessor(4096, 1, 1);
+      var mute = ctx.createGain();
+      mute.gain.value = 0;
+      var step = 8000 / ctx.sampleRate, phase = 0, acc = 0, n = 0;
+      var chunk = new Uint8Array(480), count = 0, sum = 0;
+      proc.onaudioprocess = function (e) {
+        var input = e.inputBuffer.getChannelData(0);
+        for (var i = 0; i < input.length; i++) {
+          acc += input[i]; n++;
+          phase += step;
+          if (phase < 1) continue;
+          phase -= 1;
+          var v = acc / n; acc = 0; n = 0;
+          sum += v * v;
+          chunk[count++] = PN.muEncode(v);
+          if (count < chunk.length) continue;
+          var bin = '';
+          for (var k = 0; k < chunk.length; k++) bin += String.fromCharCode(chunk[k]);
+          PN.emit('OnVoiceChunk', Math.sqrt(sum / chunk.length).toFixed(4) + '\n' + btoa(bin));
+          count = 0; sum = 0;
+        }
+      };
+      src.connect(proc);
+      proc.connect(mute);
+      mute.connect(ctx.destination);
+      V.nodes = [src, proc, mute];
+    }).catch(function (err) {
+      V.pending = false;
+      console.warn('Chat vocal : micro refusé', err);
+    });
+  },
+
+  PeerNet_VoiceStop: function () {
+    var V = PN.voice;
+    if (!V) return;
+    V.wanted = false;
+    if (V.nodes) { V.nodes.forEach(function (nd) { try { nd.disconnect(); } catch (e) {} }); V.nodes = null; }
+    if (V.stream) { V.stream.getTracks().forEach(function (t) { t.stop(); }); V.stream = null; }
+    for (var id in V.players) { try { V.players[id].gain.disconnect(); } catch (e) {} }
+    V.players = {};
+  },
+
+  PeerNet_VoicePlay: function (idPtr, dataPtr) {
+    var V = PN.voice || (PN.voice = { players: {} });
+    var id = UTF8ToString(idPtr), bin;
+    try { bin = atob(UTF8ToString(dataPtr)); } catch (e) { return; }
+    var ctx = PN.voiceContext();
+    var p = V.players[id];
+    if (!p) {
+      var g = ctx.createGain();
+      g.gain.value = 0;
+      g.connect(ctx.destination);
+      p = V.players[id] = { gain: g, next: 0 };
+    }
+    var buf = ctx.createBuffer(1, bin.length, 8000);
+    var data = buf.getChannelData(0);
+    for (var i = 0; i < bin.length; i++) data[i] = PN.muDecode(bin.charCodeAt(i));
+    var now = ctx.currentTime;
+    // Lecture continue ; trop de retard (ou un trou) : on repart avec 120 ms d'avance.
+    if (p.next < now + 0.02 || p.next > now + 0.5) p.next = now + 0.12;
+    var node = ctx.createBufferSource();
+    node.buffer = buf;
+    node.connect(p.gain);
+    node.start(p.next);
+    p.next += buf.duration;
+  },
+
+  PeerNet_VoiceGain: function (idPtr, gain) {
+    var V = PN.voice;
+    var p = V && V.players[UTF8ToString(idPtr)];
+    if (p) p.gain.gain.setTargetAtTime(gain, PN.voiceContext().currentTime, 0.05);
+  },
+
+  PeerNet_VoiceRemove: function (idPtr) {
+    var V = PN.voice;
+    var id = UTF8ToString(idPtr);
+    if (!V || !V.players[id]) return;
+    try { V.players[id].gain.disconnect(); } catch (e) {}
+    delete V.players[id];
   },
 
   PeerNet_CopyText: function (textPtr) {

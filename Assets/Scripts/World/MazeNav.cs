@@ -434,6 +434,35 @@ public class MazeNav
         return fallback;
     }
 
+    // V0.8.4 : point praticable de la zone (à l'écart des murs) entre 'minDistance' et 'maxDistance' mètres de 'from' (à plat),
+    // tiré directement dans cet anneau ; -1 si aucun ne convient. RandomNode tire dans toute la grille : un anneau étroit n'y
+    // représente que quelques millièmes des points, et, faute d'en trouver un, il rend un point n'importe où dans la zone.
+    public int RingNode(int zone, System.Random rnd, Vector3 from, float minDistance, float maxDistance, System.Func<Vector3, bool> filter = null)
+    {
+        if (height == null || maxDistance < minDistance) return -1;
+        float min2 = minDistance * minDistance, max2 = maxDistance * maxDistance;
+        for (int attempt = 0; attempt < 600; attempt++)
+        {
+            // Uniforme sur la surface de l'anneau.
+            float angle = (float)rnd.NextDouble() * Mathf.PI * 2f;
+            float radius = Mathf.Sqrt(Mathf.Lerp(min2, max2, (float)rnd.NextDouble()));
+            int cx = Mathf.FloorToInt((from.x + Mathf.Cos(angle) * radius - origin.x) / Step);
+            int cz = Mathf.FloorToInt((from.z + Mathf.Sin(angle) * radius - origin.z) / Step);
+            if (cx < 0 || cz < 0 || cx >= nx || cz >= nz || zoneOf[Cell(cx, cz)] != zone) continue;
+            // Plusieurs sols possibles dans la colonne (étages) : l'un d'eux au hasard.
+            int first = rnd.Next(MaxLayers);
+            for (int k = 0; k < MaxLayers; k++)
+            {
+                int n = Cell(cx, cz) * MaxLayers + (first + k) % MaxLayers;
+                if (!Walkable(n) || !Clear(n) || (mainRegion != null && region[n] != mainRegion[zone])) continue;
+                Vector3 q = Position(n);
+                if (filter != null && !filter(q)) continue;
+                return n;
+            }
+        }
+        return -1;
+    }
+
     // ================= Chemins (A*) =================
 
     float[] gScore;

@@ -198,6 +198,9 @@ public partial class GameSession
         net.ToHost("XM");
     }
 
+    // V0.8.5 (14) : hauteur de Simple_Bouton pour la flèche de gauche (diminuée).
+    const float SimpleButtonLeftPitch = 0.8f;
+
     // Son d'un glyphe, coupé au bout de 1,5 seconde.
     // V0.7.7 (Note 03) : les sons qui émanent du Pompon ou du Tableau de Bord sont 50 % moins forts (volumes déjà divisés par
     // deux ci-dessous) et laissent un effet planant de réverbération à leur fin.
@@ -294,14 +297,22 @@ public partial class GameSession
             case "XA" when host:
                 if (f.Length >= 2 && controlPowered && controlUnlocked)
                 {
-                    controlZone = Mathf.Clamp(controlZone + (NetworkGame.I(f[1]) < 0 ? -1 : 1), 1, ControlScreen.MaxZone);
-                    net.ToAll("XZ|" + controlZone);
+                    int dir = NetworkGame.I(f[1]) < 0 ? -1 : 1;
+                    controlZone = Mathf.Clamp(controlZone + dir, 1, ControlScreen.MaxZone);
+                    // V0.8.5 : la flèche appuyée suit, pour son son (Simple_Bouton).
+                    net.ToAll("XZ|" + controlZone + "|" + dir);
                     BroadcastState();
                 }
                 return true;
             case "XZ":
                 if (f.Length >= 2) controlZone = Mathf.Clamp(NetworkGame.I(f[1]), 1, ControlScreen.MaxZone);
-                if (InControlRoom(ListenerPosition)) GameAudio.Play2DReverb("tick", 0.25f);
+                // V0.8.5 (14) : Simple_Bouton (avant : un tic), entendu par les joueurs de la Control Room, spatialisé, depuis la flèche
+                // appuyée ; plus grave pour la flèche de gauche.
+                if (InControlRoom(ListenerPosition) && ControlScreen.Current != null)
+                {
+                    bool left = f.Length >= 3 && NetworkGame.I(f[2]) < 0;
+                    GameAudio.Play3D("simple_bouton", ControlScreen.Current.ArrowPosition(left), 1f, 15f, 0f, left ? SimpleButtonLeftPitch : 1f);
+                }
                 RefreshControlScreen();
                 return true;
             case "XM" when host:

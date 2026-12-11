@@ -82,7 +82,11 @@ public static partial class ControlWing
         // deux bancs côte à côte (avant : un seul).
         float mid = (x0 + 3.9f + zLiftA) * 0.5f;
         foreach (float s in new[] { -1f, 1f }) Bench(wing, new Vector3(mid + s * BenchSpacing * 0.5f, 0f, zn - 0.5f), 180f, box);
+        // V0.8.2 (Note 08) : l'affiche Affiche_Attention au-dessus des bancs (un peu plus loin du mur que les taches noires).
+        Poster(wing, TableauxArt.AfficheAttention, new Vector3(mid, AttentionPosterY, zn), Vector3.back, AttentionPosterHeight, 0.02f);
     }
+
+    const float AttentionPosterY = 2.05f, AttentionPosterHeight = 0.95f;
 
     const float BenchSpacing = 2f;
 

@@ -16,11 +16,12 @@ public static partial class ControlWing
 {
     // ---------- Ascenseur ----------
 
-    static void BuildLift(Transform parent, System.Action<Vector3, Vector3> box, float zn)
+    // V0.8.2 : 'liftX' (le même ascenseur sert aussi au Bureau SYM) ; renvoie le boîtier de la cabine (objet interactif).
+    static LiftBox BuildLift(Transform parent, System.Action<Vector3, Vector3> box, float zn, float liftX, int liftId)
     {
         var lift = new GameObject("Ascenseur").transform;
         lift.SetParent(parent, false);
-        float x = LiftX, w = LiftWidth * 0.5f, z0 = zn, z1 = zn + LiftDepth, h = LiftHeight;
+        float x = liftX, w = LiftWidth * 0.5f, z0 = zn, z1 = zn + LiftDepth, h = LiftHeight;
         Material walls = GameArt.Lit("AscenseurTole", Color.white, LiftWallTexture(), 0.25f);
         Material grill = GameArt.Lit("AscenseurGrille", Color.white, GrillTexture(), 0.4f);
         Material dark = GameArt.Lit("AscenseurCadreNoir", new Color(0.05f, 0.05f, 0.05f), null, 0.45f);
@@ -75,9 +76,14 @@ public static partial class ControlWing
         ScissorGate(lift, new Vector3(x - o + gateW + 0.024f, 0f, z0 + 0.06f), gateW, LiftDoorHeight - 0.02f);
         box(new Vector3(x - o + gateW + 0.012f, LiftDoorHeight * 0.5f, z0 + 0.06f), new Vector3(gateW * 2f + 0.024f, LiftDoorHeight, 0.08f));
 
-        // Boîtiers électriques : dans la cabine (à la place du panneau de commande arraché) et sur le palier, à droite de l'entrée.
-        WallModel("BoitierAscenseur", lift, new Vector3(x + w, 1.25f, z0 + 0.7f), Vector3.left, 0.55f, Quaternion.identity);
-        WallModel("BoitierAscenseur", lift, new Vector3(x + o + 0.55f, 1.3f, z0), Vector3.back, 0.45f, Quaternion.identity);
+        // Boîtier électrique dans la cabine (à la place du panneau de commande arraché).
+        // V0.8.2 (17.3) : objet interactif (ascenseur désactivé : un son ; activé : téléportation).
+        var cabinBox = WallModel("BoitierAscenseur", lift, new Vector3(x + w, 1.25f, z0 + 0.7f), Vector3.left, 0.55f, Quaternion.identity);
+        var liftBox = LiftBox.Create(cabinBox, lift, new Vector3(x + w, 1.25f, z0 + 0.7f), Vector3.left, liftId, new Vector3(x - 0.15f, 0.95f, (z0 + z1) * 0.5f));
+        // V0.8.2 : sur le palier, à droite de l'entrée, plus de boîtier : une aération (celle de la Control Room) au Vestiaire, rien au
+        // Bureau SYM.
+        if (liftId != LiftBox.Sym)
+            WallModel("Decor/Ventilation", lift, new Vector3(x + o + VentFromOpening, VentHeight, z0), Vector3.back, VentSize, Quaternion.identity);
         // Diode grillagée, éteinte, au-dessus de l'entrée (son socle contre le mur).
         WallModel("DiodeAscenseur", lift, new Vector3(x, LiftDoorHeight + 0.32f, z0), Vector3.back, 0.34f, Quaternion.Euler(-90f, 0f, 0f));
 
@@ -99,9 +105,12 @@ public static partial class ControlWing
         bulb.intensity = 1.2f;
         bulb.shadows = LightShadows.None;
         bulb.gameObject.AddComponent<FranticBlink>().Init(globe.GetComponent<Renderer>(), lampOn, lampOff);
+        return liftBox;
     }
 
     const float GateClosed = 0.2f, FrameDepth = 0.04f;
+    // Aération du palier du Vestiaire : distance du bord de l'entrée à son centre, hauteur de son centre, plus grande dimension.
+    const float VentFromOpening = 0.6f, VentHeight = 1.4f, VentSize = 0.6f;
     // Casier du Bureau : centre à 1,65 m du mur de la porte (sa porte poussée n'y arrive pas) ; porte du milieu entrouverte de 25°.
     const float OfficeLockerX = 1.65f;
     static readonly float[] OfficeLockerAjar = { 0f, 25f, 0f };
@@ -178,6 +187,7 @@ public static partial class ControlWing
     {
         var office = new GameObject("BureauLIV").transform;
         office.SetParent(parent, false);
+        NoticeSpot = null;
         float x0 = VestEast + 0.3f, x1 = WingEast, z = VestiaireZ, hw = OfficeWidth * 0.5f, h = VestHeight;
         float zs = z - hw, zn = z + hw, cx = (x0 + x1) * 0.5f;
         Material wallMat = GameArt.Lit("BureauBetonGris", new Color(0.44f, 0.44f, 0.43f), GameArt.Noise("concrete", 128, 0.8f, 0.25f, 31), 0.1f);
@@ -242,17 +252,7 @@ public static partial class ControlWing
             box(b.center, b.size);
             deskBounds = b;
         }
-        Material wood = GameArt.Lit("BureauBois", new Color(0.32f, 0.2f, 0.11f), GameArt.Noise("wood", 128, 0.7f, 0.25f, 3), 0.3f);
-        Material metal = GameArt.Lit("BureauMetal", new Color(0.36f, 0.39f, 0.38f), null, 0.5f);
-        var chair = new GameObject("Chaise").transform;
-        chair.SetParent(office, false);
-        chair.localPosition = new Vector3(dx + 1f, 0f, z - 0.1f);
-        chair.localRotation = Quaternion.Euler(0f, -110f, 0f);
-        Deco(chair, new Vector3(0f, 0.45f, 0f), new Vector3(0.45f, 0.05f, 0.45f), wood);
-        Deco(chair, new Vector3(0f, 0.75f, -0.2f), new Vector3(0.45f, 0.55f, 0.04f), wood);
-        foreach (float sx in new[] { -1f, 1f })
-            foreach (float sz in new[] { -1f, 1f })
-                Deco(chair, new Vector3(sx * 0.19f, 0.22f, sz * 0.19f), new Vector3(0.04f, 0.45f, 0.04f), metal);
+        var chair = BuildChair(office, new Vector3(dx + 1f, 0f, z - 0.1f), -110f);
         // Casier à trois portes (celui du Vestiaire, en décor : portes fixes, celle du milieu entrouverte) contre le mur nord, son dos
         // juste devant la plinthe (avant : un classeur fait de deux cubes).
         Lockers.Build(office, new Vector3(x0 + OfficeLockerX, 0f, zn - 0.12f - 0.01f - Lockers.Depth), Vector3.back, box, -1, OfficeLockerAjar);
@@ -320,6 +320,14 @@ public static partial class ControlWing
             Vector3 toChair = chair.localPosition - frameAt;
             toChair.y = 0f;
             PhotoFrame(office, frameAt, toChair);
+            // V0.8.2 (Note 07) : la Notice LIV, posée par l'hôte au début de la partie au milieu du bureau, lisible depuis la chaise, tournée
+            // de 20° vers la droite.
+            NoticeSpot = new GameObject("NoticeLIV").transform;
+            NoticeSpot.SetParent(office, false);
+            NoticeSpot.localPosition = new Vector3(deskBounds.center.x + NoticeFromCenter.x, top, deskBounds.center.z + NoticeFromCenter.y);
+            Vector3 toReader = chair.localPosition - NoticeSpot.localPosition;
+            toReader.y = 0f;
+            NoticeSpot.localRotation = Quaternion.LookRotation(toReader) * Quaternion.Euler(0f, NoticeTurn, 0f);
             float bz = deskBounds.min.z + 0.1f;
             for (int k = 0; k < DeskBells.Length; k++)
             {
@@ -349,8 +357,29 @@ public static partial class ControlWing
     // Bureau_LIV_04 entre elle et le portrait).
     const float OfficeCommodeSize = 1.4f;
     public static Transform CommodeTop { get; private set; }
+    // V0.8.2 (Note 07) : emplacement de la Notice LIV sur le bureau (son avant vers le lecteur).
+    public static Transform NoticeSpot { get; private set; }
+    static readonly Vector2 NoticeFromCenter = new Vector2(0.08f, 0.05f);
+    const float NoticeTurn = 20f;
     // Ampoule du Bureau (son du verre brisé).
     public static Transform OfficeBulb { get; private set; }
+
+    // Chaise du Bureau L.I.V. (assise et dossier en bois, pieds en métal) ; V0.8.5 : la même au Bureau SYM.
+    static Transform BuildChair(Transform office, Vector3 position, float yaw)
+    {
+        Material wood = GameArt.Lit("BureauBois", new Color(0.32f, 0.2f, 0.11f), GameArt.Noise("wood", 128, 0.7f, 0.25f, 3), 0.3f);
+        Material metal = GameArt.Lit("BureauMetal", new Color(0.36f, 0.39f, 0.38f), null, 0.5f);
+        var chair = new GameObject("Chaise").transform;
+        chair.SetParent(office, false);
+        chair.localPosition = position;
+        chair.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        Deco(chair, new Vector3(0f, 0.45f, 0f), new Vector3(0.45f, 0.05f, 0.45f), wood);
+        Deco(chair, new Vector3(0f, 0.75f, -0.2f), new Vector3(0.45f, 0.55f, 0.04f), wood);
+        foreach (float sx in new[] { -1f, 1f })
+            foreach (float sz in new[] { -1f, 1f })
+                Deco(chair, new Vector3(sx * 0.19f, 0.22f, sz * 0.19f), new Vector3(0.04f, 0.45f, 0.04f), metal);
+        return chair;
+    }
 
     static Bounds BuildCommode(Transform office, float x1, float zn, System.Action<Vector3, Vector3> box)
     {
@@ -377,14 +406,15 @@ public static partial class ControlWing
         image == null ? max : Mathf.Min(max, Mathf.Max(0.2f, width) / ImageAspects.Of(image));
 
     // Porte-photo noir (Meshy, sinon en primitives) sur son chevalet, la photo de L.I.V. dans le cadre, face à 'facing'.
+    // V0.8.6 (19, Note 02) : 'image' : une autre photo (celle d'Anastasia, au Bureau SYM).
     const float PhotoFrameHeight = 0.26f;
-    static void PhotoFrame(Transform parent, Vector3 foot, Vector3 facing)
+    static Transform PhotoFrame(Transform parent, Vector3 foot, Vector3 facing, Texture2D image = null)
     {
         var pivot = new GameObject("PortePhoto").transform;
         pivot.SetParent(parent, false);
         pivot.localPosition = foot;
         pivot.localRotation = Quaternion.LookRotation(facing.sqrMagnitude > 1e-4f ? facing.normalized : Vector3.right);
-        Texture2D photo = TableauxArt.PhotoLiv;
+        Texture2D photo = image != null ? image : TableauxArt.PhotoLiv;
         var model = GameArt.SpawnModel("PortePhoto", pivot, PhotoFrameHeight);
         Vector3 center;
         float w, h, lean;
@@ -414,19 +444,20 @@ public static partial class ControlWing
             Deco(front, new Vector3(0f, fh * 0.5f, -0.012f), new Vector3(fw, fh, 0.004f), black);
             var leg = Deco(pivot, new Vector3(0f, fh * 0.4f, -0.05f), new Vector3(0.02f, fh * 0.8f, 0.01f), black);
             leg.transform.localRotation = Quaternion.Euler(22f, 0f, 0f);
-            if (photo == null) return;
-            var q = GameArt.Prim(PrimitiveType.Quad, front, new Vector3(0f, fh * 0.5f, 0.0115f), new Vector3(fw - 2f * border, fh - 2f * border, 1f), GameArt.Lit("PhotoLIV", Color.white, photo, 0.3f));
+            if (photo == null) return pivot;
+            var q = GameArt.Prim(PrimitiveType.Quad, front, new Vector3(0f, fh * 0.5f, 0.0115f), new Vector3(fw - 2f * border, fh - 2f * border, 1f), GameArt.Lit("Photo" + photo.name, Color.white, photo, 0.3f));
             q.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             foreach (var c in q.GetComponentsInChildren<Collider>()) Object.Destroy(c);
-            return;
+            return pivot;
         }
-        if (photo == null) return;
-        var quad = GameArt.Prim(PrimitiveType.Quad, pivot, center, new Vector3(w, h, 1f), GameArt.Lit("PhotoLIV", Color.white, photo, 0.3f));
-        quad.name = "PhotoLIV";
+        if (photo == null) return pivot;
+        var quad = GameArt.Prim(PrimitiveType.Quad, pivot, center, new Vector3(w, h, 1f), GameArt.Lit("Photo" + photo.name, Color.white, photo, 0.3f));
+        quad.name = "Photo" + photo.name;
         // Face visible vers 'facing' (+z du support), penchée en arrière comme le cadre.
         quad.transform.localRotation = Quaternion.Euler(lean, 180f, 0f);
         foreach (var c in quad.GetComponentsInChildren<Collider>()) Object.Destroy(c);
         quad.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return pivot;
     }
 
     // Porte-photo Meshy (façade vers +z, penché en arrière de 15,5°, chevalet derrière) : son ouverture, mesurée sur le modèle
@@ -637,15 +668,44 @@ public static partial class ControlWing
     {
         if (costumeRoot == null) return;
         float zn = VestiaireZ + VestWidth * 0.5f;
-        Vector3 start = new Vector3(LiftX + 0.15f, 0f, zn - 0.35f);
         end.z += 0.55f;
-        Vector3 bend = (start + end) * 0.5f + new Vector3(((float)rnd.NextDouble() - 0.5f) * 2.4f, 0f, 0f);
+        // V0.8.5 (Note 04) : la traînée part du centre du sol de l'ascenseur et sort par son entrée.
+        trail = BloodPath(costumeRoot, LiftFloorCenter(LiftX, zn), end, rnd, LiftDoorway(LiftX, zn));
+    }
+
+    // V0.8.5 (Note 04) : centre du sol de la cabine d'un ascenseur (entrée en 'liftX' sur le mur 'zn') et un point juste devant son
+    // entrée, dans la pièce.
+    static Vector3 LiftFloorCenter(float liftX, float zn) => new Vector3(liftX, 0f, zn + LiftDepth * 0.5f);
+    static Vector3 LiftDoorway(float liftX, float zn) => new Vector3(liftX, 0f, zn - 0.35f);
+
+    // Gouttes de sang de 'start' à 'end' (repère de 'parent', au sol) en une courbe douce, une flaque au bout. V0.8.5 : aussi au
+    // Bureau SYM. V0.8.5 (Note 04) : 'via' (facultatif) : la traînée va d'abord tout droit de 'start' à 'via' (de la cabine de
+    // l'ascenseur à son entrée), puis en courbe jusqu'à 'end'.
+    static Transform BloodPath(Transform parent, Vector3 start, Vector3 end, System.Random rnd, Vector3? via = null)
+    {
+        Vector3 from = via ?? start;
+        Vector3 bend = (from + end) * 0.5f + new Vector3(((float)rnd.NextDouble() - 0.5f) * 2.4f, 0f, 0f);
         var mesh = new MeshBuilder();
         const float lift = 0.012f;
-        Vector3 Point(float t) => (1f - t) * (1f - t) * start + 2f * (1f - t) * t * bend + t * t * end;
-        float length = 0f;
-        Vector3 prev = start;
-        for (int k = 1; k <= 40; k++) { Vector3 p = Point(k / 40f); length += Vector3.Distance(prev, p); prev = p; }
+        // Tracé en ligne brisée (le segment droit puis la courbe), parcouru à vitesse constante.
+        var path = new System.Collections.Generic.List<Vector3>();
+        if (via.HasValue) for (int k = 0; k < 10; k++) path.Add(Vector3.Lerp(start, from, k / 10f));
+        for (int k = 0; k <= 40; k++)
+        {
+            float u = k / 40f;
+            path.Add((1f - u) * (1f - u) * from + 2f * (1f - u) * u * bend + u * u * end);
+        }
+        var along = new float[path.Count];
+        for (int k = 1; k < path.Count; k++) along[k] = along[k - 1] + Vector3.Distance(path[k - 1], path[k]);
+        float length = along[path.Count - 1];
+        Vector3 Point(float t)
+        {
+            float d = Mathf.Clamp01(t) * length;
+            int k = 1;
+            while (k < path.Count - 1 && along[k] < d) k++;
+            float seg = along[k] - along[k - 1];
+            return Vector3.Lerp(path[k - 1], path[k], seg > 1e-5f ? (d - along[k - 1]) / seg : 0f);
+        }
         int steps = Mathf.Max(6, Mathf.RoundToInt(length / 0.2f));
         for (int k = 0; k <= steps; k++)
         {
@@ -669,9 +729,9 @@ public static partial class ControlWing
         }
         Decal(mesh, end + Vector3.up * (lift + 0.002f), Vector3.forward, 0.75f, 1);
         var mat = new Material(Shader.Find("Sprites/Default")) { name = "PisteDeSang", mainTexture = BloodMarks.Atlas, color = TrailBlood };
-        var go = GameArt.MeshObject("PisteDeSang", costumeRoot, mesh.Build("PisteDeSang"), mat);
+        var go = GameArt.MeshObject("PisteDeSang", parent, mesh.Build("PisteDeSang"), mat);
         go.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        trail = go.transform;
+        return go.transform;
     }
 
     static void Decal(MeshBuilder mesh, Vector3 c, Vector3 forward, float size, int cell)

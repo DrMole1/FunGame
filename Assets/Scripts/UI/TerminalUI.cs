@@ -109,6 +109,8 @@ public class TerminalUI : MonoBehaviour
 
     // V0.8 (17.3) : Terminal du Hub 0. Rien à acheter : seul son message, écrit en noir, sur l'écran habituel du Terminal.
     // Ouvert sans passer par l'hôte (aucun achat possible, rien à réserver).
+    // V0.8.2 (Note 03) : le message s'affiche en haut de l'écran, sans "Faire ECHAP pour quitter", et sans zone de saisie : on ne
+    // peut rien y écrire.
     const string MuteMessage = "Ce n'est pas personnel. Pour gagner la partie, il faut parfois sacrifier ses propres pièces. Aussi utiles soient-elles.";
     bool mute;
     Color normalText;
@@ -122,10 +124,10 @@ public class TerminalUI : MonoBehaviour
         typing = afterTyping = "";
         lines.Clear();
         output.text = "";
-        Type(Loc.T(MuteMessage) + Quit, "");
+        Type(Loc.T(MuteMessage), "");
         panel.SetActive(true);
         OrbitCamera.LockCursor(false);
-        Focus();
+        if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
     }
 
     void SetMute(bool on)
@@ -135,6 +137,8 @@ public class TerminalUI : MonoBehaviour
         output.color = on ? Color.black : normalText;
         crtGhost.effectColor = on ? new Color(0f, 0f, 0f, 0.18f) : new Color(0.45f, 1f, 0.5f, 0.22f);
         input.textComponent.color = on ? Color.black : new Color(0.6f, 1f, 0.6f);
+        input.gameObject.SetActive(!on);
+        output.alignment = on ? TextAnchor.UpperLeft : TextAnchor.LowerLeft;
     }
 
     public void Open()
@@ -237,7 +241,7 @@ public class TerminalUI : MonoBehaviour
         if (!lower.StartsWith("/"))
         {
             // Hub 0 : rien à vendre, le message revient.
-            if (mute) Print(Loc.T(MuteMessage) + Quit);
+            if (mute) return;
             else Buy(lower);
             return;
         }
@@ -292,6 +296,11 @@ public class TerminalUI : MonoBehaviour
         else if (lower == "/fps")
         {
             Print(Loc.T(FpsDisplay.Toggle() ? "Indications de performance affichées." : "Indications de performance cachées.") + Quit);
+        }
+        // V0.8.1 : rapports d'erreurs des autres joueurs, chez l'hôte, sous les indications de /fps.
+        else if (lower == "/dev" && session.IsHost)
+        {
+            Print(Loc.T(DevDisplay.Toggle() ? "Rapports d'erreurs affichés." : "Rapports d'erreurs cachés.") + Quit);
         }
         else if (System.Text.RegularExpressions.Regex.IsMatch(lower, @"^/pseudo\s+(on|off)$"))
         {

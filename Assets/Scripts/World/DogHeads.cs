@@ -71,6 +71,38 @@ public static class DogHeads
         r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
     }
 
+    public static int Count
+    {
+        get
+        {
+            if (variants == null) Load();
+            return variants.Count;
+        }
+    }
+
+    // V0.8.5 (18, Note 06) : la tête 'index' (une par skin), droite, la base de son cou centrée en 'neck' (repère de 'parent'), le museau
+    // vers l'avant (+Z) ; 'size' : sa hauteur. Le repère renvoyé est celui de la tête (null s'il n'y en a pas).
+    public static Transform SpawnVariant(Transform parent, Vector3 neck, Quaternion rotation, float size, int index)
+    {
+        if (variants == null) Load();
+        if (variants.Count == 0) return null;
+        Variant v = variants[((index % variants.Count) + variants.Count) % variants.Count];
+        var go = new GameObject("TeteDeChien");
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = neck;
+        go.transform.localRotation = rotation;
+        go.transform.localScale = Vector3.one * size;
+        var model = new GameObject("Tete");
+        model.transform.SetParent(go.transform, false);
+        model.transform.localPosition = new Vector3(-v.neck.x, 0f, -v.neck.y);
+        model.AddComponent<MeshFilter>().sharedMesh = v.mesh;
+        var r = model.AddComponent<MeshRenderer>();
+        r.sharedMaterial = v.material;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+        return go.transform;
+    }
+
     // V0.7.21 (Note 05) : tête de chien posée sur un mannequin, pour chaque skin : la base de son cou (mesurée sur le modèle) sur le
     // cou du mannequin ('neck', repère de 'parent'), le museau vers +Z ; elle est assez grande pour que la tête du mannequin (la boîte
     // 'head', relative à 'neck') tienne tout entière dedans : rien du mannequin ne ressort plus de la tête (avant, la tête était

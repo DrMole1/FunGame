@@ -190,7 +190,9 @@ public static partial class ControlWing
         WallNeon(root, new Vector3(0f, DoorHeight + 1.2f, n), Vector3.back);
         WallNeon(root, new Vector3(hw, DoorHeight + 1.2f, VestiaireZ), Vector3.left);
         // V0.7.7 (Note 07) : la Tête-De-Cloche inanimée, assise contre le mur ouest (en face du Vestiaire).
-        SeatedTete.Build(root, new Vector3(-hw, 0f, VestiaireZ), Vector3.right, Box);
+        // V0.8.3 (Note 04) : à sa place, Baba Yaga allongée au sol, la tête penchée sur le côté (repli : la Tête-De-Cloche assise).
+        if (!LyingBaba.Build(root, new Vector3(-hw, 0f, VestiaireZ), Vector3.right, Box))
+            SeatedTete.Build(root, new Vector3(-hw, 0f, VestiaireZ), Vector3.right, Box);
         // V0.7.7 : un second jeu de casiers, contre le mur ouest, au nord de la Tête-De-Cloche (sous un bloc de ventilation).
         // V0.7.8 : salle réduite à 12 x 18 m : casiers entre le moteur-pompe et la Tête-De-Cloche.
         Lockers.Build(root, new Vector3(-hw + Lockers.Depth + 0.02f, 0f, ControlDecor.WestLockersZ(n)), Vector3.right, Box, 1);
@@ -294,10 +296,12 @@ public static partial class ControlWing
         if (!BuildRacks(wing, x0, x1, zs, box)) BuildWardrobe(wing, x0 + 0.8f, x1 - 0.8f, zs + 0.38f);
         // V0.7.7 (Note 08) : casiers en métal contre le mur nord, entre la porte et l'Ascenseur.
         Lockers.Build(wing, new Vector3(x0 + 2.4f, 0f, zn - Lockers.Depth - 0.02f), Vector3.back, box);
-        BuildLift(wing, box, zn);
+        BuildLift(wing, box, zn, LiftX, LiftBox.Vestiaire);
         // V0.7.25 (Note 06) : plinthes, tuyaux au plafond, taches sur les murs, vieux bancs.
         DressVestiaire(wing, x0, x1, z, hw, h, la, lb, box);
         BuildOffice(wing, box);
+        // V0.8.2 (17.3) : le Bureau SYM, à l'écart (on y tombe depuis la boîte de Rasput du Hub 0 ; son ascenseur mène à celui du Vestiaire).
+        BuildSymOffice(root, box);
     }
 
     // Tube de néon blanc froid sous sa réglette, et sa lumière.
@@ -795,6 +799,28 @@ public class LivDoor : Interactable
         go.transform.SetParent(parent, false);
         go.transform.localPosition = hinge;
         var door = go.AddComponent<LivDoor>();
+        SignCharSize = BuildLeaf(go.transform, width, height, "L.I.V.");
+        Current = door;
+        door.SetPushed(GameSession.LivDoorPushed, false);
+        return door;
+    }
+
+    // V0.8.2 (17.3) : porte du Bureau SYM, identique à celle du Bureau L.I.V. mais fermée, "SYM" sur l'écriteau (côté 'yaw' + 180°,
+    // à l'extérieur du Bureau). Simple décor : ni objet interactif, ni état partagé.
+    public static GameObject CreateClosed(Transform parent, Vector3 hinge, float yaw, float width, float height, string label)
+    {
+        var go = new GameObject("Porte" + label);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = hinge;
+        go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        BuildLeaf(go.transform, width, height, label);
+        return go;
+    }
+
+    // Battant, fenêtre, poignées et écriteau ocre ; renvoie la taille de caractère du texte de l'écriteau.
+    static float BuildLeaf(Transform door, float width, float height, string signText)
+    {
+        var go = door.gameObject;
         Material wood = GameArt.Lit("PorteBureauBoisOrange", new Color(0.62f, 0.34f, 0.15f), GameArt.Noise("wood", 128, 0.78f, 0.22f, 13), 0.35f);
         Material metal = GameArt.Lit("PoigneeLaiton", new Color(0.7f, 0.56f, 0.3f), null, 0.8f);
         Material black = GameArt.Lit("CadreFenetrePorte", new Color(0.03f, 0.03f, 0.03f), null, 0.3f);
@@ -828,15 +854,12 @@ public class LivDoor : Interactable
             text.GetComponent<MeshRenderer>().sharedMaterial = ProtocolBoard.HandMaterial;
         }
         text.fontSize = 64;
-        text.text = "L.I.V.";
+        text.text = signText;
         // Plus petit, et toujours dans l'écriteau : la taille est mesurée sur le texte lui-même (police manuscrite, ou celle de
         // secours), puis ramenée à l'intérieur de l'écriteau, marge et légère inclinaison comprises.
         text.characterSize = FitCharSize(text, SignWidth * SignFill, SignHeight * SignFill, SignTilt);
-        SignCharSize = text.characterSize;
         text.transform.localRotation = Quaternion.Euler(0f, 0f, SignTilt);
-        Current = door;
-        door.SetPushed(GameSession.LivDoorPushed, false);
-        return door;
+        return text.characterSize;
     }
 
     static void Part(Transform parent, Vector3 pos, Vector3 size, Material mat)

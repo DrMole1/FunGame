@@ -31,6 +31,9 @@ public partial class GameSession
     // Nombre d'Os du Sac à Os du joueur local (état envoyé aux autres joueurs).
     public static int LocalBagBones { get; private set; }
 
+    // V0.8.5 (7.16) : un joueur qui a déjà un Sac à Os ne peut pas en ramasser un second (pas interactif, pas de contour).
+    public bool HasBoneBag => !status.Dead && BoneBagSlot() >= 0;
+
     // Case du Sac à Os dans l'inventaire (-1 : aucun) et nombre d'Os qu'il contient.
     int BoneBagSlot()
     {
@@ -73,7 +76,7 @@ public partial class GameSession
     readonly Dictionary<string, string> collars = new Dictionary<string, string>();
     readonly Dictionary<string, List<Transform>> chains = new Dictionary<string, List<Transform>>();
     Transform chainsRoot;
-    bool hubTwoItemsPlaced;
+    bool hubTwoItemsPlaced, hubFourBagPlaced;
 
     // V0.7.11 (11.3, 11.4) : leviers des remparts actionnés, portes à clé ouvertes (Blockhaus).
     readonly HashSet<int> pulledLevers = new HashSet<int>(), unlockedDoors = new HashSet<int>();
@@ -88,8 +91,9 @@ public partial class GameSession
         foreach (var sh in ShowerHead.All) if (sh != null) sh.SetOn(false);
         ClearV725();
         ClearCollars();
-        hubTwoItemsPlaced = false;
+        hubTwoItemsPlaced = hubFourBagPlaced = false;
         ClearV731();
+        ClearV083();
         OrbitCamera.MetronomeTilt = 0f;
         GameAudio.PeaceMode = false;
     }
@@ -389,7 +393,7 @@ public partial class GameSession
         forward.y = 0f;
         foreach (var e in entities.Values)
         {
-            if (e == null || e.Nightmare || e is TeteDeCloche) continue;
+            if (e == null || e.Nightmare || e is TeteDeCloche || e is BabaYaga) continue;
             Vector3 d = e.transform.position - barker.position;
             d.y = 0f;
             if (d.magnitude > MegaphoneWaveRange || d.sqrMagnitude < 0.01f || Vector3.Angle(forward, d) > MegaphoneWaveAngle) continue;
@@ -419,7 +423,7 @@ public partial class GameSession
             if (ball == null || ball.Speed < SuperBall.FastSpeed) continue;
             foreach (var e in entities.Values)
             {
-                if (e == null || e.Nightmare || e is TeteDeCloche) continue;
+                if (e == null || e.Nightmare || e is TeteDeCloche || e is BabaYaga) continue;
                 Vector3 d = e.transform.position - ball.transform.position;
                 d.y = 0f;
                 if (d.magnitude > Beacon.SuperBallSize * 0.5f + 0.5f) continue;
@@ -430,14 +434,22 @@ public partial class GameSession
         }
         PlaceHubTwoItems();
         PlaceV731Items();
+        PlaceV083Items();
         ReleaseLostLeashes();
     }
 
     // ---------- Sac à Os et Notice du Hub II ----------
 
-    // Hôte : à la génération du Hub II, la Notice et le Sac à Os sont posés au sol (une fois par partie).
+    // Hôte : à la génération du Hub II, la Notice et le Sac à Os sont posés au sol (une fois par partie). V0.8.5 (7.16) : à 2 joueurs
+    // ou plus, un second Sac à Os au Hub IV, près du Bouton Rouge (posé dès que le Hub IV existe et que la partie compte 2 joueurs).
     void PlaceHubTwoItems()
     {
+        if (!hubFourBagPlaced && !worldLoading && net.Roster.Count >= 2 && hubs.Count >= 4 && hubs[3] != null && hubs[3].buttonAnchor != null)
+        {
+            hubFourBagPlaced = true;
+            // De l'autre côté du Bouton Rouge que la Sacoche du Hub IV.
+            PlaceDevice(Beacon.KindOf(Items.BoneBagOf(0)), hubs[3].center + new Vector3(-1.6f, 0f, -0.8f), 160f, "");
+        }
         if (hubTwoItemsPlaced || worldLoading || hubs.Count < 2 || hubs[1] == null || hubs[1].buttonAnchor == null) return;
         hubTwoItemsPlaced = true;
         Vector3 center = hubs[1].center;

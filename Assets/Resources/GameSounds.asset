@@ -15,151 +15,313 @@ MonoBehaviour:
   sounds:
   - key: bark
     clip: {fileID: 8300000, guid: b3ee8067f1084bf47bbfded7c5bb4811, type: 3}
+    envelope: []
   - key: dame_attack
     clip: {fileID: 8300000, guid: 832717bca2d3b3e4c99ff961f684cfb7, type: 3}
+    envelope: []
   - key: dame_kill
     clip: {fileID: 8300000, guid: aee25e98fc81bb2439bb6e6ed547e748, type: 3}
+    envelope: []
   - key: dame_scream
     clip: {fileID: 8300000, guid: 9cd2273074d41944e8545439b4f54fcf, type: 3}
+    envelope: []
   - key: death
     clip: {fileID: 8300000, guid: 8a23b50b30c54f445a13b85493ac5ddf, type: 3}
+    envelope: []
   - key: tour_charge
     clip: {fileID: 8300000, guid: b6a4294699054c24e90b741a0c0f7049, type: 3}
+    envelope: []
   - key: tour_channel
     clip: {fileID: 8300000, guid: d9ecd1e629764b84fa5c6d503a014a9f, type: 3}
+    envelope: []
   - key: tour_kill
     clip: {fileID: 8300000, guid: 416187ac8abea8f4093931f09215a21a, type: 3}
+    envelope: []
   - key: fou_alert
     clip: {fileID: 8300000, guid: e980ff72058bdb84a8b7054d4684795b, type: 3}
+    envelope: []
   - key: fou_attack
     clip: {fileID: 8300000, guid: 5f885b6b57458e24d8434bf53f48dcda, type: 3}
+    envelope: []
   - key: fou_kill
     clip: {fileID: 8300000, guid: 09aa7242114915b49b85c3dc0023af80, type: 3}
+    envelope: []
   - key: roi_laugh
     clip: {fileID: 8300000, guid: 59ffd667f793da04e8379b3858b2021c, type: 3}
+    envelope: []
   - key: roi_flash
     clip: {fileID: 8300000, guid: be98b9ea606e49649a2e6002d7dfae33, type: 3}
+    envelope: []
   - key: roi_chain
     clip: {fileID: 8300000, guid: 735ff69ae4622b74197a0bc2b6aa946f, type: 3}
+    envelope: []
   - key: roi_kill
     clip: {fileID: 8300000, guid: 549775dd26213ec4aad2b9edd7522447, type: 3}
+    envelope: []
   - key: dame_step
     clip: {fileID: 8300000, guid: cfdac046845246e4280bcb08ec9bc236, type: 3}
+    envelope: []
   - key: dame_wail
     clip: {fileID: 8300000, guid: 39eb9e62b88110440b8c423bb3a24fb6, type: 3}
+    envelope: []
   - key: tour_alert
     clip: {fileID: 8300000, guid: 9f577e7d46eb3c342a76b125afdfde23, type: 3}
+    envelope: []
   - key: tour_breath
     clip: {fileID: 8300000, guid: e5429b8043d45e74f82db26b3200834a, type: 3}
+    envelope: []
   - key: roi_slash
     clip: {fileID: 8300000, guid: ba1e9a2d47696e54c91383b4d5ac2140, type: 3}
+    envelope: []
   - key: roi_ambience
     clip: {fileID: 8300000, guid: fd0ed126b8310304188008e5dca2d360, type: 3}
+    envelope: []
   - key: skin
     clip: {fileID: 8300000, guid: b260918a30c627b48849297d4b8a49a2, type: 3}
+    envelope: []
   - key: laser_hit
     clip: {fileID: 8300000, guid: 61fc13ffc6fdd764f9e9add46da7cd6a, type: 3}
+    envelope: []
   - key: pion_cry
     clip: {fileID: 8300000, guid: 1aab6ed8bc8e5d84380482b38b5474e0, type: 3}
+    envelope: []
   - key: pion_attack
     clip: {fileID: 8300000, guid: 63feee5accf1bfa4d80428e210a57e9f, type: 3}
+    envelope: []
   - key: spider_attack
     clip: {fileID: 8300000, guid: 6ec18aede11f34843934f84051fdfd15, type: 3}
+    envelope: []
   - key: spider_kill
     clip: {fileID: 8300000, guid: 0c47433844aa80846a74332a8efebda4, type: 3}
+    envelope: []
   - key: cavalier_gallop
     clip: {fileID: 8300000, guid: 562c0488f1d96294395b664353ccdcc1, type: 3}
+    envelope: []
   - key: cavalier_alert
     clip: {fileID: 8300000, guid: a8f3f8b5fd679294da8f30be0c2f1b07, type: 3}
+    envelope: []
   - key: cavalier_terror
     clip: {fileID: 8300000, guid: 9012b9f35a19bb8478bf2cca277c40ec, type: 3}
+    envelope: []
   - key: cavalier_kill
     clip: {fileID: 8300000, guid: 1a11ab2526d29004189228906c172d8e, type: 3}
+    envelope: []
   - key: cavalier_stomp
     clip: {fileID: 8300000, guid: ef0650f937b2ed04aaf6aa6434c94420, type: 3}
+    envelope: []
   - key: teleporter_ready
     clip: {fileID: 8300000, guid: 4a1c4ab6997b2c24b8f53ab436ba0f5d, type: 3}
+    envelope: []
   - key: round_spawn
     clip: {fileID: 8300000, guid: 85c51d7a10a54b744a14621a378bf70a, type: 3}
+    envelope: []
   - key: ambience_statue
     clip: {fileID: 8300000, guid: 69e44189b000e5648967eff809a414c6, type: 3}
+    envelope: []
   - key: ambience_entrance
     clip: {fileID: 8300000, guid: 71e2bf7ecbeeabd45bd13a24fa0c0965, type: 3}
+    envelope: []
   - key: ambience_opening
     clip: {fileID: 8300000, guid: d078c903ec40eaf40a7913ffa02b73b7, type: 3}
+    envelope: []
   - key: heart_thump
     clip: {fileID: 8300000, guid: bf985b3895aa2ea41a7dd9dad3974595, type: 3}
+    envelope: []
   - key: hub_music
     clip: {fileID: 8300000, guid: 91e33a21e30176444b1f3b305c696ea2, type: 3}
+    envelope: []
   - key: music_echiquier
     clip: {fileID: 8300000, guid: 4f4eb058ade68c24490a33913391bb97, type: 3}
+    envelope: []
   - key: music_chateau
     clip: {fileID: 8300000, guid: d7e51f0d2c02db94d82a62703efba21b, type: 3}
+    envelope: []
   - key: music_blockhaus
     clip: {fileID: 8300000, guid: 8ca946ce15440a84d9582a27c2369259, type: 3}
+    envelope: []
   - key: glyph_sit
     clip: {fileID: 8300000, guid: ca8b5255e837dd2478f890a510a1ca9a, type: 3}
+    envelope: []
   - key: glyph_kennel
     clip: {fileID: 8300000, guid: 556aec340ea02404c93dff2be225f9a9, type: 3}
+    envelope: []
   - key: glyph_bark
     clip: {fileID: 8300000, guid: 661e85908ab2fcb46be6a81dc8a866b2, type: 3}
+    envelope: []
   - key: cloche_ring
     clip: {fileID: 8300000, guid: b7691be12dfc86742a8681ac9d4947ce, type: 3}
+    envelope: []
   - key: bell_deco
     clip: {fileID: 8300000, guid: b7691be12dfc86742a8681ac9d4947ce, type: 3}
+    envelope: []
   - key: tete_bell
     clip: {fileID: 8300000, guid: b7691be12dfc86742a8681ac9d4947ce, type: 3}
+    envelope: []
   - key: tete_kill
     clip: {fileID: 8300000, guid: 4cd27a4de7d9fa448b6b4db50a4ce0cd, type: 3}
+    envelope: []
   - key: tete_vue
     clip: {fileID: 8300000, guid: 347df9f314254d343934215879620454, type: 3}
+    envelope: []
   - key: zipper
     clip: {fileID: 8300000, guid: 50558cb85dad7ad47b01cf331d060f82, type: 3}
+    envelope: []
   - key: tv_bell
     clip: {fileID: 8300000, guid: 5b7d5a98898fa0b4d99626f0a742db99, type: 3}
+    envelope: []
   - key: jeton_break
     clip: {fileID: 8300000, guid: 199d46cefde987e4e906a9ffc2dcbe38, type: 3}
+    envelope: []
   - key: jeton_move
     clip: {fileID: 8300000, guid: 738cbb192417fc04e941e8c0dc35e699, type: 3}
+    envelope: []
   - key: jeton_hit
     clip: {fileID: 8300000, guid: ee880397856f453428501403335e47bb, type: 3}
+    envelope: []
   - key: cassette_fr
     clip: {fileID: 8300000, guid: c851a9f6d19ccfe498b4116108a23863, type: 3}
+    envelope: []
   - key: cassette_en
     clip: {fileID: 8300000, guid: 49bc50169659ffd4a9982730242921ec, type: 3}
+    envelope: []
   - key: phone_ring
     clip: {fileID: 8300000, guid: 440a7351bce568d46b34d331deb0f8fa, type: 3}
+    envelope: []
   - key: pendulum
     clip: {fileID: 8300000, guid: 51921ce7fc25ba84daedb8ca4a98ebe3, type: 3}
+    envelope: []
   - key: explosion
     clip: {fileID: 8300000, guid: c0b0bc11f40768b45b30ee31ac8ef283, type: 3}
+    envelope: []
   - key: locker_open
     clip: {fileID: 8300000, guid: 44a4ea45b10a714448236e4b44f791c1, type: 3}
+    envelope: []
   - key: door_open
     clip: {fileID: 8300000, guid: 9172684ff9e181f4389cd8868309e535, type: 3}
+    envelope: []
   - key: reveil_alarm
     clip: {fileID: 8300000, guid: 93aa25fab056df443a7442667c4f4116, type: 3}
+    envelope: []
   - key: roi_chain_break
     clip: {fileID: 8300000, guid: 804b02ec1fe42d64f8f9d9a770ad0fc1, type: 3}
+    envelope: []
   - key: shotgun
     clip: {fileID: 8300000, guid: 6070a9ae23c75d94585119c4cd507172, type: 3}
+    envelope: []
   - key: gun_draw
     clip: {fileID: 8300000, guid: a8c1adae4b3cb984ea68e5494a8108e8, type: 3}
+    envelope: []
   - key: pion_roll
     clip: {fileID: 8300000, guid: 747f0f40524781742886369b17bc4f98, type: 3}
+    envelope: []
   - key: pion_rally
     clip: {fileID: 8300000, guid: a996a184380cead4f9d30eab9338b077, type: 3}
+    envelope: []
   - key: cloche_wing
     clip: {fileID: 8300000, guid: 21c678842b5efb94ea3921bad7934aa4, type: 3}
+    envelope: []
   - key: cloche_spring
     clip: {fileID: 8300000, guid: 44f00c9ecf802024ab3c950ac357ae8c, type: 3}
+    envelope: []
   - key: cloche_combat
     clip: {fileID: 8300000, guid: 5a99d07dad567df4f8c2aa8222080242, type: 3}
+    envelope: []
   - key: cloche_punch
     clip: {fileID: 8300000, guid: f3d0028073905b74488152e7f7a1a98d, type: 3}
+    envelope: []
   - key: simple_hit
     clip: {fileID: 8300000, guid: d3b74f7d8d75d594a93b684f8398fba9, type: 3}
+    envelope: []
   - key: sacoche
     clip: {fileID: 8300000, guid: 98fd103dcfbc7b0419feebeebb26bd7a, type: 3}
+    envelope: []
   - key: verre_brise
     clip: {fileID: 8300000, guid: 81be529c168c9a2409b59f37ad0e46cb, type: 3}
+    envelope: []
+  - key: boulon
+    clip: {fileID: 8300000, guid: dc40f467fd87fc2409a89d34e2b61db7, type: 3}
+    envelope: []
+  - key: ascenseur_off
+    clip: {fileID: 8300000, guid: a815f13f21fdb8341a2acd68c1ecf625, type: 3}
+    envelope: []
+  - key: ascenseur_on
+    clip: {fileID: 8300000, guid: 2536e052300e3bc449e0e4e9f7707e37, type: 3}
+    envelope: []
+  - key: intro
+    clip: {fileID: 8300000, guid: 2151a64af0d0efc4080c65a47b2e8a68, type: 3}
+    envelope: []
+  - key: baba_tuer
+    clip: {fileID: 8300000, guid: 7a1f01599c4b7034682e064e7dfd25c2, type: 3}
+    envelope: []
+  - key: bouton_rouge
+    clip: {fileID: 8300000, guid: 6da895a21fbe8c149a2f8c461d81c02f, type: 3}
+    envelope: []
+  - key: simple_bouton
+    clip: {fileID: 8300000, guid: b172b848b8a4c294a8a394fa847b662b, type: 3}
+    envelope: []
+  - key: ampoule_clignote
+    clip: {fileID: 8300000, guid: e1a74946b3396f54097a535b280bf201, type: 3}
+    envelope:
+    - 0.7223395
+    - 0.25219303
+    - 0.11649655
+    - 0.5757299
+    - 0.40232137
+    - 0.5379347
+    - 0.45658773
+    - 0.43994197
+    - 0.11115193
+    - 0.070717074
+    - 0.061479077
+    - 1
+    - 0.6447425
+    - 0.12449676
+    - 0.114914395
+    - 0.08382952
+    - 0.31450778
+    - 0.24369456
+    - 0.4760832
+    - 0.39312255
+    - 0.5037858
+    - 0.2774053
+    - 0.11648945
+    - 0.08048128
+    - 0.05973295
+    - 0.051780667
+    - 0.043188076
+    - 0.042249087
+    - 0.035673644
+    - 0.032047562
+    - 0.028703492
+    - 0.024057785
+    - 0.022965327
+    - 0.01940288
+    - 0.018099396
+    - 0.014765662
+    - 0.012685337
+    - 0.011355186
+    - 0.010983199
+    - 0.009933447
+    - 0.00961543
+    - 0.008881441
+    - 0.008044607
+    - 0.005234744
+    - 0.005048383
+    - 0.004696746
+    - 0.0044907643
+    - 0.0039576786
+    - 0.0037229597
+    - 0.0035048246
+    - 0.0032873685
+    - 0.0030706543
+    - 0.002435453
+    - 0.0020101464
+  - key: ambiance_secret
+    clip: {fileID: 8300000, guid: c870353931e7aec4297b0e8e007dda1b, type: 3}
+    envelope: []
+  - key: chute
+    clip: {fileID: 8300000, guid: 0ae6db89359357d4eac76078a7f8066e, type: 3}
+    envelope: []
+  - key: dig
+    clip: {fileID: 8300000, guid: 1b638cf0ab4ef504c96e2c99b73f6a0f, type: 3}
+    envelope: []

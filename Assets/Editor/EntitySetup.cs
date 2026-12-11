@@ -85,6 +85,14 @@ public static class EntitySetup
         AssetDatabase.SaveAssets();
     }
 
+    // V0.8.3 (8.20) : Baba Yaga (Meshy) : marche, course, bond (mise à mort) et respiration (état curieux) ; de la taille de La Dame.
+    [MenuItem("FunGame/Installer Baba Yaga")]
+    public static void SetupBabaYaga()
+    {
+        SetupCreature("BabaYaga", 2.66f, new[] { ("Walk", true), ("Run", true), ("Attack", false), ("Breathe", true) }, "BabaYaga_Rigged.fbx");
+        AssetDatabase.SaveAssets();
+    }
+
     // La Cloche de Combat (V0.7.32) : marche boiteuse 3, course et uppercut.
     public static void SetupClocheCombat() =>
         SetupCreature("ClocheCombat", 1.95f, new[] { ("Walk", true), ("Run", true), ("Attack", false) });

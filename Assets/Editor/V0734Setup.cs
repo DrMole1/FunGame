@@ -13,7 +13,7 @@ public class V0734Setup : AssetPostprocessor
 
     static bool IsWallImage(string path) =>
         path.StartsWith("Assets/Sprite/Bureau_LIV_") || path == "Assets/Sprite/Affiche.png" || path == "Assets/Sprite/LIV.png"
-        || path == "Assets/Sprite/Tableau_Fille.png"
+        || path == "Assets/Sprite/Tableau_Fille.png" || path == "Assets/Sprite/Affiche_Attention.png"
         || path.StartsWith("Assets/Resources/Art/Decor/TextePiotr_");
 
     void OnPreprocessTexture()

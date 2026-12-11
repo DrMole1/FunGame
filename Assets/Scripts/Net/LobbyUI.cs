@@ -183,7 +183,7 @@ public class LobbyUI : MonoBehaviour
         bool loading = LoadingScreen.Visible;
         bool pauseMenus = paused && !ControlsUI.IsOpen && !loading;
         if (pausePanel.activeSelf != pauseMenus) pausePanel.SetActive(pauseMenus);
-        if (pauseMenus) UpdatePauseSkin();
+        if (pauseMenus) { UpdatePauseSkin(); UpdateVoiceRow(); }
         if (hintPanel.activeSelf != pauseMenus) hintPanel.SetActive(pauseMenus);
         if (loading && lobbyPanel.activeSelf) lobbyPanel.SetActive(false);
         bool flagsShown = (lobbyPanel.activeSelf || pauseMenus) && !loading;
@@ -396,6 +396,13 @@ public class LobbyUI : MonoBehaviour
     {
         musicLabels.Add(VolumeRow(p, "Musique", height, seed, step => GameAudio.MusicVolume = Step(GameAudio.MusicVolume, step)));
         sfxLabels.Add(VolumeRow(p, "Effets sonores", height, seed + 2, step => GameAudio.SfxVolume = Step(GameAudio.SfxVolume, step)));
+        // V0.8.3 (6.2, Note 06) : volume des voix des autres joueurs (100 % à 10 %, puis Désactivé), en multijoueur seulement.
+        if (brightness)
+        {
+            Text voice = VoiceRow(p, height, seed + 16);
+            voiceLabels.Add(voice);
+            voiceRow = voice.transform.parent.parent.gameObject;
+        }
         // Luminosité hors du Hub (50 % par défaut), dans le menu pause seulement (le lobby est déjà plein).
         if (brightness) brightLabels.Add(VolumeRow(p, "Luminosité", height, seed + 4, step => Brightness.Value = Step(Brightness.Value, step)));
         // Sensibilité de la souris pour la caméra, sous la luminosité (Note 05, V0.5).
@@ -407,13 +414,11 @@ public class LobbyUI : MonoBehaviour
         {
             Text light = VolumeRow(p, "Éclairage", height, seed + 10, step => LightQuality.Value += step);
             // Toujours sur une seule ligne : à cette taille, "Standard" et ses traductions tiennent entre les deux flèches.
-            light.fontSize = 15;
-            light.horizontalOverflow = HorizontalWrapMode.Overflow;
+            OneLineText.Apply(light, 15);
             lightLabels.Add(light);
             // V0.7.22 (Note 05 du Menu Pause) : nombre de particules (V0.7.23 : Très Peu, Peu, Normal, Maximal).
             Text particles = VolumeRow(p, "Particules", height, seed + 14, step => ParticleDensity.Value += step);
-            particles.fontSize = 15;
-            particles.horizontalOverflow = HorizontalWrapMode.Overflow;
+            OneLineText.Apply(particles, 15);
             particleLabels.Add(particles);
             // Part de la résolution de l'écran (100 % par défaut). V0.7.6 (14.1) : version navigateur seulement.
 #if !UNITY_STANDALONE || UNITY_EDITOR
@@ -428,11 +433,34 @@ public class LobbyUI : MonoBehaviour
 
     static float Step(float value, int step) => Mathf.Round(value * 10f + step) / 10f;
 
+    // V0.8.3 : "Chat Vocal" : 100 %, 90 %... 10 %, Désactivé (le pas vers le bas depuis 10 % désactive, vers le haut réactive à 10 %).
+    readonly System.Collections.Generic.List<Text> voiceLabels = new System.Collections.Generic.List<Text>();
+    GameObject voiceRow;
+
+    Text VoiceRow(Transform p, float height, int seed)
+    {
+        Text t = VolumeRow(p, "Chat Vocal", height, seed, step => VoiceChat.Volume = Mathf.Clamp01(Step(VoiceChat.Volume, step)));
+        OneLineText.Apply(t, 15);
+        return t;
+    }
+
+    // Menu pause : le Chat Vocal n'existe qu'en multijoueur (pas en Solo).
+    void UpdateVoiceRow()
+    {
+        if (voiceRow == null) return;
+        bool show = net != null && net.InGame && net.RoomCode.Length > 0;
+        if (voiceRow.activeSelf != show) voiceRow.SetActive(show);
+    }
+
     Text VolumeRow(Transform p, string title, float height, int seed, System.Action<int> change)
     {
         var row = UiKit.Row(p, height, 8);
         var label = UiKit.Label(row.transform, title, 15, FontStyle.Bold, UiKit.MutedText, height, TextAnchor.MiddleLeft);
         label.GetComponent<LayoutElement>().preferredWidth = 118;
+        // V0.8.3 (6.2) : traduit, le titre tient sur sa ligne quelle que soit la langue (il rétrécit au lieu de déborder ou de passer
+        // à la ligne).
+        // V0.8.4 (Note 01) : jamais sur deux lignes (OneLineText), ni le titre ni l'option.
+        OneLineText.Apply(label, 15);
         void Change(int step)
         {
             change(step);
@@ -442,6 +470,7 @@ public class LobbyUI : MonoBehaviour
         Text value = UiKit.Selector(row.transform, height, () => Change(-1), () => Change(1));
         value.transform.parent.GetComponent<LayoutElement>().flexibleWidth = 1;
         value.fontSize = 17;
+        OneLineText.Apply(value, 17);
         PaintSelector(value, seed);
         return value;
     }
@@ -456,6 +485,7 @@ public class LobbyUI : MonoBehaviour
         foreach (var t in lightLabels) t.text = LightQuality.Label;
         foreach (var t in resolutionLabels) t.text = ResolutionScale.Label;
         foreach (var t in particleLabels) t.text = ParticleDensity.Label;
+        foreach (var t in voiceLabels) t.text = VoiceChat.Label;
     }
 
     // Boutons "<" et ">" d'un sélecteur, en coups de pinceau.
@@ -481,6 +511,15 @@ public class LobbyUI : MonoBehaviour
 
         roomText = UiKit.Label(p, "", 14, FontStyle.Normal, Color.white, 26, TextAnchor.MiddleLeft);
         countText = UiKit.Label(p, "", 15, FontStyle.Normal, UiKit.MutedText, 20, TextAnchor.MiddleLeft);
+        // V0.8.3 (6.2) : traduits, ils tiennent sur leur ligne (ils rétrécissent au lieu de déborder).
+        foreach (var t in new[] { roomText, countText })
+        {
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = 9;
+            t.resizeTextMaxSize = t.fontSize;
+        }
         // V0.6.14 (Note 07 du chapitre 3.1) : le réglage disparaît de ce menu dès que le Bouton Rouge est enclenché, jusqu'à
         // la fin de la partie (UpdatePauseSkin).
         pauseSkinLabel = UiKit.Label(p, "Changer de skin", 15, FontStyle.Bold, UiKit.MutedText, 22, TextAnchor.MiddleLeft).gameObject;

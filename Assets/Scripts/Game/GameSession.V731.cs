@@ -1,11 +1,11 @@
 using UnityEngine;
 
-// V0.7.31 : Sacoches (O20, Hubs III à VII), Notice 2 (O21, Hub III) et Clef à Molette (S5, gueule du chien empaillé du Bureau L.I.V.).
+// V0.7.31 : Sacoches (O20, Hubs III à VII ; V0.8.3 : III à VI), Notice 2 (O21, Hub III) et Clef à Molette (S5, gueule du chien empaillé du Bureau L.I.V.).
 // Une Sacoche prise (BG -> BZ + GV, comme un appareil ramassé) donne une 6e case à l'inventaire jusqu'à la fin de la partie, sans aucun
 // message. Ces messages sont rares (une fois par objet) : aucun coût réseau notable.
 public partial class GameSession
 {
-    const int FirstSatchelHub = 3, LastSatchelHub = 7;
+    const int FirstSatchelHub = 3, LastSatchelHub = 6;
     // Sacoches déjà posées (la k-ième demande k joueurs) ; Notice 2 posée.
     readonly bool[] satchelsPlaced = new bool[GameRules.MaxPlayers];
     bool noticeTwoPlaced;
@@ -19,8 +19,8 @@ public partial class GameSession
         officeMonkeyId = -1;
     }
 
-    // Hôte : une Sacoche par joueur : 1re au Hub III, puis IV, V et VI (près du Bouton Rouge), 5e et 6e au Hub VII (près du Terminal).
-    // Un joueur qui arrive en cours de partie ajoute la sienne ; elles ne sont jamais reposées.
+    // Hôte : une Sacoche par joueur. V0.8.3 (7.18) : les trois premières aux Hubs III, IV et V (près du Bouton Rouge), les 4e, 5e et
+    // 6e au Hub VI (près du Terminal). Un joueur qui arrive en cours de partie ajoute la sienne ; elles ne sont jamais reposées.
     void PlaceV731Items()
     {
         if (worldLoading || hubs.Count < FirstSatchelHub) return;
@@ -42,12 +42,14 @@ public partial class GameSession
             else
             {
                 if (hub.terminalAnchor == null) continue;
-                // De part et d'autre du Terminal, un peu en avant (vers le centre du Hub).
+                // Devant le Terminal (vers le centre du Hub) : à gauche, à droite, puis au milieu.
                 Transform t = hub.terminalAnchor;
                 Vector3 toCenter = hub.center - t.position;
                 toCenter.y = 0f;
                 toCenter.Normalize();
-                pos = t.position + toCenter * 0.5f + Vector3.Cross(Vector3.up, toCenter) * (k == FirstSatchelHub + 1 ? 1.3f : -1.3f);
+                int slot = k - (LastSatchelHub - FirstSatchelHub);
+                float side = slot == 0 ? 1.3f : slot == 1 ? -1.3f : 0f;
+                pos = t.position + toCenter * (slot == 2 ? 1.2f : 0.5f) + Vector3.Cross(Vector3.up, toCenter) * side;
                 pos.y = hub.center.y;
                 yaw = Quaternion.LookRotation(toCenter).eulerAngles.y;
             }

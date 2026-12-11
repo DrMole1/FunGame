@@ -24,6 +24,8 @@ public static partial class WorldBuilder
     // Sommet du toit du chapiteau (cône de 6 m posé sur les murs), au-dessus du sol du Hub.
     public const float ChapiteauTop = HubWallHeight + 6f;
     const float DoorWidth = 2.4f, DoorHeight = 2.8f, SillTop = 0.015f, SillDepth = 0.05f;
+    // V0.8.6 : marge sous le haut du mur du chapiteau que la porte ouverte ne dépasse pas.
+    const float HubDoorTopMargin = 0.03f;
     // V0.6.14 : sols, plafonds et damier découpés comme les murs (10 m) : un morceau de 25 m était touché par 9 lampes en
     // moyenne, au-delà des lampes calculées précisément par objet ; la lumière changeait d'un coup à chaque jointure.
     // Les sondes de reflet restent par blocs de 25 m (chacune coûte 6 rendus).
@@ -52,7 +54,7 @@ public static partial class WorldBuilder
     // V0.7.5 (Note 01) : 6 joueurs au plus, 3 Chenils de chaque côté, toujours espacés de 23 degrés.
     public static readonly float[] KennelAngles = { 66.5f, 89.5f, 112.5f, -66.5f, -89.5f, -112.5f };
     const float TerminalAngle = 150f, LogAngle = 180f, QuotaAngle = -28f, CashAngle = 28f, RoundBoardAngle = -142f;
-    const float RasputzAngle = -41f, BeaconAngle = 14f;
+    const float RasputAngle = -41f, BeaconAngle = 14f;
 
     public class HubRefs
     {
@@ -60,7 +62,7 @@ public static partial class WorldBuilder
         public Vector3 center;
         public Transform root;
         public HubDoor door;             // porte vers la zone suivante (au nord)
-        public Transform buttonAnchor, terminalAnchor, rasputzAnchor, skipAnchor;
+        public Transform buttonAnchor, terminalAnchor, rasputAnchor, skipAnchor;
         public Vector3 beaconPosition;   // Balise principale du Hub, près de la porte
         public float beaconYaw;
         public TextMesh timerText, quotaText, cashText, logText, roundBoardText; // pas d'Écran des Logs hors du Hub 1
@@ -101,6 +103,8 @@ public static partial class WorldBuilder
         // Plus bas sol possible de la zone (navigation : les Blockhaus descendent à -20 m, leur ravin à -80 m).
         public float lowestFloor;
         public HubRefs hubZero;      // V0.8 (17.3) : Hub 0, derrière la Salle du Tableau (zone 5 seulement)
+        public Rect paintingArea;    // V0.8.3 : emprise au sol (x, z) de la Salle du Tableau (aucun autre Super Monticule n'y va)
+        public readonly List<Rect> highAreas = new List<Rect>();   // V0.8.6 : emprises des salles Haute Unique (idem)
         public Vector3 entrance;     // point d'arrivée dans la zone (derrière la porte du Hub ou de la Neutral Room)
         // V0.7.2 (chapitre 10.2) : emplacements possibles des Super Monticules (les étoiles d'abord), choisis à chaque manche.
         public readonly List<Vector3> superSpots = new List<Vector3>();
@@ -142,6 +146,10 @@ public static partial class WorldBuilder
         Renderer[] allRenderers;
         Behaviour[] allScripts;
         ParticleSystem[] allParticles;
+        // V0.8.6 (performances) : lampes, autres lumières et sondes de reflets de la zone ; celles coupées pendant qu'elle est masquée.
+        FlickerLight[] allLamps;
+        Light[] allOtherLights, hiddenLights;
+        ReflectionProbe[] allProbes, hiddenProbes;
 
         public void HideVisuals()
         {
@@ -154,8 +162,38 @@ public static partial class WorldBuilder
                 var all = new List<Behaviour>(root.GetComponentsInChildren<Eye>(true));
                 all.AddRange(root.GetComponentsInChildren<Laser>(true));
                 all.AddRange(root.GetComponentsInChildren<SuspendedBridge>(true));
+                // V0.8.6 (performances, point 2) : animations purement visuelles du décor, en pause elles aussi.
+                if (GameRules.PerfPauseHiddenZones)
+                {
+                    all.AddRange(root.GetComponentsInChildren<Bobbing>(true));
+                    all.AddRange(root.GetComponentsInChildren<SwingingBulb>(true));
+                    all.AddRange(root.GetComponentsInChildren<DollEyes>(true));
+                    all.AddRange(root.GetComponentsInChildren<ChandelierSwing>(true));
+                    all.AddRange(root.GetComponentsInChildren<CandleFlameDance>(true));
+                    all.AddRange(root.GetComponentsInChildren<DiscoBall>(true));
+                }
                 allScripts = all.ToArray();
                 allParticles = root.GetComponentsInChildren<ParticleSystem>(true);
+                allLamps = root.GetComponentsInChildren<FlickerLight>(true);
+                // Lumières qui ne sont pas des lampes du labyrinthe (sans FlickerLight), et sondes de reflets.
+                var others = new List<Light>();
+                foreach (var l in root.GetComponentsInChildren<Light>(true))
+                    if (l.GetComponentInParent<FlickerLight>() == null) others.Add(l);
+                allOtherLights = others.ToArray();
+                allProbes = root.GetComponentsInChildren<ReflectionProbe>(true);
+            }
+            // V0.8.6 (performances, point 3) : toutes ses lumières éteintes, même près de la caméra.
+            if (GameRules.PerfHiddenZoneLights)
+            {
+                foreach (var lamp in allLamps) if (lamp != null) lamp.Park(true);
+                hiddenLights = System.Array.FindAll(allOtherLights, l => l != null && l.enabled);
+                foreach (var l in hiddenLights) l.enabled = false;
+            }
+            // V0.8.6 (performances, point 4) : aucune capture de reflet dans une zone masquée (elle n'y montrerait rien).
+            if (GameRules.PerfProbeSlicing)
+            {
+                hiddenProbes = System.Array.FindAll(allProbes, p => p != null && p.enabled);
+                foreach (var p in hiddenProbes) p.enabled = false;
             }
             hiddenRenderers = System.Array.FindAll(allRenderers, r => r != null && r.enabled);
             hiddenScripts = System.Array.FindAll(allScripts, s => s != null && s.enabled);
@@ -172,6 +210,15 @@ public static partial class WorldBuilder
             foreach (var r in hiddenRenderers) if (r != null) r.enabled = true;
             foreach (var s in hiddenScripts) if (s != null) s.enabled = true;
             foreach (var p in pausedParticles) if (p != null) p.Play(false);
+            if (allLamps != null)
+            {
+                foreach (var lamp in allLamps) if (lamp != null) lamp.Park(false);
+                if (GameRules.PerfHiddenZoneLights && Application.isPlaying) WorldStreamer.RelightNear(allLamps);
+            }
+            if (hiddenLights != null) foreach (var l in hiddenLights) if (l != null) l.enabled = true;
+            if (hiddenProbes != null) foreach (var p in hiddenProbes) if (p != null) p.enabled = true;
+            hiddenLights = null;
+            hiddenProbes = null;
             hiddenRenderers = null;
             hiddenScripts = null;
             pausedParticles = null;
@@ -281,7 +328,8 @@ public static partial class WorldBuilder
         }
 
         // V0.7 : rideaux rouges sur tringles derrière les Chenils, et gamelle de cirque sous le Rendu de Gamelle.
-        HubDecor.Build(root, gold, redMat);
+        // V0.8.2 (Note 06) : pas de gamelle dans le Hub 0 (son Terminal prend sa place).
+        HubDecor.Build(root, gold, redMat, !zero);
 
         // Toit du chapiteau.
         var roof = new MeshBuilder();
@@ -327,7 +375,8 @@ public static partial class WorldBuilder
 
             var door = BuildHubDoor(root, new Vector3(0f, DoorHeight * 0.5f, HubRadius + 0.15f), new Vector3(DoorWidth + 0.1f, DoorHeight, 0.12f));
             refs.door = door.AddComponent<HubDoor>();
-            refs.door.Init(DoorHeight - 0.05f);
+            // V0.8.6 : ouverte, elle ne dépasse jamais du haut du mur du chapiteau (elle se tasse dans le linteau).
+            refs.door.Init(DoorHeight - 0.05f, DoorHeight, HubWallHeight - HubDoorTopMargin);
             // Note 06 du chapitre 16 (V0.7) : encadrement noir dans le plan de la porte coulissante, au creux du passage.
             DoorFrame.Inset(root, new Vector3(0f, 0f, HubRadius + 0.15f), DoorWidth * 0.5f, DoorHeight, 0.18f, 0.2f);
         }
@@ -391,7 +440,8 @@ public static partial class WorldBuilder
         refs.skipAnchor.SetParent(root, false);
         refs.skipAnchor.localPosition = Polar(QuotaAngle, HubRadius - 0.5f, 1.45f);
         refs.skipAnchor.localRotation = FacingCenter(QuotaAngle);
-        refs.cashText = Screen(root, "Rendu de Gamelle", CashAngle, HubRadius - 0.45f, 2.5f, new Vector2(3.6f, 1.1f), 0.042f);
+        // V0.8.2 (Note 06) : ni Rendu de Gamelle (l'écran des croquettes) ni gamelle dans le Hub 0.
+        if (!zero) refs.cashText = Screen(root, "Rendu de Gamelle", CashAngle, HubRadius - 0.45f, 2.5f, new Vector2(3.6f, 1.1f), 0.042f);
         // V0.6 : l'Écran des Logs n'existe que dans le Hub 1 (V0.7.2 : plus de portrait d'Ivan Pavlov derrière) ; au sud des autres Hubs, l'entrée.
         if (index == 1)
         {
@@ -402,14 +452,24 @@ public static partial class WorldBuilder
             Pompon.Create(root, ChapiteauTop);
         }
         refs.timerText.color = new Color(1f, 0.35f, 0.3f);
-        refs.roundBoardText = Screen(root, "Tableau de Manche", RoundBoardAngle, HubRadius - 0.45f, 2.7f, new Vector2(4.4f, 2.8f), 0.026f);
-        refs.roundBoardText.color = new Color(1f, 0.9f, 0.6f);
+        // V0.8.3 (Note 02) : plus de Tableau des manches dans le Hub 0.
+        if (!zero)
+        {
+            refs.roundBoardText = Screen(root, "Tableau de Manche", RoundBoardAngle, HubRadius - 0.45f, 2.7f, new Vector2(4.4f, 2.8f), 0.026f);
+            refs.roundBoardText.color = new Color(1f, 0.9f, 0.6f);
+        }
 
         // Terminal.
         refs.terminalAnchor = new GameObject("TerminalAnchor").transform;
         refs.terminalAnchor.SetParent(root, false);
         refs.terminalAnchor.localPosition = Polar(TerminalAngle, HubRadius - 1.8f, 0f);
         refs.terminalAnchor.localRotation = FacingCenter(TerminalAngle);
+        // V0.8.2 (Note 06) : dans le Hub 0, le Terminal est à la place de la gamelle, tourné vers le centre du Hub.
+        if (zero)
+        {
+            refs.terminalAnchor.localPosition = Polar(HubDecor.BowlAngle, HubDecor.BowlRadius, 0f);
+            refs.terminalAnchor.localRotation = FacingCenter(HubDecor.BowlAngle);
+        }
 
         // Balise du Hub, à côté du passage vers le labyrinthe (vision directe par la porte).
         refs.beaconPosition = refs.center + Polar(BeaconAngle, 8.6f, 0f);
@@ -428,20 +488,17 @@ public static partial class WorldBuilder
             refs.kennelRotations[i] = FacingCenter(KennelAngles[i]);
         }
 
-        // Rasputz (entre le Rendu de Quota et les chenils, sans masquer d'écran) et ballons de cirque.
-        refs.rasputzAnchor = new GameObject("RasputzAnchor").transform;
-        refs.rasputzAnchor.SetParent(root, false);
-        refs.rasputzAnchor.localPosition = Polar(RasputzAngle, 9.2f, 0f);
-        refs.rasputzAnchor.localRotation = FacingCenter(RasputzAngle);
+        // Rasput (entre le Rendu de Quota et les chenils, sans masquer d'écran) et ballons de cirque.
+        refs.rasputAnchor = new GameObject("RasputAnchor").transform;
+        refs.rasputAnchor.SetParent(root, false);
+        refs.rasputAnchor.localPosition = Polar(RasputAngle, 9.2f, 0f);
+        refs.rasputAnchor.localRotation = FacingCenter(RasputAngle);
         // Note 06 du chapitre 4 (V0.6.9) : les joueurs peuvent les pousser.
-        // (Hub 0 : ballons immobiles, hors du réseau.)
+        // V0.8.2 (Note 09) : ceux du Hub 0 aussi, comme dans les autres Hubs (numéros -2 et -1).
         var ball1 = GameArt.Prim(PrimitiveType.Sphere, root, Polar(-24f, 10.8f, 0.45f), Vector3.one * 0.9f, gold);
         var ball2 = GameArt.Prim(PrimitiveType.Sphere, root, Polar(-33f, 10.7f, 0.35f), Vector3.one * 0.7f, redMat);
-        if (!zero)
-        {
-            HubBall.Attach(ball1, (index - 1) * 2, root);
-            HubBall.Attach(ball2, (index - 1) * 2 + 1, root);
-        }
+        HubBall.Attach(ball1, (index - 1) * 2, root);
+        HubBall.Attach(ball2, (index - 1) * 2 + 1, root);
 
         return refs;
     }
@@ -489,15 +546,20 @@ public static partial class WorldBuilder
         door.transform.SetParent(root, false);
         door.transform.localPosition = center;
         door.AddComponent<BoxCollider>().size = size;
-        var model = GameArt.SpawnModel("PorteChapiteau", door.transform, size.y);
+        // V0.8.6 : le visuel pend à un support posé au bas de la porte (HubDoor.PivotName) : HubDoor le tasse vers le bas quand la
+        // porte ouverte dépasserait du haut du mur.
+        var pivot = new GameObject(HubDoor.PivotName).transform;
+        pivot.SetParent(door.transform, false);
+        pivot.localPosition = new Vector3(0f, -size.y * 0.5f, 0f);
+        var model = GameArt.SpawnModel("PorteChapiteau", pivot, size.y);
         if (model == null)
         {
-            GameArt.Prim(PrimitiveType.Cube, door.transform, Vector3.zero, size, GameArt.Lit("Door", new Color(0.25f, 0.05f, 0.06f), null, 0.5f));
+            GameArt.Prim(PrimitiveType.Cube, pivot, new Vector3(0f, size.y * 0.5f, 0f), size, GameArt.Lit("Door", new Color(0.25f, 0.05f, 0.06f), null, 0.5f));
             return door;
         }
         Bounds b = GameArt.LocalBounds(model.transform);
         model.transform.localScale = new Vector3(size.x / b.size.x, 1f, size.z / b.size.z);
-        model.transform.localPosition = new Vector3(0f, -size.y * 0.5f, 0f);
+        model.transform.localPosition = Vector3.zero;
         return door;
     }
 
@@ -650,6 +712,17 @@ public static partial class WorldBuilder
         // V0.8 (17.3) : Salle du Tableau (zone 5 seulement ; largeur nulle ailleurs) et son côté (vrai : à l'ouest de la zone).
         public RectInt paintingRoom;
         public bool paintingWest;
+        // V0.8.3 : emplacement du tableau (mur nord du schéma, sinon ouest), quarts de tour du schéma, entrées (cellule, sens),
+        // emplacements des deux Super Monticules tirés (parmi 4).
+        public bool paintingSlotNorth;
+        public int paintingRot;
+        public readonly List<(int, int, int)> paintingDoors = new List<(int, int, int)>();
+        public (int, int) paintingSupers;
+        // V0.8.6 (11.2) : salles Haute Unique de la zone, nombre de salles de plus de 25 m visé (-1 : rien d'imposé), arêtes de leurs
+        // entrées (clés d'EdgeKey : elles peuvent porter une arche).
+        public readonly List<HighRoom> highRooms = new List<HighRoom>();
+        public int tallTarget = -1;
+        public readonly HashSet<(int, int, bool)> highDoorEdges = new HashSet<(int, int, bool)>();
         public readonly bool[,] fixedCell; // Neutral Room : hors du labyrinthe tiré au hasard
         public readonly HashSet<Vector2Int> keepClear = new HashSet<Vector2Int>(); // cellules sans décor ni piège
         public readonly HashSet<Vector2Int> archCells = new HashSet<Vector2Int>(); // couloirs au bout desquels se dresse une arche
@@ -825,7 +898,7 @@ public static partial class WorldBuilder
     }
 
     // V0.6 : chaque salle a sa propre profondeur et sa propre hauteur, tirées au hasard ; la profondeur maximale vaut
-    // nZone x 4 et la hauteur maximale nZone x 10, sans excéder 40 m (par rapport au niveau du Hub). Environ 25 % de couloirs pour 75 % de salles.
+    // nZone x 4 et la hauteur maximale nZone x 10, sans excéder 35 m (par rapport au niveau du Hub). Environ 25 % de couloirs pour 75 % de salles.
     static ZoneStyle StyleFor(int zone)
     {
         float maxHeight = GameRules.MaxRoomHeight(zone), maxDepth = 4f * zone;
@@ -1257,6 +1330,71 @@ public static partial class WorldBuilder
         }
     }
 
+    // V0.8.5 (11.1) : le nombre de salles de plus de 25 m de haut est tenu dans les bornes de la zone (GameRules.TallRoomCount ; la salle
+    // du Tableau, 26 m, compte). Au-delà, des salles hautes tirées au hasard sont abaissées à 25 m au plus ; en deçà, des salles de
+    // l'Échiquier sont rehaussées, d'abord les salles chaotiques (dont les plateformes font le relief), puis les salles à plateformes,
+    // puis les autres (jamais une salle à profondeurs, une salle unique ou une salle de structure ; les plus petites en dernier).
+    // Seuls les plafonds changent : tout le reste (fosses, ponts, galeries, fenêtres) est construit ensuite d'après eux.
+    // V0.8.6 (11.2) : seules comptent les salles de l'Échiquier hors structure ; le nombre visé est tiré avec les salles Haute Unique
+    // (PlanHighRooms, qui en sont 40 %) : les autres salles de l'Échiquier complètent, la Salle du Tableau comprise.
+    static void LimitTallRooms(Maze m, ZoneStyle style, System.Random rnd)
+    {
+        var (min, max) = GameRules.TallRoomCount(m.zone);
+        if (min < 0 && m.tallTarget < 0) return;
+        float tall = GameRules.TallRoomHeight;
+        bool Echiquier(Room r) => !r.plain && r.unique < 0 && r.cells.Count > 0 && !m.InStructure(r.cells[0].x, r.cells[0].y);
+        var high = new List<Room>();
+        var low = new List<Room>();
+        foreach (var r in m.rooms)
+        {
+            if (!Echiquier(r)) continue;
+            if (r.ceil > tall) high.Add(r);
+            else if (r.style != RoomStyle.Pit) low.Add(r);
+        }
+        int fixedTall = m.highRooms.Count;
+        if (m.paintingRoom.width > 0 && GameRules.PaintingRoomHeight > tall) fixedTall++;
+        int want = (m.tallTarget >= 0 ? m.tallTarget : Mathf.Clamp(high.Count + fixedTall, min, max)) - fixedTall;
+        if (want < 0) want = 0;
+
+        float Lowered(Room r)
+        {
+            float best = -1f;
+            if (r.style == RoomStyle.Chaotic)
+                foreach (float c in style.chaoticCeilings) if (c <= tall && c > best) best = c;
+            return best > 0f ? best : Mathf.Round(Rand(rnd, Mathf.Max(r.floor + 12f, 16f), tall));
+        }
+        float Raised(Room r)
+        {
+            if (r.style == RoomStyle.Chaotic)
+            {
+                var options = new List<float>();
+                foreach (float c in style.chaoticCeilings) if (c > tall) options.Add(c);
+                if (options.Count > 0) return options[rnd.Next(options.Count)];
+            }
+            return Mathf.Min(style.maxHeight, Mathf.Round(Rand(rnd, tall + 1f, style.maxHeight)));
+        }
+
+        while (high.Count > want)
+        {
+            int k = rnd.Next(high.Count);
+            high[k].ceil = Lowered(high[k]);
+            high.RemoveAt(k);
+        }
+        if (high.Count < want && style.maxHeight > tall)
+        {
+            int Rank(Room r) => (r.style == RoomStyle.Chaotic ? 0 : r.style == RoomStyle.Template ? 1 : 2) * 2 + (r.cells.Count >= 4 ? 0 : 1);
+            // Mélange, puis tri stable par rang : au hasard parmi les salles de même rang.
+            for (int i = low.Count - 1; i > 0; i--) { int j = rnd.Next(i + 1); var t = low[i]; low[i] = low[j]; low[j] = t; }
+            var ordered = new List<Room>(low);
+            ordered.Sort((a, b) => Rank(a) != Rank(b) ? Rank(a) - Rank(b) : low.IndexOf(a) - low.IndexOf(b));
+            for (int i = 0; i < ordered.Count && high.Count < want; i++)
+            {
+                ordered[i].ceil = Raised(ordered[i]);
+                high.Add(ordered[i]);
+            }
+        }
+    }
+
     // ---------- Profondeurs (chapitre 9.1) ----------
 
     // Creuse les profondeurs d'une salle : une fosse en rectangle, en L, deux fosses séparées par une passerelle, ou une
@@ -1516,6 +1654,7 @@ public static partial class WorldBuilder
         SetWall(m, end.xMin, end.yMin + 1, 1, false);
         SetWall(m, end.xMax - 1, end.yMin + 1, 0, false);
         StampPaintingRoom(m);
+        StampHighRooms(m);
     }
 
     static void AddFixedRoom(Maze m, RectInt rect, float ceil)
@@ -1568,11 +1707,13 @@ public static partial class WorldBuilder
         PlanPaintingRoom(m, seed, zone, kind);
         ChateauPlan castle = kind == TerrainKind.Chateau ? PlanChateau(m, seed, zone) : null;
         BlockhausPlan block = kind == TerrainKind.Blockhaus ? PlanBlockhaus(m, seed, zone) : null;
+        PlanHighRooms(m, seed, zone);
         ZoneStyle style = StyleFor(zone);
         var uniqueRnd = new System.Random(seed * 37 + zone * 1009);
         PlanUniqueRooms(style, kind, zone, uniqueRnd);
         Generate(m, rnd, style, kind == TerrainKind.Echiquier ? null : (System.Func<int, int, bool>)((i, j) => !m.InStructure(i, j)));
         AssignUniqueRooms(style, uniqueRnd);
+        LimitTallRooms(m, style, new System.Random(seed * 103 + zone * 563));
         yield return null;
         StampFixedRooms(m);
         if (castle != null) FinishChateauPlan(m, castle);
@@ -1595,6 +1736,7 @@ public static partial class WorldBuilder
         var glyphRnd = new System.Random(seed * 59 + zone * 613);
         BuildNeutralRoom(m, root, refs, glyphRnd);
         BuildPaintingRoom(m, root, refs);
+        BuildHighRooms(m, root, refs);
         yield return null;
         var templates = BuildTemplates(m, root, colliders.transform, refs.neutralGlyphs, refs, new System.Random(seed * 71 + zone * 733));
         while (templates.MoveNext()) yield return null;
@@ -1645,7 +1787,8 @@ public static partial class WorldBuilder
         // lampes sont recoupés (WorldBuilder.Lighting) ; dans le Blockhaus, les nouveaux morceaux retrouvent ensuite le calque de leur
         // étage (le centre d'un grand pan pouvait tomber dans une cage d'escalier ou un appartement de double hauteur : tout le pan
         // restait éclairé par les lampes des trois étages).
-        SplitCrowdedMeshes(root, seed);
+        var crowded = SplitCrowdedMeshes(root, seed);
+        while (crowded.MoveNext()) yield return null;
         if (block != null) SeparateStoreyLights(root, m, block);
         yield return null;
         // V0.7.22 : aucun mur, sol ou plafond n'est touché par plus de lampes que le rendu n'en calcule au pixel (WorldBuilder.Lighting).
@@ -1670,6 +1813,9 @@ public static partial class WorldBuilder
             if (castle != null) m.northHeights[i] = Mathf.Max(m.northHeights[i], ChateauHeight);
             if (block != null) m.northHeights[i] = Mathf.Max(m.northHeights[i], block.ravine.Contains(new Vector2Int(i, m.N - 1)) ? RavineReach : BlockhausTop);
         }
+        // V0.8.6 (performances, point 1) : petit décor immobile fusionné par blocs de 10 m (pas le Hub 0, ni les monticules).
+        var merged = MergeStaticDecor(root, refs.hubZero != null ? refs.hubZero.root : null);
+        while (merged.MoveNext()) yield return null;
     }
 
     static IEnumerator BuildGeometry(Maze m, Transform root, GameObject colliders, System.Random archRnd)
@@ -2108,10 +2254,18 @@ public static partial class WorldBuilder
             void TryArch(int i, int j, bool north)
             {
                 int ni = north ? i : i + 1, nj = north ? j + 1 : j;
-                if (!m.InGrid(i, j) || !m.InGrid(ni, nj) || m.Reserved(i, j) || m.Reserved(ni, nj) || m.Fixed(i, j) || m.Fixed(ni, nj)) return;
+                // V0.8.6 (11.2) : les entrées des salles Haute Unique peuvent porter une arche.
+                bool highDoor = m.highDoorEdges.Contains((i, j, north));
+                if (!m.InGrid(i, j) || !m.InGrid(ni, nj) || m.Reserved(i, j) || m.Reserved(ni, nj) || !highDoor && (m.Fixed(i, j) || m.Fixed(ni, nj))) return;
                 if (north ? m.northWall[i, j] : m.eastWall[i, j]) return;
                 Room a = m.RoomAt(i, j), b = m.RoomAt(ni, nj);
-                if (m.archChance >= 0f && m.InStructure(i, j) && m.InStructure(ni, nj))
+                if (highDoor)
+                {
+                    Room other = m.Fixed(i, j) ? b : a;
+                    if (other != null && (other.plain || other.floor > 0f) || m.NoPlainFloor(i, j) || m.NoPlainFloor(ni, nj) || m.HasWallHole(i, j, north ? 2 : 0)) return;
+                    if (archRnd.NextDouble() >= GameRules.ArchChance) return;
+                }
+                else if (m.archChance >= 0f && m.InStructure(i, j) && m.InStructure(ni, nj))
                 {
                     // V0.7.12 (Château) : toute ouverture entre deux espaces différents (salle, autre salle, couloir).
                     if (m.Void(i, j) || m.Void(ni, nj) || a == b || m.HasWallHole(i, j, north ? 2 : 0) || m.doorEdges.Contains((i, j, north))) return;
@@ -2520,6 +2674,10 @@ public static partial class WorldBuilder
                 if (refs.superSpots.Count >= MaxSuperSpots) break;
                 if (++checks % SpotChecksPerStep == 0) yield return null;
                 if (refs.superSpots.Exists(q => Flat(q - p) < SuperSpacing)) continue;
+                // V0.8.3 : la Salle du Tableau a ses deux Super Monticules à elle (forcedSupers).
+                if (refs.paintingArea.width > 0f && refs.paintingArea.Contains(new Vector2(p.x, p.z))) continue;
+                // V0.8.6 : les salles Haute Unique aussi (leurs Super Monticules sont sur leurs croix).
+                if (refs.highAreas.Exists(a => a.Contains(new Vector2(p.x, p.z)))) continue;
                 if (!SuperMoundFits(p) || OverRavineOrBridge(refs, p, SuperMoundReach)) continue;
                 refs.superSpots.Add(p);
                 if (priority) refs.superPriority++;
@@ -3699,7 +3857,7 @@ public static partial class WorldBuilder
     // Les deux partent des plateformes de coin des galeries. Une salle ne reçoit que l'un des deux.
 
     const float BridgeMinLevel = 6f, BridgeClearance = 4.2f, BridgeInset = 2.5f, BridgeMinLength = 6f, BridgeLineHalf = 1.3f;
-    const float SlideMinDrop = 7f, SlideSpiralRadius = 1.7f, SlideSpiralPitch = 2.8f, SlideExitLength = 1.2f;
+    const float SlideMinDrop = 7f, SlideSpiralRadius = 1.7f, SlideSpiralPitch = 2.8f, SlideExitLength = 1.2f, SlideFloorClearance = 0.08f;
 
     static void Shuffle<T>(List<T> list, System.Random rnd)
     {
@@ -3825,7 +3983,9 @@ public static partial class WorldBuilder
         Rect allowed = Rect.MinMaxRect(area.xMin + inset, area.yMin + inset, area.xMax - inset, area.yMax - inset);
         Vector3 diagonal = (corner.u + corner.v).normalized;
         Vector3 entry = corner.point + diagonal * Mathf.Min(1.6f, corner.reach * 0.55f) + Vector3.up * (corner.level + 0.9f);
-        float bottom = room.floor + 0.55f;
+        // V0.8.6 : l'axe du tube arrive assez haut pour que le tuyau (rayon extérieur Toboggan.Radius) reste au-dessus du sol,
+        // y compris au coude entre la descente et la sortie horizontale.
+        float bottom = room.floor + Toboggan.Radius + SlideFloorClearance;
         Vector3 side = Vector3.Cross(Vector3.up, diagonal) * (rnd.NextDouble() < 0.5 ? 1f : -1f);
         bool spiralFirst = rnd.NextDouble() < 0.5;
         foreach (bool spiral in new[] { spiralFirst, !spiralFirst })
@@ -4316,7 +4476,7 @@ public static partial class WorldBuilder
             if (GalleryWidth < GameRules.RailStairMaxWidth && Railed(room, rnd))
                 foreach (float s in new[] { -1f, 1f })
                 {
-                    Vector3 edge = n * (s * (GalleryWidth * 0.5f - RailThickness * 0.5f));
+                    Vector3 edge = n * (s * (GalleryWidth * 0.5f - RailThickness * 0.5f - RailOnStepInset));
                     AddRail(mb, props, foot + edge + Vector3.up * level, deck + edge + Vector3.up * arrival, n);
                     if (bridge > 0.01f) AddRail(mb, props, deck + edge + Vector3.up * arrival, deck + dir * bridge + edge + Vector3.up * arrival, n);
                 }
@@ -4879,6 +5039,9 @@ public static partial class WorldBuilder
 
     // Rambardes (salles de plus de 20 m) : parapet plein en damier, à la manière de la photo du GDD.
     const float RailHeight = 1.05f, RailThickness = 0.14f;
+    // V0.8.6 (Note 02) : rambarde posée sur des marches : sa face extérieure rentrée de 1,5 cm par rapport au flanc des marches
+    // (avant : dans le même plan, les deux faces scintillaient l'une contre l'autre).
+    const float RailOnStepInset = 0.015f;
 
     static float RoomHeight(Room room) => room.ceil - room.floor + room.pitDepth;
     static bool Railed(Room room, System.Random rnd) => RoomHeight(room) > GameRules.RailRoomHeight && rnd.NextDouble() < GameRules.RailChance;

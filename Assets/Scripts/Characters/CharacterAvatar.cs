@@ -440,7 +440,8 @@ public partial class CharacterAvatar : MonoBehaviour
         Vector3 fwd = model.transform.forward, right = model.transform.right, upDir = model.transform.up;
         Tilt(head, right, 12f * holdWeight);
         Transform board = heldBoard.transform;
-        float w = ProtocolBoard.Width * boardScale, h = ProtocolBoard.Height * boardScale;
+        // V0.8.5 : la Notice LIV se tient en paysage (plus large que haute).
+        float w = ProtocolBoard.WidthOf(heldKind) * boardScale, h = ProtocolBoard.HeightOf(heldKind) * boardScale;
         board.rotation = Quaternion.LookRotation(-fwd, upDir) * Quaternion.Euler(-20f, 0f, 0f);
         // Les prises (milieu des côtés, à GripHeight de la hauteur) : sous les épaules et devant elles, à portée de bras
         // coudes pliés, quelle que soit la taille du personnage.

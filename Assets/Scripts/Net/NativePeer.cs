@@ -80,6 +80,30 @@ public class NativePeer : MonoBehaviour
     public static void Join(string hostId) => Instance.Begin(null, hostId);
     public static void Leave() { if (instance != null) instance.Reset(); }
 
+    // V0.8.1 : l'hôte quitte la partie : HQ à chaque client (ils reviennent au lobby), puis tout est fermé un peu plus tard, le
+    // temps que le message parte. Les connexions ne parlent plus au jeu dès maintenant.
+    public static void HostQuit()
+    {
+        if (instance == null) return;
+        instance.SendQuit();
+        foreach (var c in instance.conns.Values) c.opened = false;
+        instance.conns.Clear();
+        instance.StartCoroutine(instance.ResetLater(instance.session, 0.5f));
+    }
+
+    void SendQuit()
+    {
+        if (!isHost) return;
+        foreach (var c in conns.Values) SendReliable(c, "HQ");
+    }
+
+    // Rien n'a été relancé entre-temps (nouvelle partie hébergée ou rejointe : elle a déjà tout fermé).
+    IEnumerator ResetLater(int s, float delay)
+    {
+        yield return new WaitForSecondsRealtime(delay);
+        if (session == s) Reset();
+    }
+
     public static void Send(string to, string msg)
     {
         if (instance != null && instance.conns.TryGetValue(to, out var c)) instance.SendReliable(c, msg);
@@ -258,7 +282,12 @@ public class NativePeer : MonoBehaviour
     }
 
     void OnDestroy() => Reset();
-    void OnApplicationQuit() => Reset();
+    // V0.8.1 : fenêtre de l'hôte fermée : les clients sont prévenus (HQ), comme à la fermeture de l'onglet dans le navigateur.
+    void OnApplicationQuit()
+    {
+        SendQuit();
+        Reset();
+    }
 
     // ---------- Signalisation ----------
 

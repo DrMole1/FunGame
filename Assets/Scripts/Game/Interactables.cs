@@ -9,7 +9,7 @@ public abstract class Interactable : MonoBehaviour
     // 'highlighted' : visé par le joueur ; 'outlined' : contour réellement affiché.
     bool highlighted, outlined;
 
-    // Un objet peut être visé sans afficher de contour (Rasputz une fois sorti de sa boîte).
+    // Un objet peut être visé sans afficher de contour (Rasput une fois sorti de sa boîte).
     protected virtual bool OutlineVisible => true;
     protected virtual bool HasOutline(Renderer r) => true;
 
@@ -65,7 +65,7 @@ public abstract class Interactable : MonoBehaviour
         }
     }
 
-    void OnDisable() => SetHighlight(false);
+    protected virtual void OnDisable() => SetHighlight(false);
 
     // Collider de sélection autour de l'objet.
     protected void FitTrigger(Vector3 minSize)
@@ -495,6 +495,32 @@ public class Kennel : Interactable
 
     // Intérieur de la niche, d'où le propriétaire regarde dehors.
     public Vector3 Eye => transform.TransformPoint(new Vector3(0f, 0.5f, 0.38f));
+
+    // V0.8.1 : base du cou du propriétaire, à l'ouverture, quand il est dedans (sa tête dépasse, vue des autres joueurs).
+    public const float HeadAnchorY = 0.22f, HeadAnchorZ = 0.42f;
+    public Vector3 HeadAnchor => transform.TransformPoint(new Vector3(0f, HeadAnchorY, HeadAnchorZ));
+
+    public static readonly List<Kennel> All = new List<Kennel>();
+    void OnEnable() => All.Add(this);
+    protected override void OnDisable()
+    {
+        base.OnDisable();
+        All.Remove(this);
+    }
+
+    // Niche de ce joueur la plus proche de ce point (une par Hub).
+    public static Kennel Nearest(string playerId, Vector3 p)
+    {
+        Kennel best = null;
+        float bestD = float.MaxValue;
+        foreach (var k in All)
+        {
+            if (k == null || k.PlayerId != playerId) continue;
+            float d = (k.transform.position - p).sqrMagnitude;
+            if (d < bestD) { bestD = d; best = k; }
+        }
+        return best;
+    }
 
     public override bool CanInteract => TargetDead || Own;
     // V0.7.4 (Note 03) : simplement "Réanimer" sur le Chenil d'un autre joueur mort.

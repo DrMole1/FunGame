@@ -245,6 +245,14 @@ public class FlickerLight : MonoBehaviour
     // V0.7.12 : lumière d'une Balise, qui reste allumée pendant le Couvre Feu ; Gate dit si elle doit briller (chargée, hors du Hub).
     public bool IgnoreCurfew;
     public System.Func<bool> Gate;
+    // V0.8.3 (10.3) : zones à Lumière Rouge (bit n : zone n, GameSession) : néons et lumières du décor y deviennent rouges (pas les
+    // Balises, ni les Hubs). Le Couvre Feu les éteint comme les autres.
+    public static int RedZoneMask { get; set; }
+    int zone = -1;
+    bool red;
+    Color baseColor;
+    static MaterialPropertyBlock redBlock;
+    static readonly int EmissionId = Shader.PropertyToID("_EmissionColor"), ColorId = Shader.PropertyToID("_Color"), BaseColorId = Shader.PropertyToID("_BaseColor");
 
     Light lightSource;
     Renderer bulb;
@@ -290,13 +298,24 @@ public class FlickerLight : MonoBehaviour
         lightSource = l;
         bulb = bulbRenderer;
         baseIntensity = l.intensity;
+        baseColor = l.color;
         flickers = flicker;
         WorldStreamer.Register(this);
+    }
+
+    // V0.8.6 (performances, point 3) : lampe d'une zone masquée : éteinte et sans mise à jour, quelle que soit la distance de la caméra.
+    public bool Parked { get; private set; }
+
+    public void Park(bool value)
+    {
+        Parked = value;
+        if (value) SetLit(false);
     }
 
     // Lampe trop loin de la caméra : éteinte, et plus aucune mise à jour (WorldStreamer).
     public void SetLit(bool lit)
     {
+        if (lit && Parked) return;
         if (enabled == lit) return;
         enabled = lit;
         lightSource.enabled = lit && !lightless;
@@ -314,6 +333,86 @@ public class FlickerLight : MonoBehaviour
 
     bool frantic, blackout;
     int burstLeft;
+
+    // V0.8.5 (14) : ampoule nue suspendue au plafond (Blockhaus, Bureaux L.I.V. et SYM). Quand elle grésille, le son Ampoule_Clignote
+    // part de l'ampoule (spatialisé) et sa lumière se coupe sur chacun des pics de volume du son, puis elle reste allumée 3 à 10 s
+    // (avant : coupures au hasard avec le son du néon). Chaque joueur voit et entend ses propres grésillements : aucun message réseau.
+    const float BuzzCut = 0.45f, BuzzCalmMin = 3f, BuzzCalmMax = 10f, BuzzVolume = 0.55f, BuzzRange = 15f;
+    // V0.8.5 : deux grésillements sur trois sont plus graves (son plus lent : les coupures suivent, étirées d'autant).
+    const float BuzzLowChance = 2f / 3f, BuzzLowPitch = 0.8f;
+    float buzzPitch = 1f;
+    static float[] buzzEnvelope;
+    static bool buzzLoaded;
+    bool isBulb;
+    float buzzStart = -1f;
+
+    public void MakeBulb()
+    {
+        isBulb = true;
+        timer = Random.Range(0.5f, BuzzCalmMax);
+    }
+
+    // Retourne false si le volume du son n'a pas été relevé (les coupures se font alors comme pour un néon).
+    bool BulbBuzz()
+    {
+        if (!buzzLoaded)
+        {
+            buzzLoaded = true;
+            buzzEnvelope = SoundBank.Envelope("ampoule_clignote");
+        }
+        float[] env = buzzEnvelope;
+        if (env == null) return false;
+        if (buzzStart >= 0f)
+        {
+            float t = (Time.time - buzzStart) * GameSounds.EnvelopeRate * buzzPitch;
+            int i = Mathf.Max(0, (int)t);
+            if (i >= env.Length)
+            {
+                buzzStart = -1f;
+                timer = Random.Range(BuzzCalmMin, BuzzCalmMax);
+                off = false;
+                level = 1f;
+                if (bulb != null) bulb.enabled = true;
+                return true;
+            }
+            float e = Mathf.Lerp(env[i], env[Mathf.Min(i + 1, env.Length - 1)], t - i);
+            off = e >= BuzzCut;
+            level = off ? 0.06f : Mathf.Lerp(1f, 0.55f, e / BuzzCut);
+            if (bulb != null) bulb.enabled = !off;
+            return true;
+        }
+        timer -= Time.deltaTime;
+        if (timer > 0f) return true;
+        buzzStart = Time.time;
+        buzzPitch = Random.value < BuzzLowChance ? BuzzLowPitch : 1f;
+        GameAudio.Play3D("ampoule_clignote", transform.position, BuzzVolume, BuzzRange, 0f, buzzPitch);
+        return true;
+    }
+
+    // Lumière Rouge : la lampe et son ampoule passent au rouge (et reviennent à leur couleur) quand sa zone change d'état.
+    void UpdateRed()
+    {
+        if (IgnoreCurfew) return;
+        if (zone < 0) zone = WorldBuilder.IsInHub(transform.position) ? 0 : WorldBuilder.ZoneAt(transform.position);
+        bool want = zone > 0 && zone < 31 && (RedZoneMask & (1 << zone)) != 0;
+        if (want == red) return;
+        red = want;
+        lightSource.color = red ? GameRules.RedLightColor : baseColor;
+        if (bulb == null) return;
+        if (!red)
+        {
+            bulb.SetPropertyBlock(null);
+            return;
+        }
+        if (redBlock == null)
+        {
+            redBlock = new MaterialPropertyBlock();
+            redBlock.SetColor(EmissionId, GameRules.RedLightColor * 2.2f);
+            redBlock.SetColor(ColorId, GameRules.RedLightColor);
+            redBlock.SetColor(BaseColorId, GameRules.RedLightColor);
+        }
+        bulb.SetPropertyBlock(redBlock);
+    }
 
     // Près du Roi : des rafales imprévisibles de 1 à 5 coupures (extinctions franches ou simples baisses, de durées
     // variables), séparées par des moments allumés, plus ou moins longs, où la lumière tremble légèrement.
@@ -360,6 +459,7 @@ public class FlickerLight : MonoBehaviour
             if (bulb != null) bulb.enabled = true;
         }
         lightSource.intensity = baseIntensity * level * Brightness.Factor * power;
+        UpdateRed();
         bool wasFrantic = frantic;
         frantic = CurfewWarning || Frenzy.Count > 0 && Frantic;
         // (Un néon qui grésille peut attendre 2,5 s sa prochaine coupure : l'avertissement commence tout de suite.)
@@ -385,6 +485,7 @@ public class FlickerLight : MonoBehaviour
             return;
         }
         if (!flickers) return;
+        if (isBulb && BulbBuzz()) return;
         timer -= Time.deltaTime;
         if (timer > 0f) return;
         off = !off && Random.value < 0.35f;
@@ -427,25 +528,77 @@ public class HubDoor : MonoBehaviour
 {
     Vector3 closedPos, openPos;
     bool open;
+    // V0.8.6 : le visuel de la porte (support au bas de la porte, WorldBuilder.BuildHubDoor) se tasse vers le bas pour que son sommet ne
+    // dépasse jamais 'topLimit' (repère du Hub : haut du mur du chapiteau) ; la partie tassée reste cachée dans le linteau.
+    public const string PivotName = "VisuelPorte";
+    Transform pivot;
+    float height, topLimit = float.PositiveInfinity;
 
-    public void Init(float lift)
+    public void Init(float lift, float doorHeight = 0f, float top = float.PositiveInfinity)
     {
         closedPos = transform.localPosition;
         openPos = closedPos + Vector3.up * lift;
+        height = doorHeight;
+        topLimit = top;
+        pivot = transform.Find(PivotName);
+    }
+
+    // Visuel tassé si le haut de la porte passerait au-dessus de la limite.
+    void FitBelowTop()
+    {
+        if (pivot == null || height <= 0f) return;
+        float bottom = transform.localPosition.y - height * 0.5f;
+        float visible = Mathf.Clamp(topLimit - bottom, 0.01f, height);
+        pivot.localScale = new Vector3(1f, visible / height, 1f);
     }
 
     public void SetOpen(bool value, bool instant = false)
     {
         if (!instant && value != open) GameAudio.Play3D("door", transform.position, 1f, 35f, 0f);
         if (value != open) BeaconNetwork.SightChanged();
+        // Montée : partie de là où elle est, au moment de l'appui (même image que le son BoutonRouge).
+        if (value && !open && !instant)
+        {
+            riseFrom = transform.localPosition;
+            riseStart = Time.unscaledTime;
+        }
         open = value;
         if (instant) transform.localPosition = open ? openPos : closedPos;
+        FitBelowTop();
+    }
+
+    // V0.8.4 : la porte finit de se lever en même temps que le son BoutonRouge, joué à l'appui sur le Bouton Rouge (elle se
+    // referme toujours à 2 m/s). Sa hauteur suit le temps réel écoulé depuis l'appui, comme le son : une saccade ne la met pas
+    // en retard (Time.deltaTime, plafonné, la ferait traîner derrière le son).
+    const float CloseSpeed = 2f, FallbackRiseTime = 3.23f;
+    static float riseTime = -1f;
+    Vector3 riseFrom;
+    float riseStart = float.NegativeInfinity;
+
+    static float RiseTime()
+    {
+        if (riseTime < 0f)
+        {
+            var clip = SoundBank.Get("bouton_rouge");
+            riseTime = clip != null && clip.length > 0.5f ? clip.length : FallbackRiseTime;
+        }
+        return riseTime;
     }
 
     void Update()
     {
-        Vector3 target = open ? openPos : closedPos;
-        transform.localPosition = Vector3.MoveTowards(transform.localPosition, target, 2f * Time.deltaTime);
+        if (!open)
+        {
+            transform.localPosition = Vector3.MoveTowards(transform.localPosition, closedPos, CloseSpeed * Time.deltaTime);
+            FitBelowTop();
+            return;
+        }
+        // Vitesse constante, de bas en haut en RiseTime secondes (partie à mi-hauteur, elle arrive d'autant plus tôt).
+        float lift = Vector3.Distance(closedPos, openPos);
+        float done = lift > 0.001f ? (riseFrom - closedPos).magnitude / lift : 1f;
+        float k = Mathf.Clamp01(done + (Time.unscaledTime - riseStart) / RiseTime());
+        transform.localPosition = Vector3.Lerp(closedPos, openPos, k);
+        FitBelowTop();
     }
 }
 

@@ -59,7 +59,7 @@ public class Mound : Interactable
         Digging = true;
         enabled = true;
         debrisTimer = 0f;
-        GameAudio.Play3D("dig", transform.position, 0.8f, 18f, 0.1f);
+        GameAudio.Play3D("dig", transform.position, 0.8f, 18f, 0f, GameAudio.DigPitch());
     }
 
     void Update()

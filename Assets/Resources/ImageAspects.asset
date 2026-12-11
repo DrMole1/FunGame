@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   names:
   - Affiche
+  - Affiche_Attention
   - Bureau_LIV_01
   - Bureau_LIV_02
   - Bureau_LIV_03
@@ -27,6 +28,7 @@ MonoBehaviour:
   - TextePiotr_RU
   aspects:
   - 0.74512744
+  - 1.7777778
   - 0.7481371
   - 0.7970588
   - 0.74626863

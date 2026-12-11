@@ -88,6 +88,20 @@ public static class IconRenderer
         ConfigureSprite(notice);
     }
 
+    // V0.8.4 (Note 03) : la Notice 3 reprend l'icône de la Notice (plus de Notice 4, Note 01). V0.8.5 (Note 01) : plus de Statuette.
+    [MenuItem("FunGame/Générer les icônes V0.8.4")]
+    public static void RenderV084()
+    {
+        foreach (var type in new[] { ItemType.Notice3 })
+        {
+            string path = IconDir + "/" + type + ".png";
+            if (!File.Exists(path)) AssetDatabase.CopyAsset(IconDir + "/" + ItemType.Notice + ".png", path);
+        }
+        AssetDatabase.Refresh();
+        foreach (var type in new[] { ItemType.Notice3 })
+            ConfigureSprite(IconDir + "/" + type + ".png");
+    }
+
     public static Vector3 CassetteView = new Vector3(15f, -160f, 0f);
 
     // V0.7.27 (17.4, S4) : la Liste des Sujets reprend l'icône du Protocole (même plaque).

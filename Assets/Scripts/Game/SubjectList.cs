@@ -26,7 +26,7 @@ public static class SubjectList
         S("Stepan Dmitrievitch Titov", "Stepan Dmitrievich Titov", "Степан Дмитриевич Титов", false, 33, "Linguiste", "Linguist", "Lingüista", "Лингвист"),
         S("Vadim Nikolaïevitch Krylov", "Vadim Nikolayevich Krylov", "Вадим Николаевич Крылов", false, 42, "Anthropologue", "Anthropologist", "Antropólogo", "Антрополог"),
         S("Tatiana Ivanovna Fiodorova", "Tatiana Ivanovna Fyodorova", "Татьяна Ивановна Фёдорова", true, 32, "Professeur", "Professor", "Profesora", "Профессор"),
-        S("Piotr Ivanovitch Belinsky", "Pyotr Ivanovich Belinsky", "Пётр Иванович Белинский", false, 55, "Philosophe", "Philosopher", "Filósofo", "Философ"),
+        S("Piotr Ivanovitch Belinsky", "Pyotr Ivanovich Belinsky", "Пётр Иванович Белинский", false, 75, "Philosophe", "Philosopher", "Filósofo", "Философ"),
         S("Eduard Mikhaïlovitch Frolov", "Eduard Mikhailovich Frolov", "Эдуард Михайлович Фролов", false, 26, "Étudiant", "Student", "Estudiante", "Студент"),
         S("Stanislav Vassilievitch Kiselev", "Stanislav Vasilyevich Kiselev", "Станислав Васильевич Киселёв", false, 25, "Étudiant", "Student", "Estudiante", "Студент", true),
         S("Marina Dmitrievna Kozlova", "Marina Dmitrievna Kozlova", "Марина Дмитриевна Козлова", true, 33, "Sociologue", "Sociologist", "Socióloga", "Социолог", true),
