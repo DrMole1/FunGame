@@ -82,6 +82,9 @@ public static class SoundBank
         "ambiance_secret",
         // V0.8.6 (14) : dégâts de chute (enregistré seulement). Le son Creuser remplace le "dig" synthétisé (GameSetup).
         "chute",
+        // V0.8.8 (14) : mort lointaine d'un autre joueur, Canon arrivé contre une surface, entrée dans le Canon (enregistrés
+        // seulement). Canon_Tir remplace le "cannon_fire" synthétisé (GameSetup).
+        "chien_mort_lointain", "cannon_arrive", "cannon_charge",
     };
 
     // Volume du son enregistré 'name' (GameSounds.EnvelopeRate fois par seconde, de 0 à 1), ou null s'il n'a pas été relevé.

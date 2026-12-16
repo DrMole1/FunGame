@@ -282,6 +282,11 @@ public class TerminalUI : MonoBehaviour
             if (result == null) Error(Loc.T("Commande invalide.") + Quit);
             else Print(result + Quit);
         }
+        // V0.8.8 (17.6) : salles fermées de Blockhaus (nombre, zones, ID pour "/tp close x").
+        else if (lower == "/close" && session.IsHost)
+        {
+            Print(session.ClosedRoomsReport() + Quit);
+        }
         else if (lower == "/pw" && session.IsHost)
         {
             Print(session.AutoPassword() + Quit);

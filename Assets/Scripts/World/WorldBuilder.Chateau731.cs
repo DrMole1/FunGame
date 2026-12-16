@@ -7,8 +7,8 @@ using UnityEngine;
 public static partial class WorldBuilder
 {
     const string Stele = "PierreTombale1";
-    static readonly string[] SteleNames = { "I.N.Z.", "N.P.T.", "S.D.T.", "V.N.K.", "T.I.F.", "E.M.F.", "S.V.K.", "M.D.K." };
-    static readonly string[] SteleNamesRu = { "И.Н.З.", "Н.П.Т.", "С.Д.Т.", "В.Н.К.", "Т.И.Ф.", "Э.М.Ф.", "С.В.К.", "М.Д.К." };
+    static readonly string[] SteleNames = { "I.N.Z.", "N.P.T.", "S.D.T.", "V.N.F.", "A.Y.F.", "E.M.F.", "S.V.K.", "M.D.K." };
+    static readonly string[] SteleNamesRu = { "И.Н.З.", "Н.П.Т.", "С.Д.Т.", "В.Н.Ф.", "А.Я.Ф.", "Э.М.Ф.", "С.В.К.", "М.Д.К." };
 
     // Inscriptions du Château de cette zone : la k-ième revient au Château k (modulo leur nombre).
     static List<int> SteleNamesOf(int seed, int zone)

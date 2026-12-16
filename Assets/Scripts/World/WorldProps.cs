@@ -303,6 +303,22 @@ public class FlickerLight : MonoBehaviour
         WorldStreamer.Register(this);
     }
 
+    // V0.8.8 (performances, point 6) : portée de sa lumière (0 : lampe sans lumière, gardée pour son ampoule).
+    public float Range => lightSource != null && !lightless ? lightSource.range : 0f;
+
+    // V0.8.8 (performances, point 7) : lampe qui n'éclaire rien à moins de FarDecorRange de la caméra (seulement du décor lointain,
+    // presque caché par le brouillard) : calculée par sommet, sans passe de rendu en plus pour chaque objet qu'elle touche.
+    bool distant;
+
+    // (Seulement une lampe ordinaire : jamais une lumière forcée au pixel. WorldBuilder.Lighting compte les lampes par sommet
+    // comme les autres : != ForcePixel.)
+    public void SetDistant(bool value)
+    {
+        if (distant == value || lightSource == null || lightSource.renderMode == LightRenderMode.ForcePixel) return;
+        distant = value;
+        lightSource.renderMode = value ? LightRenderMode.ForceVertex : LightRenderMode.Auto;
+    }
+
     // V0.8.6 (performances, point 3) : lampe d'une zone masquée : éteinte et sans mise à jour, quelle que soit la distance de la caméra.
     public bool Parked { get; private set; }
 

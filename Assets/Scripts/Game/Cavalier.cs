@@ -172,6 +172,9 @@ public class Cavalier : Entity
 
     // Retour "en recherche" ; après un abandon, quelques secondes sans pouvoir traquer ce joueur (V0.7.33 : 5 s au bout des 45 m,
     // 2 s quand il entre dans le Hub).
+    // V0.8.9 (8, Note 04) : proie partie : retour en recherche.
+    public override void PreyGone() => StopChase(0f);
+
     void StopChase(float ignore)
     {
         if (ignore > 0f && !string.IsNullOrEmpty(TargetId)) ignoreUntil[TargetId] = Time.time + ignore;

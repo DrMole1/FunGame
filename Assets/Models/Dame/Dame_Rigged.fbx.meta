@@ -19,11 +19,11 @@ ModelImporter:
     rigImportErrors: 
     rigImportWarnings: "Avatar Rig Configuration mis-match. Bone length in configuration
       does not match position in animation file:\n\t'LeftUpLeg' : position error
-      = 31.528168 mm\n\t'LeftLeg' : position error = 120.503906 mm\n\t'LeftFoot'
-      : position error = 79.316811 mm\n\t'LeftToeBase' : position error = 4.869948
-      mm\n\t'RightUpLeg' : position error = 22.164013 mm\n\t'RightLeg' : position
-      error = 92.973541 mm\n\t'RightFoot' : position error = 96.005608 mm\n\t'RightToeBase'
-      : position error = 2.906919 mm\n"
+      = 27.870401 mm\n\t'LeftLeg' : position error = 115.331604 mm\n\t'LeftFoot'
+      : position error = 80.423431 mm\n\t'LeftToeBase' : position error = 28.476601
+      mm\n\t'RightUpLeg' : position error = 20.666145 mm\n\t'RightLeg' : position
+      error = 87.472717 mm\n\t'RightFoot' : position error = 102.643173 mm\n\t'RightToeBase'
+      : position error = 31.799309 mm\n"
     animationImportErrors: 
     animationImportWarnings: 
     animationRetargetingWarnings: 

@@ -158,6 +158,17 @@ public class Cloche : Entity
         Host?.Explode(this, BlastCenter, GameRules.ClocheBlastRadius, BlastDamage, GameRules.ClocheKnockback);
     }
 
+    // V0.8.9 (8, Note 04) : proie partie : elle repart en recherche (une explosion en cours va à son terme).
+    public override void PreyGone()
+    {
+        if (Current == State.Explode) return;
+        obsessed.Remove(TargetId);
+        if (Current == State.Idle || Current == State.Search) { TargetId = ""; return; }
+        LoseQuarry();
+    }
+
+    protected virtual void LoseQuarry() => BeginSearch();
+
     void BeginSearch()
     {
         Current = State.Search;

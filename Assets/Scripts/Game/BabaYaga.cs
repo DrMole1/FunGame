@@ -159,6 +159,12 @@ public class BabaYaga : Entity
         Host?.Immobilize(this, TargetId, GameRules.BabaKillTime + 0.6f);
     }
 
+    // V0.8.9 (8, Note 04) : Sanction : sa proie partie, elle s'en va (en courant) et disparaît.
+    public override void PreyGone()
+    {
+        if (Current == State.Approach || Current == State.Curious || Current == State.Steal || Current == State.Kill) BeginFlee(null);
+    }
+
     void BeginFlee(PlayerPresence prey)
     {
         Current = State.Flee;

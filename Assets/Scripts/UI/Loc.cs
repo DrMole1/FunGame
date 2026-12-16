@@ -341,6 +341,14 @@ public static class Loc
         R("Téléporté près du chien.", "Teleported next to the dog.", "Teletransportado junto al perro.", "Телепортирован к собаке."),
         // V0.7.32 (17.7) : écrit au mur, à côté de la Carte Magnétique 2.
         R("Nul souci plus lancinant pour l'homme resté incliné que de trouver au plus vite devant qui rester libre.", "No care more haunting for the man who has stayed bowed than to find, as soon as he can, before whom to remain free.", "Ninguna inquietud más punzante para el hombre que ha permanecido inclinado que hallar cuanto antes ante quién permanecer libre.", "Нет заботы мучительнее для человека, оставшегося склонённым, чем поскорее найти, перед кем остаться свободным."),
+        // V0.8.8 (17.6) : "/close" et "/tp close x".
+        R("Aucune salle fermée de Blockhaus dans les zones générées.", "No locked Blockhaus room in the generated zones.",
+            "Ninguna sala cerrada de Blockhaus en las zonas generadas.", "В созданных зонах нет запертых комнат Блокхауса."),
+        R("Salles fermées de Blockhaus : {0}.", "Locked Blockhaus rooms: {0}.", "Salas cerradas de Blockhaus: {0}.", "Запертые комнаты Блокхауса: {0}."),
+        R("  ID {0} : zone {1}", "  ID {0}: zone {1}", "  ID {0}: zona {1}", "  ID {0}: зона {1}"),
+        R("Téléporté devant la salle fermée {0}. Retour au Terminal dans 30 secondes.", "Teleported in front of locked room {0}. Back to the Terminal in 30 seconds.",
+            "Teletransportado frente a la sala cerrada {0}. Regreso a la Terminal en 30 segundos.", "Телепортирован к запертой комнате {0}. Возврат к Терминалу через 30 секунд."),
+        R("Retour devant le Terminal.", "Back in front of the Terminal.", "De vuelta frente a la Terminal.", "Возврат к Терминалу."),
         R("Téléporté près de la Tête de Cloche inanimée.", "Teleported next to the lifeless Bell Head.", "Teletransportado junto a la Cabeza de Campana inerte.", "Телепортирован к безжизненной Колокологоловой."),
         R("Un autre sujet utilise déjà le Terminal", "Another subject is already using the Terminal", "Otro sujeto ya está usando el Terminal", "Терминалом уже пользуется другой субъект"),
         R("{0} vous a réanimé !", "{0} revived you!", "¡{0} te ha reanimado!", "{0} оживил(а) вас!"),

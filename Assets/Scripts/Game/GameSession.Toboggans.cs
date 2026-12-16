@@ -121,8 +121,10 @@ public partial class GameSession
     float zipperEnd = -1f;
     // Durée du son Zip, puis délai avant que l'interface de chargement s'enlève (GDD 12, V0.6.9).
     const float ZipperDuration = 1.67f, LoadingHideDelay = 0.4f;
+    const int ZipperPercent = 98;
 
-    // Chapitre 6.3 (V0.6.7) : aucune musique pendant le chargement, seulement le grésillement de la télévision ; une fermeture éclair à la fin.
+    // Chapitre 6.3 (V0.6.7) : aucune musique pendant le chargement, seulement le grésillement de la télévision ; une fermeture éclair à
+    // 98 % (V0.8.8 ; avant : à la toute fin).
     void UpdateWorldLoading()
     {
         if (!worldLoading) return;
@@ -142,6 +144,8 @@ public partial class GameSession
         if (zones.Count < zoneCount || zoneBuild != null || WorldStreamer.Busy) return;
         // Hôte : la navigation des deux premières zones est prête dès le début.
         if (net.IsHost && (!zones[0].nav.Ready || !zones[1].nav.Ready)) return;
+        // V0.8.8 (6.3, 19 Note 07) : la fermeture éclair se fait entendre à 98 % du chargement affiché.
+        if (loadingShown < ZipperPercent) return;
         GameAudio.StopLoadingStatic();
         GameAudio.Play2D("zipper", 1f);
         zipperEnd = Time.unscaledTime + ZipperDuration + LoadingHideDelay;

@@ -18,6 +18,10 @@ public class TableauxArt : ScriptableObject
     public Texture2D photoAnastasia;
     // V0.8.6 (19, Note 03) : empreinte de patte ensanglantée (Assets/Sprite/BloodyPaw, lisible) laissée par une chute.
     public Texture2D bloodyPaw;
+    // V0.8.8 (19, Notes 01 et 12) : écriture "Work in progress" (Bureau SYM) et "Out of Order" (sous le couvercle du Rasput du Hub 0).
+    public Texture2D workInProgress, outOfOrder;
+    // V0.8.9 (19, Notes 01 et 05) : Photo_SYM (au mur du Bureau SYM) et le portrait de Stefan Zweig (couverture du livre SCHACHNOVELLE).
+    public Texture2D photoSym, stefanZweig;
 
     static TableauxArt cached;
     static bool loaded;
@@ -42,6 +46,10 @@ public class TableauxArt : ScriptableObject
     public static Texture2D AfficheAttention => Art != null ? cached.afficheAttention : null;
     public static Texture2D PhotoAnastasia => Art != null ? cached.photoAnastasia : null;
     public static Texture2D BloodyPaw => Art != null ? cached.bloodyPaw : null;
+    public static Texture2D WorkInProgress => Art != null ? cached.workInProgress : null;
+    public static Texture2D OutOfOrder => Art != null ? cached.outOfOrder : null;
+    public static Texture2D PhotoSym => Art != null ? cached.photoSym : null;
+    public static Texture2D StefanZweig => Art != null ? cached.stefanZweig : null;
 
     public static Texture2D[] Images
     {

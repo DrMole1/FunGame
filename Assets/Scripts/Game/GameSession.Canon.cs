@@ -127,7 +127,12 @@ public partial class GameSession
         hud.SetCannonMode(true);
         OrbitCamera.CannonEye = cannon.Muzzle + Vector3.up * 0.35f;
         GameAudio.Play3D("pop", cannon.transform.position, 0.8f, 15f, 0.1f, 0.6f);
+        // V0.8.8 (14) : son Canon_Charge en entrant dans le Canon, chez ce joueur seulement.
+        GameAudio.Play2D("cannon_charge", 1f);
     }
+
+    // V0.8.8 (14) : Canon_Charge rejoué plus grave quand le joueur sort du Canon sans tirer (saut, déplacement).
+    const float CannonChargeExitPitch = 0.75f;
 
     void UpdateInsideCannon()
     {
@@ -136,7 +141,7 @@ public partial class GameSession
         cannon.AimCanon(OrbitCamera.Yaw);
         // Sauter ou bouger : il sort du Canon.
         if (!player.WantsToMove) cannonMoveArmed = true;
-        else if (cannonMoveArmed) { LeaveCannon(true); return; }
+        else if (cannonMoveArmed) { GameAudio.Play2D("cannon_charge", 1f, 0f, CannonChargeExitPitch); LeaveCannon(true); return; }
         bool click = Controls.Pressed(GameAction.Interact);
         if (!click) return;
         Fire();
@@ -261,6 +266,7 @@ public partial class GameSession
     // un mur en hauteur, il réapparaît à cette hauteur, contre le mur, puis tombe avec la gravité (dégâts de chute habituels).
     // Le corps (0,95 m sous et au-dessus de son centre) ne doit entrer ni dans le sol ni dans un plafond.
     const float BodyHalfHeight = 0.95f;
+    const float CannonArriveRange = 35f;
 
     void Land()
     {
@@ -269,7 +275,9 @@ public partial class GameSession
         OrbitCamera.Shake(0.6f);
         if (localCannonBall != null) localCannonBall.SetActive(false);
         Vector3 at = flightGoal;
-        GameAudio.Play3D("cannon_impact", at, 1f, 30f, 0.1f);
+        // V0.8.8 (14) : Canon_Arrive quand le boulet heurte une surface, spatialisé, entendu de tous (CA aux autres).
+        GameAudio.Play3D("cannon_arrive", at, 1f, CannonArriveRange, 0.05f);
+        net.ToAll("CA|" + NetworkGame.F(at.x) + "|" + NetworkGame.F(at.y) + "|" + NetworkGame.F(at.z));
         Fx.Burst(at, Fx.Dirt, 18, 4f, 0.1f);
         Vector3 center = at;
         if (Physics.Raycast(at + Vector3.up * 0.3f, Vector3.down, out RaycastHit ground, BodyHalfHeight + 0.3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
@@ -416,6 +424,10 @@ public partial class GameSession
                 if (b != null) b.FireCanon(NetworkGame.P(f[2]));
                 return true;
             }
+            case "CA" when f.Length >= 4:
+                if (from != net.MyId)
+                    GameAudio.Play3D("cannon_arrive", new Vector3(NetworkGame.P(f[1]), NetworkGame.P(f[2]), NetworkGame.P(f[3])), 1f, CannonArriveRange, 0.05f);
+                return true;
             case "CK" when host && f.Length >= 2:
                 SmashEntity(NetworkGame.I(f[1]));
                 return true;

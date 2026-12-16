@@ -115,7 +115,8 @@ public partial class GameSession
         }
     }
 
-    // Balise chargée par le flux de ce Hub, la plus éloignée de sa Balise principale.
+    // Balise chargée par le flux de ce Hub, la plus éloignée de sa Balise principale. V0.8.8 (7.9, 19 Note 09) : en termes de
+    // trajet (longueur des liens d'énergie suivis jusqu'à elle), et non plus à vol d'oiseau.
     Beacon FarthestFluxBeacon(int hub)
     {
         Beacon root = beacons.GetHub(hub);
@@ -125,7 +126,10 @@ public partial class GameSession
         foreach (var b in beacons.Placed)
         {
             if (b == null || !b.Relays || !b.Charged || b.FluxHub != hub) continue;
-            float d = (b.transform.position - root.transform.position).sqrMagnitude;
+            List<Vector3> path = beacons.PathToHub(b);
+            if (path == null) continue;
+            float d = 0f;
+            for (int i = 1; i < path.Count; i++) d += Vector3.Distance(path[i - 1], path[i]);
             if (d > bestDist) { bestDist = d; best = b; }
         }
         return best;

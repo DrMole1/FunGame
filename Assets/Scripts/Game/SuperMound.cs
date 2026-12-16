@@ -319,14 +319,20 @@ public class SuperMound : Interactable
     public override void Interact() => GameSession.Instance.TouchSuperMound(this);
 
     // Toutes les traces allumées : les joueurs creusent ensemble, de la terre gicle pendant 1,2 seconde.
-    public void StartDigging()
+    // V0.8.9 : 'delay' : temps de la course des joueurs jusqu'au tas. Le tas n'est plus creusable tout de suite, mais le son Creuser
+    // et la terre ne partent qu'au moment où ils s'agenouillent pour creuser.
+    float effectsAt;
+    bool effectsStarted;
+
+    public void StartDigging(float delay = 0f)
     {
         if (Digging) return;
         Digging = true;
         enabled = true;
         debrisTimer = 0f;
         RefreshPaws();
-        GameAudio.Play3D("dig", transform.position, 1f, 22f, 0f, GameAudio.DigPitch());
+        effectsAt = Time.time + Mathf.Max(0f, delay);
+        effectsStarted = false;
     }
 
     void Update()
@@ -335,6 +341,12 @@ public class SuperMound : Interactable
         {
             AnimateGhosts();
             return;
+        }
+        if (!effectsStarted)
+        {
+            if (Time.time < effectsAt) return;
+            effectsStarted = true;
+            GameAudio.Play3D("dig", transform.position, 1f, 22f, 0f, GameAudio.DigPitch());
         }
         debrisTimer -= Time.deltaTime;
         if (debrisTimer > 0f) return;

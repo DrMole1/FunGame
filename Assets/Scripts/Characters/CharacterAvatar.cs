@@ -91,7 +91,12 @@ public partial class CharacterAvatar : MonoBehaviour
         if (state == AnimState.Jump)
             animator.CrossFadeInFixedTime("Jump", fade, 0, JumpClipOffset);
         else if (state == AnimState.SneakIdle)
-            animator.CrossFadeInFixedTime("SneakIdle", fade, 0, SneakIdlePose);
+        {
+            // V0.8.9 : accroupi à l'arrêt : l'idle (bras le long du corps), plié par CrouchPose (avant : une image figée de la marche
+            // accroupie, en équilibre sur une jambe).
+            ResetIdle();
+            animator.CrossFadeInFixedTime(IdleStates[0], fade);
+        }
         else if (state == AnimState.Idle)
         {
             // Retour à l'attente : toujours l'idle principal, la prochaine variante viendra plus tard.
@@ -253,7 +258,11 @@ public partial class CharacterAvatar : MonoBehaviour
         holdWeight = Mathf.MoveTowards(holdWeight, holding && visible ? 1f : 0f, Time.deltaTime * 5f);
         armWeight = Mathf.MoveTowards(armWeight, armRaised && visible ? 1f : 0f, Time.deltaTime * 4f);
         seatedWeight = Mathf.MoveTowards(seatedWeight, seated && visible ? 1f : 0f, Time.deltaTime * (seated ? 2.5f : 6f));
-        float sit = visible ? Mathf.Max(SitWeight(), Mathf.SmoothStep(0f, 1f, seatedWeight)) : 0f;
+        // V0.8.9 : l'arrivée garde la position assise jambes allongées (SitPose) ; assis par terre, il est à genoux, mains au sol
+        // (KneelPose) ; accroupi, genoux pliés et dos penché (CrouchPose).
+        float sit = visible ? SitWeight() : 0f;
+        float kneel = visible ? Mathf.SmoothStep(0f, 1f, seatedWeight) : 0f;
+        crouchWeight = Mathf.MoveTowards(crouchWeight, Crouching && visible ? 1f : 0f, Time.deltaTime * 5f);
         if (model != null && deathRoutine == null && !dead) model.transform.localPosition = modelPos;
         if (!visible)
         {
@@ -262,7 +271,12 @@ public partial class CharacterAvatar : MonoBehaviour
         }
         CacheBones();
         Vector3 axis = model.transform.right;
-        if (sit > 0f && deathRoutine == null) SitPose(sit);
+        if (deathRoutine == null)
+        {
+            if (crouchWeight > 0f) CrouchPose(Mathf.SmoothStep(0f, 1f, crouchWeight) * (1f - kneel));
+            if (kneel > 0f) KneelPose(kneel);
+            if (sit > 0f) SitPose(sit);
+        }
         if (armWeight > 0f)
         {
             Tilt(upperArm, axis, -80f * armWeight);
@@ -442,11 +456,15 @@ public partial class CharacterAvatar : MonoBehaviour
         Transform board = heldBoard.transform;
         // V0.8.5 : la Notice LIV se tient en paysage (plus large que haute).
         float w = ProtocolBoard.WidthOf(heldKind) * boardScale, h = ProtocolBoard.HeightOf(heldKind) * boardScale;
-        board.rotation = Quaternion.LookRotation(-fwd, upDir) * Quaternion.Euler(-20f, 0f, 0f);
         // Les prises (milieu des côtés, à GripHeight de la hauteur) : sous les épaules et devant elles, à portée de bras
         // coudes pliés, quelle que soit la taille du personnage.
         Vector3 shoulders = upperArm != null && leftUpperArm != null ? (upperArm.position + leftUpperArm.position) * 0.5f : chest.position + upDir * 0.15f;
-        Vector3 gripCenter = shoulders + fwd * (armLength * 0.62f) - upDir * (armLength * 0.52f);
+        // V0.8.9 : bras plus tendus (0,72 au lieu de 0,62 de la longueur du bras) : plus d'espace entre le document et le corps.
+        Vector3 gripCenter = shoulders + fwd * (armLength * 0.72f) - upDir * (armLength * 0.52f);
+        // V0.8.9 : le document ne traverse jamais le corps (ventre, poitrine, museau) : inclinaison choisie d'après le profil du corps.
+        float tilt = BoardTilt(gripCenter, w, h, out float push);
+        gripCenter += fwd * push;
+        board.rotation = Quaternion.LookRotation(-fwd, upDir) * Quaternion.Euler(tilt, 0f, 0f);
         board.position = gripCenter - board.up * (h * GripHeight);
         float halfW = w * 0.5f;
         Vector3 back = -board.forward;   // côté opposé au personnage
@@ -584,6 +602,13 @@ public partial class CharacterAvatar : MonoBehaviour
         if (!hidden && !dead && animator != null && model.activeInHierarchy) animator.Play(State.ToString(), 0, 0f);
     }
 
+    // V0.8.8 : cadavre emporté par La Tête de Cloche, au bout de sa chaîne (CorpseChain) : tant qu'elle le tient, il reste couché
+    // au sol au lieu de s'enfoncer et de disparaître.
+    public bool CorpseHeld { get; set; }
+    // Le corps est affiché (ni caché, ni enfoncé et disparu).
+    public bool BodyShown => model != null && model.activeInHierarchy;
+    public Transform Bone(HumanBodyBones bone) => animator != null && animator.isHuman ? animator.GetBoneTransform(bone) : null;
+
     public void SetDead(bool value)
     {
         if (value == dead) return;
@@ -638,6 +663,7 @@ public partial class CharacterAvatar : MonoBehaviour
         // Figé au sol.
         animator.speed = 0f;
         yield return new WaitForSeconds(LieDuration);
+        while (CorpseHeld) yield return null;
         // Le corps s'enfonce dans le sol.
         for (float time = 0f; time < SinkDuration; time += Time.deltaTime)
         {

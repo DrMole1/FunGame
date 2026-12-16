@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
@@ -303,6 +303,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         hubZeroMetronomePlaced = false;
         bellZones.Clear();
         tvZones.Clear();
+        rabbitZones.Clear();
         ClearNightmareKills();
         beacons.Clear();
         bellObsession = -1;
@@ -839,7 +840,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     float outdoorBlend;
     const float OutdoorAmbientGain = 5f, OutdoorFogScale = 0.45f;
     // V0.7.23 (Note 08) : distance de vue (45 m, jusqu'à 80 m) ; brouillard (exponentiel au carré) à 99,5 % au bout de la vue.
-    const float BaseFar = 45f, MaxFar = 80f, FogOpaque = 2.3f;
+    // V0.8.8 (performances) : jusqu'à 60 m seulement (ravins, cours du Château) : au-delà, la caméra dessinait 2 à 3 fois plus d'objets
+    // pour presque rien de visible ; le brouillard s'épaissit juste assez pour rester opaque à 60 m.
+    const float BaseFar = 45f, MaxFar = 60f, FogOpaque = 2.3f;
 
     bool IsOutdoors(Vector3 p)
     {
@@ -881,7 +884,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, inHub ? HubFog : MazeFog * Mathf.Lerp(1f, OutdoorFogScale, outdoorBlend) / bright, k);
         // V0.7.23 (Note 08) : le brouillard doit être opaque au bout de la vue. Dehors (ravins, cours) ou avec une forte luminosité, il
         // laissait voir jusqu'à un quart des murs lumineux à 45 m : la vue s'arrêtait net sur une ligne droite. La caméra voit plus loin
-        // quand le brouillard est léger (jusqu'à 80 m), et au-delà le brouillard s'épaissit juste assez.
+        // quand le brouillard est léger (jusqu'à 60 m depuis la V0.8.8), et au-delà le brouillard s'épaissit juste assez.
         if (cam != null)
         {
             float far = inHub ? BaseFar : Mathf.Clamp(FogOpaque / Mathf.Max(0.0001f, RenderSettings.fogDensity), BaseFar, MaxFar);
@@ -1325,7 +1328,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     public string OpenZoneDoors(int zone)
     {
         if (!net.IsHost || zone < 1 || zone > MaxTeleportZone) return null;
-        if (zone >= 2) openedHubs.Add(zone);
+        // V0.8.8 (19, Note 10) : ouvrir la zone 5 ainsi y allume aussi la Lumière Rouge, comme le Bouton Rouge du Hub V.
+        if (zone >= 2 && openedHubs.Add(zone)) OnHubButtonV083(zone);
         ForceNeutralDoor(zone);
         UpdateDoors(true);
         BroadcastState();
@@ -1397,8 +1401,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     }
 
     // fxDelay : la mort est immédiate, mais le râle, l'écran rouge et l'animation du corps attendent la fin d'un face-à-face
-    // (Cauchemar, Note 03 du chapitre 3.4).
-    void KillLocal(string cause, float fxDelay = 0f)
+    // (Cauchemar, Note 03 du chapitre 3.4). itemsLost : tout l'inventaire est supprimé, rien ne tombe ni n'est posé (chute dans
+    // un ravin).
+    void KillLocal(string cause, float fxDelay = 0f, bool itemsLost = false)
     {
         if (status.Dead) return;
         OrbitCamera.FallWatchEye = null;
@@ -1407,11 +1412,11 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         EndTeleport(false);
         channelPad = null;
         StopChannelSound();
-        // V0.7 : tout tombe à terre, sauf les Balises, Téléporteurs, Stations Curatives, Canons
-        // et Post-It, détruits (Items.LeftOnDeath) ; ce qui se pose est posé près du corps.
+        // V0.7 : tout tombe à terre, sauf les Balises, Téléporteurs, Canons et Post-It, détruits (Items.LeftOnDeath) ; ce
+        // qui se pose est posé près du corps.
         var left = new List<ItemType>();
         var unique = new List<ItemType>();
-        if (cause != null)
+        if (cause != null && !itemsLost)
             for (int i = 0; i < GameRules.MaxInventorySize; i++)
                 if (Items.LeftOnDeath(status[i])) left.Add(status[i]);
                 else if (Items.IsPlaceable(status[i])) unique.Add(status[i]);
@@ -1435,11 +1440,35 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         else PlayDeathFx(cause != null);
         // V0.6.13 : l'entité qui a tué (pour le Cauchemar le plus meurtrier de chaque zone).
         if (cause != null) net.ToHost("DE|" + cause + "|" + killerId);
+        // V0.8.8 (3.4, Note 09) : les autres joueurs vivants hors des Hubs entendent Chien_Mort_Lointain, venant d'ici.
+        if (cause != null)
+        {
+            Vector3 at = player.transform.position;
+            net.ToAll("DK|" + NetworkGame.F(at.x) + "|" + NetworkGame.F(at.y) + "|" + NetworkGame.F(at.z));
+        }
         killerId = -1;
         RefreshHud();
     }
 
     int killerId = -1;
+
+    // V0.8.8 (3.4, Note 09) : mort d'un autre joueur, entendue par les vivants hors des Hubs (Hub 0 compris), dans la direction
+    // du corps. Volume minimal garanti : la source est ramenée à DistantDeathEar mètres de l'oreille, dans cette direction, et
+    // le volume baisse avec la distance réelle sans descendre sous DistantDeathMinVolume.
+    const float DistantDeathEar = 8f, DistantDeathFar = 150f, DistantDeathMinVolume = 0.35f;
+
+    void PlayDistantDeath(Vector3 at)
+    {
+        if (!net.InGame || status.Dead || player == null) return;
+        Vector3 me = player.transform.position;
+        if (WorldBuilder.IsInHub(me) || WorldBuilder.InHubZero(me)) return;
+        Vector3 ear = ListenerPosition;
+        Vector3 d = at - ear;
+        float dist = d.magnitude;
+        Vector3 source = dist > DistantDeathEar ? ear + d / dist * DistantDeathEar : at;
+        float volume = Mathf.Lerp(1f, DistantDeathMinVolume, Mathf.Clamp01(dist / DistantDeathFar));
+        GameAudio.Play3D("chien_mort_lointain", source, volume, DistantDeathEar * 3f, 0.03f);
+    }
 
     float deathFxAt = -1f, zeroHpAt;
     bool deathFxSound;
@@ -2023,6 +2052,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             entityBuffer.AddRange(entities.Values);
             foreach (var d in entityBuffer) if (d != null && !InStandby(d))
             {
+                // V0.8.9 (8, Note 04) : sa proie n'est plus dans la partie (déconnectée) : recherche, ou départ d'une Sanction.
+                if (!string.IsNullOrEmpty(d.TargetId) && !net.Roster.ContainsKey(d.TargetId)) d.PreyGone();
                 d.ApplyShove(Time.deltaTime);
                 d.Simulate(Time.deltaTime, PlayerPresence.All);
                 // V0.7.28 : aucune entité ne peut être au même endroit qu'une autre.
@@ -2391,28 +2422,35 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     // voit sans obstacle en est obnubilé : la caméra le fixe, et à chaque balancement il entend la cloche (depuis l'écran) et perd
     // de la sérénité. Calculé chez chaque joueur (l'état des Télévisions découle des Balises, déjà partagées) : rien sur le réseau.
     readonly Dictionary<TvScreen, int> tvSwingsSeen = new Dictionary<TvScreen, int>();
-    const float TvBellVolume = 0.8f, TvBellPitchHigh = 1.08f, TvBellPitchLow = 0.92f;
-    bool tvBellHigh;
+    // V0.8.9 : tintements entendus (à chaque balancement, seulement obnubilé), le son Cloche, un sur deux plus grave.
+    readonly Dictionary<TvScreen, int> tvRingsHeard = new Dictionary<TvScreen, int>();
+    const float TvBellVolume = 0.8f, TvBellLowPitch = 0.88f;
+    bool tvBellLow;
 
     Vector3? TvLook()
     {
-        if (status.Dead || Teleporting || InKennel || !net.InGame || Time.time < bellImmuneUntil) { tvSwingsSeen.Clear(); return null; }
+        if (status.Dead || Teleporting || InKennel || !net.InGame || Time.time < bellImmuneUntil) { tvSwingsSeen.Clear(); tvRingsHeard.Clear(); return null; }
         Vector3 head = player.transform.position + Vector3.up * 0.6f;
         TvScreen watched = null;
         float best = float.MaxValue;
         foreach (var tv in TvScreen.All)
         {
-            if (tv == null || !tv.Charged || tv.PlayingCassette) { if (tv != null) tvSwingsSeen.Remove(tv); continue; }
+            if (tv == null || !tv.Charged || tv.PlayingCassette) { if (tv != null) { tvSwingsSeen.Remove(tv); tvRingsHeard.Remove(tv); } continue; }
             Vector3 point = tv.ScreenPoint;
             bool facing = Vector3.Dot(head - point, tv.ScreenNormal) > 0.05f && BellInSight(point);
-            if (!facing) { tvSwingsSeen.Remove(tv); continue; }
+            if (!facing) { tvSwingsSeen.Remove(tv); tvRingsHeard.Remove(tv); continue; }
+            if (!tvRingsHeard.TryGetValue(tv, out int heard)) heard = tv.Rings;
+            if (tv.Rings > heard)
+            {
+                tvBellLow = !tvBellLow;
+                GameAudio.Play3D("bell_deco", point, TvBellVolume, GameRules.BellSightRange, 0f, tvBellLow ? TvBellLowPitch : 1f);
+            }
+            tvRingsHeard[tv] = tv.Rings;
             // Obnubilé depuis ce tintement : les suivants le frappent.
             if (!tvSwingsSeen.TryGetValue(tv, out int seen)) seen = tv.Swings;
             if (tv.Swings > seen)
             {
-                // V0.7.23 (GDD 12) : Television_Cloche, 20 % moins fort, une fois plus aigu, une fois plus grave, qui plane à la fin.
-                tvBellHigh = !tvBellHigh;
-                GameAudio.Play3DTail("tv_bell", point, TvBellVolume, GameRules.BellSightRange, tvBellHigh ? TvBellPitchHigh : TvBellPitchLow);
+                // V0.8.9 : le son vient de la Télévision elle-même, à chaque balancement (TvScreen.RingSwing).
                 OrbitCamera.BellStrike();
                 LoseBellSerenity();
             }
@@ -2484,7 +2522,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
 
     // 'padPos' : disque du Téléporteur (ou du Téléporteur Inversé) ; 'arrival' : point d'arrivée (null : à côté de la Balise
     // principale du Hub où mène le trajet).
-    // 'fluxColor' (V0.7.4, Note 06) : couleur du flux suivi (0 bleu, 1 violet, 2 vert, 3 or).
+    // 'fluxColor' (V0.7.4, Note 06) : couleur du flux suivi (0 bleu, 1 violet, 2 vert, 3 orange, 4 cyan).
     void StartTeleport(Vector3 padPos, List<Vector3> path, int fluxColor, Vector3? arrival = null)
     {
         Teleporting = true;
@@ -2616,8 +2654,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         return ball;
     }
 
-    // V0.7.4 (Note 06) : la boule a la couleur du flux qu'elle suit ; bleue pour un flux bleu (comme avant), violette, verte ou
-    // dorée sinon (couleurs des Balises principales des Hubs).
+    // V0.7.4 (Note 06) : la boule a la couleur du flux qu'elle suit ; bleue pour un flux bleu (comme avant), violette, verte,
+    // orange ou cyan sinon (couleurs des Balises principales des Hubs).
     static Material EnergyCore(int color) => color <= 0
         ? GameArt.Emissive("EnergyCore", new Color(0.6f, 0.85f, 1f), new Color(1.2f, 1.8f, 3f))
         : GameArt.Emissive("EnergyCore" + color, BeaconNetwork.FluxCore(color), BeaconNetwork.FluxColor(color) * 3f);
@@ -2627,7 +2665,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     public static void TintEnergyBall(GameObject ball, int color)
     {
         if (ball == null) return;
-        color = Mathf.Clamp(color, 0, 3);
+        color = Mathf.Clamp(color, 0, 4);   // V0.8.7 : cyan (Hub V) compris
         var core = ball.transform.Find("Coeur");
         if (core != null) core.GetComponent<Renderer>().sharedMaterial = EnergyCore(color);
         var aura = ball.transform.Find("Aura");
@@ -2797,6 +2835,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             return Loc.F("Téléporté près de {0}.", nearest.DisplayName);
         }
         string[] words = lower.Split((char[])null, System.StringSplitOptions.RemoveEmptyEntries);
+        // V0.8.8 (17.6) : "/tp close x" : devant la salle fermée de Blockhaus x ("/close" les numérote), retour au Terminal 30 s après.
+        if (words.Length == 2 && words[0] == "close")
+            return int.TryParse(words[1], out int closedId) ? TeleportToClosedRoom(closedId) : null;
         if (words.Length == 2 && words[0] == "hub" && int.TryParse(words[1], out int hubNumber))
         {
             // V0.8 (17.3) : "/tp hub 0", dans le Hub 0 (construit avec la zone 5), face au tunnel caché.
@@ -2849,10 +2890,11 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             return Loc.T("Téléporté devant la porte de la Neutral Room de la Zone 1.");
 
         }
-        // Chapitre 15 (V0.7) : "/tp s1" près de la Tête de Cloche inanimée qui détient la Carte Magnétique 1 (Zone 3).
+        // Chapitre 15 (V0.7) : "/tp s1" près de la Tête de Cloche inanimée qui détient la Carte Magnétique 1 (V0.8.8 : zone du
+        // premier Blockhaus).
         if (lower == "s1")
         {
-            if (!PrepareZone(GameRules.SecretCorpseZone) || SecretCorpse.Current == null) return null;
+            if (!PrepareZone(Terrains.SecretCorpseZone(seed)) || SecretCorpse.Current == null) return null;
             // Sur la plateforme, à côté de sa main gauche (celle de la carte) ; sinon autour, au sol.
             Transform corpse = SecretCorpse.Current.transform;
             bool placed = false;
@@ -3471,6 +3513,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 if (f[1] == TrappedPhoneCause) Log("Le joueur {0} est décédé de mort naturelle provoquée.", NameOf(from));
                 else Log("Le sujet {0} est mort par {1}.", NameOf(from), Loc.Tr(f[1]));
                 break;
+            case "DK" when f.Length >= 4:
+                if (from != net.MyId) PlayDistantDeath(new Vector3(NetworkGame.P(f[1]), NetworkGame.P(f[2]), NetworkGame.P(f[3])));
+                break;
             case "SC" when f.Length >= 3:
                 // L'hôte tient déjà ses statistiques à jour.
                 if (host) break;
@@ -3761,13 +3806,19 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 PeerNet.Broadcast("GS|" + from + "|" + g);
                 if (from != net.MyId && net.Remotes.TryGetValue(from, out var gesturer) && gesturer != null
                     && gesturer.TryGetComponent(out CharacterAvatar ga))
+                {
                     ga.PlayGesture((PlayerGesture)g);
+                    if (g == (int)PlayerGesture.Eat) PlayEatSound(gesturer.transform);
+                }
                 break;
             }
             case "GS" when f.Length >= 3:
                 if (f[1] != net.MyId && net.Remotes.TryGetValue(f[1], out var other) && other != null
                     && other.TryGetComponent(out CharacterAvatar oa))
+                {
                     oa.PlayGesture((PlayerGesture)NetworkGame.I(f[2]));
+                    if (NetworkGame.I(f[2]) == (int)PlayerGesture.Eat) PlayEatSound(other.transform);
+                }
                 break;
 
             // ---------- Passer la manche ----------
@@ -3776,8 +3827,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 if (phase != Phase.Running || progress < quota) break;
                 // Bouton Skip (V0.6) : des confettis explosent joyeusement à côté de lui, chez tous.
                 if (f.Length >= 2 && NetworkGame.I(f[1]) > 0) net.ToAll("SX|" + f[1]);
-                // 10 croquettes par tranche de 10 secondes restant au Compteur de Temps.
-                int bonus = Mathf.FloorToInt(timeLeft / 10f) * 10;
+                // 10 croquettes par tranche complète de 10 secondes restant au Compteur de Temps ; V0.8.8 : 300 au plus.
+                int bonus = Mathf.Min(GameRules.SkipBonusMax, Mathf.FloorToInt(timeLeft / GameRules.SkipBonusSlice) * GameRules.SkipBonusPerSlice);
                 cash += bonus;
                 LogN(bonus, "Le sujet {0} passe la manche {1} : {2} ajoutée à la gamelle.|Le sujet {0} passe la manche {1} : {2} ajoutées à la gamelle.",
                     NameOf(from), round.ToString(), Loc.Pr(bonus));

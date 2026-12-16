@@ -143,6 +143,26 @@ public class Rasput : Interactable
     // objet interactif (ni contour, ni texte, ni vente), inoffensif (il n'est pas dans la liste des Rasput de la partie).
     // V0.8.1 : 'raise' : la tête sort d'autant plus haut, le ressort du modèle étiré d'autant (son bas ne bouge pas).
     // V0.8.2 : renvoie le ressort (RasputSpring), que les boulons contractent puis détendent (HubZero).
+    // V0.8.8 (19, Note 12) : image collée sur la face intérieure du couvercle (le dessous quand il est fermé), centrée, large de
+    // 'widthFraction' du couvercle, tournée de 'turnRight' degrés vers la droite (vue de devant la boîte, couvercle relevé). Elle suit
+    // la charnière.
+    public void AddLidImage(Texture2D image, float widthFraction, float turnRight)
+    {
+        if (image == null || image.width <= 0 || lid == null) return;
+        // Encombrement du couvercle dans le repère de la charnière (comme sa boîte de collision, Freeze).
+        Bounds b = GameArt.LocalBounds(lid);
+        if (b.size.x < 0.01f) return;
+        float w = Mathf.Min(b.size.x, b.size.z) * widthFraction;
+        var mat = new Material(Shader.Find("Sprites/Default")) { name = "Couvercle_" + image.name, mainTexture = image };
+        var quad = GameArt.Prim(PrimitiveType.Quad, lid, new Vector3(b.center.x, b.min.y - 0.004f, b.center.z), new Vector3(w, w / ImageAspects.Of(image), 1f), mat);
+        quad.name = image.name;
+        // Face vers le dessous du couvercle (-Y de la charnière), le haut de l'image vers le bord libre (+Z) ; puis tournée vers la
+        // droite (sens horaire vu de face).
+        quad.transform.localRotation = Quaternion.LookRotation(Vector3.up, Vector3.forward) * Quaternion.Euler(0f, 0f, -turnRight);
+        foreach (var c in quad.GetComponentsInChildren<Collider>()) Destroy(c);
+        quad.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
     public RasputSpring Freeze(float lean, float raise = 0f)
     {
         State = Mood.Open;

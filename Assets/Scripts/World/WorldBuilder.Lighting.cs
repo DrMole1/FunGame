@@ -244,7 +244,7 @@ public static partial class WorldBuilder
         area.Expand(CrowdedReach * 2f);
         var lights = new List<Light>();
         foreach (var l in Object.FindObjectsOfType<Light>())
-            if (l.type == LightType.Point && l.renderMode == LightRenderMode.Auto && l.intensity > 0.01f && l.range > 0.01f && area.Contains(l.transform.position))
+            if (l.type == LightType.Point && l.renderMode != LightRenderMode.ForcePixel && l.intensity > 0.01f && l.range > 0.01f && area.Contains(l.transform.position))
                 lights.Add(l);
         if (lights.Count <= MaxLightsPerSurface) yield break;
         var grid = new LightGrid(lights);
@@ -325,7 +325,7 @@ public static partial class WorldBuilder
         Physics.SyncTransforms();
         var lights = new List<Light>();
         foreach (var l in root.GetComponentsInChildren<Light>(true))
-            if (l.type == LightType.Point && l.renderMode == LightRenderMode.Auto && l.intensity > 0.01f && l.range > 0.01f) lights.Add(l);
+            if (l.type == LightType.Point && l.renderMode != LightRenderMode.ForcePixel && l.intensity > 0.01f && l.range > 0.01f) lights.Add(l);
         if (lights.Count <= MaxLightsPerSurface) return;
         // Ordre fixe (le même chez tous les joueurs) : par position.
         lights.Sort((a, b) =>

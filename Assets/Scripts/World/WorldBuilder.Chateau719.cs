@@ -87,7 +87,7 @@ public static partial class WorldBuilder
         CorridorArches(m, plan, cornices);
         if (!cornices.IsEmpty) GameArt.MeshObject("Z" + m.zone + "_Corniches", root, cornices.Build("Corniches"), GameArt.BrickWall);
         if (!beams.IsEmpty) GameArt.MeshObject("Z" + m.zone + "_Poutres", root, beams.Build("Poutres"), BeamMaterial);
-        KremlinTowers(m, plan, root, rnd);
+        BuildKremlinTowers(m, plan, root);
         // Aucun monticule dans un pan de mur des salles sur schéma.
         refs.itemSpots.RemoveAll(p => plan.templateWalls.Exists(b => { var e = b; e.Expand(new Vector3(MoundWidth + 0.2f, 1f, MoundWidth + 0.2f)); return e.Contains(p + Vector3.up * 0.3f); }));
     }
@@ -420,20 +420,79 @@ public static partial class WorldBuilder
 
     // Note 08 : tours décoratives derrière les remparts (sur les toits de la première rangée de salles et de couloirs), le corps rond en
     // briques et le toit de Kremlin des anciennes Maisons-Fou ; ni collision ni accès.
-    const int MinKremlinPerRampart = 6;
+    // V0.8.9 (19, Note 07) : tours 50 % plus grosses (rayon, hauteur du corps et toit), et rapprochées du rempart : leur centre est
+    // avancé vers lui depuis le milieu de la cellule (avant : au milieu), pour qu'on les voie mieux depuis les ravins.
+    const float KremlinScale = 1.5f, KremlinTowardRampart = 2f;
+    // V0.8.9 : corps moins haut que le reste : x 1 (10 à 14 m, la hauteur d'avant la Note 07 ; avant : x 1,3, 13 à 18 m).
+    const float KremlinBodyScale = 1f;
+    // V0.8.9 : rangée continue : écart minimal entre deux centres de tours ordinaires.
+    const float KremlinMinGap = 3.5f;
+    // Deux voisines plus éloignées que cela ne se suivent pas dans la rangée (bout de rangée) : pas de tour entre elles.
+    const float KremlinFillReach = 8.5f;
 
-    static void KremlinTowers(Maze m, ChateauPlan plan, Transform root, System.Random rnd)
+    // (V0.8.9 : plus de tours larges derrière la première rangée : la deuxième rangée les remplace.)
+
+    // V0.8.9 : deuxième rangée, derrière la première (un rang de toits plus loin, reculée d'autant que la première est avancée) :
+    // tours 80 % plus larges et plus hautes (corps et toit), toutes de la même largeur, une place sur deux : une tour, un espace
+    // de la largeur d'une tour, et ainsi de suite, à intervalles réguliers le long de chaque rempart.
+    const float BackKremlinGrow = 1.8f, BackKremlinRadius = 2.05f * KremlinScale * BackKremlinGrow;
+    // Deux tours de la deuxième rangée jamais plus proches que cette part de leur espacement normal (2 diamètres).
+    const float BackKremlinMinSpacing = 0.85f;
+
+    // V0.8.9 : les tours décoratives sont tirées avec le plan du Château, avant les Tours et le Donjon, qui s'écartent d'elles (elles
+    // ont la priorité) ; elles sont bâties avec le reste du décor (BuildKremlinTowers).
+    internal struct KremlinTower
     {
-        var spots = new List<Vector2Int>();
-        for (int i = 0; i < m.N; i++)
-            for (int j = 0; j < m.N; j++)
-                if (m.InStructure(i, j) && plan.site.dist[i, j] == MoatCells + 2 && !m.Void(i, j) && !m.Reserved(i, j) && !m.Fixed(i, j))
-                    spots.Add(new Vector2Int(i, j));
-        Shuffle(spots, rnd);
-        var chosen = new List<Vector3>();
+        public Vector3 p;
+        public Vector2Int cell;
+        public float radius, body, roofRadius, roofGrow;
+    }
+
+    static void BuildKremlinTowers(Maze m, ChateauPlan plan, Transform root)
+    {
         var kit = new Kit(root, root, "Z" + m.zone + "_ToursKremlin");
-        // V0.7.21 (Note 10) : au moins 6 tours de Kremlin par rempart (avant : 10 pour tout le Château), espacées d'au moins 10 m.
-        var counts = new Dictionary<int, int>();
+        foreach (var t in plan.kremlin) Tower(t.p, m.Ceil(t.cell.x, t.cell.y) + RoofSlab, t.radius, t.body, t.roofRadius, t.roofGrow);
+        kit.Flush(RampartBrick);
+
+        // Corps rond en briques (rayon 'radius', 'body' de haut) posé à 'baseY', toit de Kremlin de la largeur du corps ; 'roofRadius' :
+        // le rayon d'une tour ordinaire dont il garde la hauteur de toit.
+        void Tower(Vector3 p, float baseY, float radius, float body, float roofRadius, float roofGrow)
+        {
+            const int sides = 12;
+            float chord = 2f * radius * Mathf.Sin(Mathf.PI / sides) + 0.06f;
+            for (int k = 0; k < sides; k++)
+            {
+                float a = (k + 0.5f) * 360f / sides;
+                kit.TurnedRound(p + Quaternion.Euler(0f, a, 0f) * Vector3.forward * (radius - 0.3f) + Vector3.up * (baseY + body * 0.5f), new Vector3(chord, body, 0.6f), a, p, false);
+            }
+            var roof = GameArt.SpawnModel("ToitKremlin", root, 1f);
+            if (roof == null) return;
+            Bounds rb = GameArt.LocalBounds(roof.transform);
+            float span = Mathf.Max(0.01f, Mathf.Max(rb.size.x, rb.size.z));
+            float scale = (radius * 2f + 0.1f) / span, normal = (roofRadius * 2f + 0.1f) / span;
+            float height = Mathf.Min(rb.size.y * normal, 7f * KremlinScale * roofGrow);
+            roof.transform.localScale = new Vector3(scale, height / Mathf.Max(0.01f, rb.size.y), scale);
+            roof.transform.position = p + Vector3.up * (baseY + body);
+            // Lumineux comme les remparts : on les voit depuis les ponts, au-dessus du rempart, malgré l'obscurité.
+            foreach (var r in roof.GetComponentsInChildren<Renderer>()) r.sharedMaterial = LuminousCopy(r.sharedMaterial);
+        }
+    }
+
+    static void PlanKremlinTowers(Maze m, ChateauPlan plan, System.Random rnd)
+    {
+        // 'all' : aussi les halls et les cellules fixes (la rangée continue le long des remparts).
+        List<Vector2Int> SpotsAt(int dist, bool all = false)
+        {
+            var list = new List<Vector2Int>();
+            for (int i = 0; i < m.N; i++)
+                for (int j = 0; j < m.N; j++)
+                    if (m.InStructure(i, j) && plan.site.dist[i, j] == dist && !m.Reserved(i, j) && (all || !m.Void(i, j) && !m.Fixed(i, j)))
+                        list.Add(new Vector2Int(i, j));
+            Shuffle(list, rnd);
+            return list;
+        }
+        var spots = SpotsAt(MoatCells + 2, true);
+        var chosen = new List<(Vector3 p, float r)>();
         int Side(Vector2Int c)
         {
             // Rempart le plus proche (dans l'une des quatre directions).
@@ -446,33 +505,128 @@ public static partial class WorldBuilder
             }
             return best;
         }
+        // Une tour à bâtir (BuildKremlinTowers) : centre, cellule (le toit sur lequel elle se dresse), rayon, hauteur du corps ;
+        // 'roofRadius' : le rayon d'une tour ordinaire dont son toit garde la hauteur.
+        void Tower(Vector3 p, Vector2Int cell, float radius, float body, float roofRadius, float roofGrow = 1f) =>
+            plan.kremlin.Add(new KremlinTower { p = p, cell = cell, radius = radius, body = body, roofRadius = roofRadius, roofGrow = roofGrow });
+        // V0.8.9 : une tour sur chaque cellule de la rangée qui longe les remparts (5 m d'une cellule à l'autre, pour des tours de
+        // 5,4 à 6,9 m de large) : elles se touchent tout le long, sans espace entre elles (avant : 6 à 8 par rempart, à 10 m au moins
+        // les unes des autres). Seules deux tours presque au même endroit (dans un angle) ne sont pas doublées.
         foreach (var c in spots)
         {
-            int side = Side(c);
-            counts.TryGetValue(side, out int have);
-            if (have >= MinKremlinPerRampart + 2) continue;
-            Vector3 p = m.Center(c.x, c.y);
-            if (chosen.Exists(q => Flat(q - p) < 10f)) continue;
-            counts[side] = have + 1;
-            chosen.Add(p);
-            float baseY = m.Ceil(c.x, c.y) + RoofSlab, radius = Rand(rnd, 1.8f, 2.3f), body = Rand(rnd, 10f, 14f);
-            const int sides = 12;
-            float chord = 2f * radius * Mathf.Sin(Mathf.PI / sides) + 0.06f;
-            for (int k = 0; k < sides; k++)
-            {
-                float a = (k + 0.5f) * 360f / sides;
-                kit.TurnedRound(p + Quaternion.Euler(0f, a, 0f) * Vector3.forward * (radius - 0.3f) + Vector3.up * (baseY + body * 0.5f), new Vector3(chord, body, 0.6f), a, p, false);
-            }
-            var roof = GameArt.SpawnModel("ToitKremlin", root, 1f);
-            if (roof == null) continue;
-            Bounds rb = GameArt.LocalBounds(roof.transform);
-            float scale = (radius * 2f + 0.1f) / Mathf.Max(0.01f, Mathf.Max(rb.size.x, rb.size.z));
-            float squash = Mathf.Min(1f, 7f / Mathf.Max(0.01f, rb.size.y * scale));
-            roof.transform.localScale = new Vector3(scale, scale * squash, scale);
-            roof.transform.position = p + Vector3.up * (baseY + body);
-            // Lumineux comme les remparts : on les voit depuis les ponts, au-dessus du rempart, malgré l'obscurité.
-            foreach (var r in roof.GetComponentsInChildren<Renderer>()) r.sharedMaterial = LuminousCopy(r.sharedMaterial);
+            // Avancée vers chaque rempart voisin de la cellule : dans un angle, vers les deux (en diagonale), pour rester dans
+            // l'alignement des deux rangées.
+            Vector3 toward = Vector3.zero;
+            for (int d = 0; d < 4; d++)
+                if (plan.rampart.Contains(new Vector2Int(c.x + DI[d], c.y + DJ[d]))) toward += new Vector3(DI[d], 0f, DJ[d]);
+            if (toward == Vector3.zero) { int side = Side(c); toward = new Vector3(DI[side], 0f, DJ[side]); }
+            Vector3 p = m.Center(c.x, c.y) + toward * KremlinTowardRampart;
+            if (chosen.Exists(q => Flat(q.p - p) < KremlinMinGap)) continue;
+            float radius = Rand(rnd, 1.8f, 2.3f) * KremlinScale, body = Rand(rnd, 10f, 14f) * KremlinBodyScale;
+            chosen.Add((p, radius));
+            Tower(p, c, radius, body, radius);
         }
-        kit.Flush(RampartBrick);
+        // V0.8.9 : il reste un vide entre deux voisines (angle rentrant, cellule sautée) : une tour de plus entre elles le comble.
+        var fillers = new List<(Vector3 p, float r)>();
+        for (int a = 0; a < chosen.Count; a++)
+            for (int b = a + 1; b < chosen.Count; b++)
+            {
+                float dist = Flat(chosen[a].p - chosen[b].p), gap = dist - chosen[a].r - chosen[b].r;
+                if (gap <= 0.05f || dist > KremlinFillReach) continue;
+                Vector3 mid = (chosen[a].p + chosen[b].p) * 0.5f;
+                float clear = Mathf.Max(2f, dist * 0.5f - 0.1f);
+                if (chosen.Exists(q => Flat(q.p - mid) < clear) || fillers.Exists(q => Flat(q.p - mid) < KremlinMinGap)) continue;
+                if (!m.CellAt(mid, out int fi, out int fj)) continue;
+                float radius = Mathf.Max(Rand(rnd, 1.8f, 2.3f) * KremlinScale, gap * 0.5f + 0.3f);
+                fillers.Add((mid, radius));
+                Tower(mid, new Vector2Int(fi, fj), radius, Rand(rnd, 10f, 14f) * KremlinBodyScale, Mathf.Min(radius, 2.3f * KremlinScale));
+            }
+        chosen.AddRange(fillers);
+        // V0.8.9 : deuxième rangée (BackKremlinGrow). La rangée (les cellules au rang suivant) est suivie de cellule en cellule, comme
+        // un chemin qui épouse le contour du Château ; les places sont espacées de 2 diamètres le long de ce chemin (une tour, un espace
+        // de la largeur d'une tour), centrées sur chaque tronçon (une boucle fermée est partagée en intervalles égaux). Une entrée qui
+        // coupe la rangée la partage en deux tronçons.
+        var backTowers = new List<(Vector3 p, float r)>();
+        int backDist = MoatCells + 3;
+        var rowSet = new HashSet<Vector2Int>(SpotsAt(backDist, true));
+        bool InRow(Vector2Int c) => rowSet.Contains(c);
+        int RowNeighbours(Vector2Int c)
+        {
+            int n = 0;
+            for (int di = -1; di <= 1; di++) for (int dj = -1; dj <= 1; dj++) if ((di != 0 || dj != 0) && InRow(c + new Vector2Int(di, dj))) n++;
+            return n;
+        }
+        // Les bouts de tronçon d'abord (le moins de voisines), puis le reste (boucles) ; ordre fixe (graine).
+        var starts = new List<Vector2Int>(rowSet);
+        starts.Sort((a, b) => { int na = RowNeighbours(a), nb = RowNeighbours(b); return na != nb ? na.CompareTo(nb) : a.x != b.x ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y); });
+        var walked = new HashSet<Vector2Int>();
+        var steps4 = new[] { new Vector2Int(1, 0), new Vector2Int(-1, 0), new Vector2Int(0, 1), new Vector2Int(0, -1) };
+        var steps8 = new[] { new Vector2Int(1, 1), new Vector2Int(1, -1), new Vector2Int(-1, 1), new Vector2Int(-1, -1) };
+        foreach (var first in starts)
+        {
+            if (walked.Contains(first)) continue;
+            var chain = new List<Vector2Int> { first };
+            walked.Add(first);
+            while (true)
+            {
+                var last = chain[chain.Count - 1];
+                Vector2Int? next = null;
+                foreach (var st in steps4) if (InRow(last + st) && !walked.Contains(last + st)) { next = last + st; break; }
+                if (next == null) foreach (var st in steps8) if (InRow(last + st) && !walked.Contains(last + st)) { next = last + st; break; }
+                if (next == null) break;
+                chain.Add(next.Value);
+                walked.Add(next.Value);
+            }
+            // Le chemin : le centre de chaque cellule, reculé (à l'opposé du rempart) d'autant que la première rangée est avancée.
+            var path = new List<Vector3>();
+            foreach (var c in chain)
+            {
+                Vector3 toward = Vector3.zero;
+                for (int d = 0; d < 4; d++)
+                {
+                    int ni = c.x + DI[d], nj = c.y + DJ[d];
+                    if (m.InGrid(ni, nj) && plan.site.dist[ni, nj] < backDist) toward += new Vector3(DI[d], 0f, DJ[d]);
+                }
+                Vector3 at = m.Center(c.x, c.y);
+                if (toward != Vector3.zero) at -= toward.normalized * KremlinTowardRampart;
+                path.Add(at);
+            }
+            var lengths = new List<float> { 0f };
+            for (int k = 1; k < path.Count; k++) lengths.Add(lengths[k - 1] + Flat(path[k] - path[k - 1]));
+            float total = lengths[lengths.Count - 1];
+            bool loop = chain.Count > 4 && Mathf.Abs(chain[0].x - chain[chain.Count - 1].x) <= 1 && Mathf.Abs(chain[0].y - chain[chain.Count - 1].y) <= 1;
+            if (loop) { path.Add(path[0]); total += Flat(path[0] - path[path.Count - 2]); lengths.Add(total); chain.Add(chain[0]); }
+            float period = BackKremlinRadius * 4f, s0;
+            int count;
+            if (loop)
+            {
+                count = Mathf.Max(1, Mathf.RoundToInt(total / period));
+                period = total / count;
+                s0 = 0f;
+            }
+            else
+            {
+                count = Mathf.FloorToInt(total / period) + 1;
+                s0 = (total - (count - 1) * period) * 0.5f;
+            }
+            for (int k = 0; k < count; k++)
+            {
+                float sAt = s0 + k * period;
+                int seg = 1;
+                while (seg < lengths.Count - 1 && lengths[seg] < sAt) seg++;
+                float segLen = Mathf.Max(0.001f, lengths[seg] - lengths[seg - 1]);
+                float u = Mathf.Clamp01((sAt - lengths[seg - 1]) / segLen);
+                Vector3 p = Vector3.Lerp(path[seg - 1], path[seg], u);
+                var cell = u < 0.5f ? chain[seg - 1] : chain[seg];
+                // Ni sur une vraie Tour (ou le Donjon) du Château, ni trop près d'une autre tour de cette rangée (dans un angle, ou au
+                // bout d'un tronçon voisin) : l'espace entre deux tours reste presque de la largeur d'une tour.
+                if (plan.rounds.Exists(r => Flat(r.center - p) < r.radius + BackKremlinRadius + 1f)) continue;
+                if (backTowers.Exists(q => Flat(q.p - p) < BackKremlinRadius * 4f * BackKremlinMinSpacing)) continue;
+                backTowers.Add((p, BackKremlinRadius));
+                Tower(p, cell, BackKremlinRadius, Rand(rnd, 10f, 14f) * KremlinBodyScale * BackKremlinGrow,
+                    BackKremlinRadius, BackKremlinGrow);
+            }
+        }
+        chosen.AddRange(backTowers);
     }
 }

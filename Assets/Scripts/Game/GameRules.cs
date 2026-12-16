@@ -1,10 +1,10 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 // Variables numériques du document de Game Design (V0.6.1).
 public static class GameRules
 {
     // Version du jeu, affichée en bas à droite du lobby.
-    public const string Version = "V0.8.6";
+    public const string Version = "V0.8.10";
 
     // V0.7.11 (9.1) : les Hubs sont numérotés en chiffres romains (Hub I, Hub II...).
     public static string Roman(int n)
@@ -127,6 +127,9 @@ public static class GameRules
     public const float DigDuration = 1.2f;
     // Avant de creuser, le personnage s'avance de lui-même jusqu'à 0,4 m du monticule (centre à centre, à l'horizontale).
     public const float DigApproach = 0.4f;
+    // V0.8.9 (19, Note 10) : avant de creuser un Super Monticule, chaque personnage court jusqu'à lui : il s'arrête à cette distance
+    // de son bord, et dispose au plus de ce temps (l'hôte le compte avant la fin du creusage : aucun message de plus).
+    public const float SuperDigApproach = 0.35f, SuperDigApproachTime = 1.2f;
 
     // Manche 1 : les entités de type Normal apparaissent après 2 minutes de jeu, et un seul Cauchemar, dans la Zone 1, après
     // 3 minutes, sans prévenir les joueurs.
@@ -379,7 +382,7 @@ public static class GameRules
     public const int TeteDamage = 100;
     public const float TeteSpawnDistance = 30f;            // elle apparaît à 30 m du joueur sanctionné
     public const float TeteSteadyTime = 7f, TeteFullSpeedTime = 20f, TeteMaxMultiplier = 2.5f;          // V0.7.4 (avant : 2)
-    public const float TeteKillDistance = 1.2f;             // V0.7.4 (avant : 0,8)
+    public const float TeteKillDistance = 1.4f;             // V0.8.6 (avant : 1,2 ; V0.7.4 : 0,8)
     public const float TeteLeaveDistance = 20f;            // elle disparaît à 20 m du cadavre
     public const float TeteLeaveMultiplier = 0.4f;         // "en se déplaçant lentement"
     public const float TeteRingSlow = 3f, TeteRingFast = 0.5f, TeteRingNear = 5f;
@@ -404,6 +407,14 @@ public static class GameRules
     // 4. Reflets : chaque capture est étalée sur plusieurs images (une face par image), une seule à la fois ; pas de capture dans
     //    une zone masquée.
     public static bool PerfMergeDecor = true, PerfPauseHiddenZones = true, PerfHiddenZoneLights = true, PerfProbeSlicing = true;
+    // V0.8.8 (performances : ravins, cours du Château et Blockhaus, où la vue passait de 45 à 80 m, désormais 60 m) :
+    // 5. Petit décor (5 m au plus, décor fusionné compris) à plus de FarDecorRange de la caméra : plus dessiné (le brouillard le
+    //    cachait déjà presque entièrement). Sa collision reste. WorldStreamer.
+    // 6. Lampe allumée seulement si elle peut éclairer ce que voit la caméra : distance de vue + portée de la lampe (au lieu de 90 m
+    //    pour toutes). WorldStreamer.CullLamps.
+    // 7. Lampe qui n'éclaire rien à moins de FarDecorRange de la caméra : calculée par sommet (FlickerLight.SetDistant).
+    public static bool PerfFarDecorCull = true, PerfLampByView = true, PerfDistantLampsVertex = true;
+    public const float FarDecorRange = 50f;
 
     // ---------- Terrain (chapitre 9, V0.6.5) ----------
 
@@ -457,11 +468,10 @@ public static class GameRules
     public const float SecretDogMaxDistance = 5f;
     public const float SecretDogDistance = 1f;
     public const float SecretDogBlur = 2f, SecretDogTextScale = 6f;
-    // 15.3 (V0.7) : le cadavre de Tête de Cloche (Carte Magnétique 1) est sur le plus haut terrain de la Zone 3 atteignable
-    // par un escalier ; une seconde après qu'on a pris la carte, sa tête, ses bras et ses jambes s'agitent et il crache des
-    // étincelles pendant 1 seconde. Un joueur proche (CorpseScareRange) qui le regarde a des pulsations cardiaques et perd
-    // 20 points de sérénité.
-    public const int SecretCorpseZone = 3;
+    // 15.3 (V0.7) : le cadavre de Tête de Cloche (Carte Magnétique 1) ; une seconde après qu'on a pris la carte, sa tête, ses
+    // bras et ses jambes s'agitent et il crache des étincelles pendant 1 seconde. Un joueur proche (CorpseScareRange) qui le
+    // regarde a des pulsations cardiaques et perd 20 points de sérénité. V0.8.8 (17.3, 19 Note 03) : toujours dans une salle
+    // fermée du Blockhaus le plus proche des joueurs (Terrains.SecretCorpseZone ; avant : la zone 3).
     // V0.8 (17.3) : Salle du Tableau, dans l'Échiquier de la zone 5, haute de 26 m (V0.8.3 ; V0.8.1 : 30 m ; avant : 40 m) ; derrière le tableau,
     // un tunnel caché de 10 m mène au Hub 0.
     public const int PaintingRoomZone = 5;
@@ -541,6 +551,9 @@ public static class GameRules
     // Téléporteur Inversé (7.9, V0.6.10) : 5 fois plus grand qu'un Téléporteur ; 120 secondes de recharge après un voyage.
     public const float ReverseTeleporterScale = 5f, ReverseTeleporterCooldown = 120f;
     public const float TeleportSpeed = 70f;   // boule d'énergie le long des liens
+    // V0.8.8 (3.3, 19 Note 11) : Bouton Skip : 10 croquettes par tranche complète de 10 s restant au Compteur de Temps, 300 au plus.
+    public const int SkipBonusPerSlice = 10, SkipBonusMax = 300;
+    public const float SkipBonusSlice = 10f;
     public const float TeleportSkipDelay = 5f; // V0.7.4 : "[sauter] Passer" après 5 secondes de voyage
 
     // ---------- Télévision, Trampoline, Cloche Décorative (7.6 à 7.8 ; V0.7.2 : trouvés dans les Super Monticules) ----------
@@ -645,14 +658,16 @@ public static class Items
             coloredDucks[zone] = def = new ItemDef
             {
                 type = ItemType.CanardColore + zone, otherId = zone == 1 ? "O4" : null, name = "Canard en Plastique Coloré", shortName = "Canard col.",
-                buyPrice = 0, color = Beacon.HubColor(DuckHub(zone)),
+                buyPrice = 0, color = ColoredDuckTint(zone),
             };
         def.sellPrice = ColoredDuckValue;
         return def;
     }
 
-    // Hub dont la Balise donne sa couleur aux canards colorés de cette zone : celui de la zone précédente.
-    public static int DuckHub(int zone) => Mathf.Max(1, zone - 1);
+    // Hub dont la Balise donne sa couleur aux canards colorés de cette zone. V0.8.8 (19, Note 08) : le Hub N, qui ouvre la zone N
+    // (zone 1 : bleu, Hub I ; zone 2 : violet, Hub II ; zone 3 : vert ; zone 4 : orange ; zone 5 : cyan), la couleur du flux de la
+    // zone (avant : le Hub de la zone précédente, les zones 1 et 2 étaient bleues).
+    public static int DuckHub(int zone) => Mathf.Max(1, zone);
     public static bool IsColoredDuck(ItemType type) => type > ItemType.CanardColore && type <= ItemType.CanardColore + MaxDuckTier;
     public static bool IsDuck(ItemType type) => type == ItemType.Canard || IsColoredDuck(type);
     public static int DuckTier(ItemType type) => type - ItemType.CanardColore;
@@ -766,16 +781,14 @@ public static class Items
     // Texture du canard désaturée (menu "FunGame/Préparer les modèles V0.6.3"), teintée par la couleur du Hub. Le doré est
     // métallique : il ne se confond pas avec le simple canard jaune.
     // V0.7.13 (Note 01) : teinte du canard coloré, la même au sol et dans l'inventaire.
-    // V0.7.30 (Note 01) : couleur du Hub de la zone précédente (DuckHub), comme ses particules et son icône (cyan et orange compris).
-    public static Color ColoredDuckTint(int tier) => Color.Lerp(Beacon.HubColor(DuckHub(tier)), Color.white, 0.08f);
+    // V0.7.30 (Note 01) : couleur du Hub de la zone précédente (DuckHub), comme ses particules et son icône.
+    // V0.8.7 : couleur du flux de ce Hub (bleu, violet, vert, orange, cyan), la même au sol, dans l'inventaire et sous le Pion Roi des Canards.
+    public static Color ColoredDuckTint(int tier) => BeaconNetwork.FluxColor(Beacon.ColorIndex(DuckHub(tier)));
 
     static Material ColoredDuckMaterial(int tier)
     {
         int colorIndex = Beacon.ColorIndex(DuckHub(tier));
-        bool gold = colorIndex == 3;
-        Material m = GameArt.Lit("CanardColore" + colorIndex, ColoredDuckTint(tier) * 1.25f, Resources.Load<Texture2D>("Art/DuckGris"), gold ? 0.85f : 0.6f);
-        if (gold) m.SetFloat("_Metallic", 0.9f);
-        return m;
+        return GameArt.Lit("CanardFlux" + colorIndex, ColoredDuckTint(tier) * 1.25f, Resources.Load<Texture2D>("Art/DuckGris"), 0.6f);
     }
 
     public static bool IsPlush(ItemType type) => type >= ItemType.PelucheLapin && type <= ItemType.PelucheChat;

@@ -23,6 +23,32 @@ public partial class GameSession
         PlaceOfficeMonkey();
         PlaceNoticeLiv();
         PlaceLettreLiv();
+        PlaceSymWrench();
+        PlaceSymRabbit();
+    }
+
+    // V0.8.9 (19, Note 02) : une Peluche Lapin (O6) sur la commode de la photo d'Anastasia, au Bureau SYM ; objet comme les autres
+    // (contour blanc, ramassée et reposée par les joueurs).
+    void PlaceSymRabbit()
+    {
+        if (ControlWing.RabbitSpot == null)
+        {
+            Debug.LogWarning("Peluche Lapin : commode du Bureau SYM introuvable.");
+            return;
+        }
+        PlaceDevice(DeviceKind.Lapin, ControlWing.RabbitSpot.position, ControlWing.RabbitSpot.eulerAngles.y, "");
+    }
+
+    // V0.8.8 (19, Note 13) : une Clef à Molette (S5) sur l'établi du Bureau SYM, à côté du robot ; objet comme les autres (contour
+    // blanc, ramassée et reposée par les joueurs).
+    void PlaceSymWrench()
+    {
+        if (ControlWing.WrenchSpot == null)
+        {
+            Debug.LogWarning("Clef à Molette : établi du Bureau SYM introuvable.");
+            return;
+        }
+        PlaceDevice(DeviceKind.ClefMolette, ControlWing.WrenchSpot.position, ControlWing.WrenchSpot.eulerAngles.y, "");
     }
 
     // V0.8.6 (17.4, S7) : la Lettre LIV, à plat sur une commode du Bureau SYM.

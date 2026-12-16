@@ -84,6 +84,7 @@ public partial class GameSession
         // V0.8.5 (Note 02) : la valeur des Canards Colorés suit la manche en cours.
         Items.CurrentRound = round;
         if (!net.InGame) return;
+        UpdateClosedRoomReturn();
         if (!net.IsHost) return;
         UpdateIsolation(Time.deltaTime);
         UpdateBabaModel();

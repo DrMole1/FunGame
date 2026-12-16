@@ -14,7 +14,9 @@ public class V0734Setup : AssetPostprocessor
     static bool IsWallImage(string path) =>
         path.StartsWith("Assets/Sprite/Bureau_LIV_") || path == "Assets/Sprite/Affiche.png" || path == "Assets/Sprite/LIV.png"
         || path == "Assets/Sprite/Tableau_Fille.png" || path == "Assets/Sprite/Affiche_Attention.png"
-        || path.StartsWith("Assets/Resources/Art/Decor/TextePiotr_");
+        || path == "Assets/Sprite/WorkInProgress.png" || path == "Assets/Sprite/OutOfOrder.png"
+        || path.StartsWith("Assets/Resources/Art/Decor/TextePiotr_") || path.StartsWith("Assets/Resources/Art/Decor/Piotr01_")
+        || path == "Assets/Sprite/Photo_SYM.png" || path == "Assets/Sprite/StefanZweig.png";
 
     void OnPreprocessTexture()
     {
@@ -23,7 +25,7 @@ public class V0734Setup : AssetPostprocessor
         importer.npotScale = TextureImporterNPOTScale.ToNearest;
         importer.wrapMode = TextureWrapMode.Clamp;
         importer.mipmapEnabled = true;
-        if (assetPath.Contains("TextePiotr_")) importer.alphaIsTransparency = true;
+        if (assetPath.Contains("TextePiotr_") || assetPath.Contains("Piotr01_") || assetPath.EndsWith("WorkInProgress.png") || assetPath.EndsWith("OutOfOrder.png")) importer.alphaIsTransparency = true;
     }
 
     static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)

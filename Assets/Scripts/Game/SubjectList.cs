@@ -6,6 +6,7 @@ using System.Text;
 // V0.7.30 (Note 04) : plus de tiret ni de ligne "Dangerosité modérée." ; Tatiana et Piotr passent avant Eduard ; Stanislav et
 // Marina sont "Complice du groupuscule FL.". Chaque sujet tient sur deux lignes (la seconde en retrait) pour ne pas dépasser de
 // la page, dans aucune langue.
+// V0.8.9 (Note 03) : Vadim Nikolaïevitch Fiodorov (46 ans) et Anastasia Yaroslavovna Fiodorova (42 ans) remplacent Krylov et Tatiana.
 public static class SubjectList
 {
     // Nom (fr, en, es, ru), femme, âge, métier (fr, en, es, ru).
@@ -24,8 +25,8 @@ public static class SubjectList
         S("Ivan Nikolaïevitch Zaitsev", "Ivan Nikolayevich Zaitsev", "Иван Николаевич Зайцев", false, 33, "Professeur", "Professor", "Profesor", "Профессор"),
         S("Nina Pavlovna Titova", "Nina Pavlovna Titova", "Нина Павловна Титова", true, 29, "Historien chercheur", "Research historian", "Historiadora investigadora", "Историк-исследователь"),
         S("Stepan Dmitrievitch Titov", "Stepan Dmitrievich Titov", "Степан Дмитриевич Титов", false, 33, "Linguiste", "Linguist", "Lingüista", "Лингвист"),
-        S("Vadim Nikolaïevitch Krylov", "Vadim Nikolayevich Krylov", "Вадим Николаевич Крылов", false, 42, "Anthropologue", "Anthropologist", "Antropólogo", "Антрополог"),
-        S("Tatiana Ivanovna Fiodorova", "Tatiana Ivanovna Fyodorova", "Татьяна Ивановна Фёдорова", true, 32, "Professeur", "Professor", "Profesora", "Профессор"),
+        S("Vadim Nikolaïevitch Fiodorov", "Vadim Nikolayevich Fyodorov", "Вадим Николаевич Фёдоров", false, 46, "Anthropologue", "Anthropologist", "Antropólogo", "Антрополог"),
+        S("Anastasia Yaroslavovna Fiodorova", "Anastasia Yaroslavovna Fyodorova", "Анастасия Ярославовна Фёдорова", true, 42, "Professeur", "Professor", "Profesora", "Профессор"),
         S("Piotr Ivanovitch Belinsky", "Pyotr Ivanovich Belinsky", "Пётр Иванович Белинский", false, 75, "Philosophe", "Philosopher", "Filósofo", "Философ"),
         S("Eduard Mikhaïlovitch Frolov", "Eduard Mikhailovich Frolov", "Эдуард Михайлович Фролов", false, 26, "Étudiant", "Student", "Estudiante", "Студент"),
         S("Stanislav Vassilievitch Kiselev", "Stanislav Vasilyevich Kiselev", "Станислав Васильевич Киселёв", false, 25, "Étudiant", "Student", "Estudiante", "Студент", true),

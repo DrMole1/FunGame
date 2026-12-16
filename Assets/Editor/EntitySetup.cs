@@ -81,7 +81,7 @@ public static class EntitySetup
     public static void SetupTeteDeCloche()
     {
         GameSetup.ImportArt();
-        SetupCreature("TeteDeCloche", 2.66f, new[] { ("Walk", true), ("Run", true), ("Attack", false) });
+        SetupCreature("TeteDeCloche", 2.15f, new[] { ("Walk", true), ("Run", true), ("Attack", false) });
         AssetDatabase.SaveAssets();
     }
 

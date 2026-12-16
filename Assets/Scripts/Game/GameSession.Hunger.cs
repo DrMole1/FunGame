@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 // V0.7.2 (chapitre 3.5) : la Faim. Chaque joueur commence avec 100 de faim ; dès que le Bouton Rouge est appuyé, il en perd
 // 1 toutes les 8 secondes (pas pendant qu'il est mort). À 0, il perd 15 PV par seconde (non lissé, avec l'animation de
@@ -74,7 +74,16 @@ public partial class GameSession
         if (status.Dead) return;
         eatUntil = Time.time + GameRules.EatDuration;
         Bark();
+        PlayEatSound(player.transform);
         Gesture(PlayerGesture.Eat);
+    }
+
+    // V0.8.7 (14) : son Manger, en même temps que l'aboiement, spatialisé et entendu de tous (chez les autres, au geste "manger"
+    // relayé par GE/GS : pas de nouveau message).
+    public const float EatSoundRange = 20f;
+    static void PlayEatSound(Transform who)
+    {
+        if (who != null) GameAudio.Play3D("eat", who.position + Vector3.up * 0.4f, 1f, EatSoundRange, 0.05f);
     }
 
     bool HandleHungerMessage(string from, string[] f, bool host)

@@ -24,6 +24,8 @@ using UnityEngine;
 public partial class GameSession
 {
     public const float MegaphoneRangeFactor = 2f, MegaphoneWaveRange = 15f, MegaphoneWaveAngle = 35f, MegaphoneWaveSpeed = 11f;
+    // V0.8.6 : les autres joueurs devant le Mégaphone sont projetés deux fois plus loin (balles et entités inchangées).
+    public const float MegaphonePlayerBoost = 2f;
     public const float CollarRange = 5f;
     public const int SuperBallDamage = 10;
     const float SuperBallKnockback = 13f;
@@ -74,7 +76,7 @@ public partial class GameSession
 
     // Collier à Laisse : soumis -> maître.
     readonly Dictionary<string, string> collars = new Dictionary<string, string>();
-    readonly Dictionary<string, List<Transform>> chains = new Dictionary<string, List<Transform>>();
+    readonly Dictionary<string, LeashChain> chains = new Dictionary<string, LeashChain>();
     Transform chainsRoot;
     bool hubTwoItemsPlaced, hubFourBagPlaced;
 
@@ -92,6 +94,7 @@ public partial class GameSession
         ClearV725();
         ClearCollars();
         hubTwoItemsPlaced = hubFourBagPlaced = false;
+        ClearClosedRooms();
         ClearV731();
         ClearV083();
         OrbitCamera.MetronomeTilt = 0f;
@@ -102,7 +105,7 @@ public partial class GameSession
     void ClearCollars()
     {
         collars.Clear();
-        foreach (var list in chains.Values) foreach (var l in list) if (l != null) Destroy(l.gameObject);
+        foreach (var c in chains.Values) c.Destroy();
         chains.Clear();
         if (player != null) player.Tether = null;
         if (avatar != null) avatar.SetCollar(false);
@@ -337,7 +340,8 @@ public partial class GameSession
         if (zone < 1 || zone > zones.Count || zones[zone - 1].ravineAt == null || !zones[zone - 1].ravineAt(p)) return;
         var body = player.GetComponent<Rigidbody>();
         float speed = body != null ? Mathf.Max(0f, -body.velocity.y) : 10f;
-        KillLocal("le Ravin");
+        // V0.8.9 : l'inventaire disparaît avec le corps, au fond du ravin : rien n'est laissé au bord.
+        KillLocal("le Ravin", itemsLost: true);
         ravineFallSpeed = speed;
         // V0.7.19 (Note 01) : la caméra s'arrête et regarde le personnage tomber au loin.
         if (Camera.main != null) OrbitCamera.FallWatchEye = Camera.main.transform.position;
@@ -364,7 +368,7 @@ public partial class GameSession
         }
         float Strength(Vector3 p) => Mathf.Lerp(1f, 0.4f, Vector3.Distance(origin, p) / MegaphoneWaveRange);
         if (barkerId != net.MyId && !status.Dead && !Invincible && InCone(player.transform.position))
-            player.Knockback(player.transform.position - origin, MegaphoneWaveSpeed * Strength(player.transform.position));
+            player.Knockback(player.transform.position - origin, MegaphoneWaveSpeed * MegaphonePlayerBoost * Strength(player.transform.position));
         foreach (var ball in SuperBall.All)
             if (ball != null && InCone(ball.transform.position))
             {
@@ -548,7 +552,8 @@ public partial class GameSession
     // Le collier posé par un Pion Dominateur se brise : son de la chaîne du Roi qui se brise, maillons qui tombent au sol.
     void BreakLeashChain(string subId)
     {
-        if (!chains.TryGetValue(subId, out var links)) return;
+        if (!chains.TryGetValue(subId, out var chain)) return;
+        var links = chain.Links;
         Vector3 snap = Vector3.zero;
         int shown = 0;
         foreach (var l in links) if (l != null && l.gameObject.activeSelf) { snap += l.position; shown++; }
@@ -558,7 +563,7 @@ public partial class GameSession
             GameAudio.Play3DTail("roi_chain_break", snap, 1f, 25f, 1.25f);
             foreach (var l in links) if (l != null && l.gameObject.activeSelf) ChainLink.Shatter(l, snap);
         }
-        foreach (var l in links) if (l != null) Destroy(l.gameObject);
+        chain.Destroy();
         chains.Remove(subId);
     }
 
@@ -575,14 +580,12 @@ public partial class GameSession
         player.Tether = null;
         if (collars.TryGetValue(net.MyId, out string master) && !status.Dead && net.Remotes.TryGetValue(master, out var mp) && mp != null && !mp.Dead)
         {
-            player.Tether = mp.transform.position;
-            player.TetherLength = CollarRange;
+            SetTether(mp.transform.position);
         }
         // V0.7.29 : tenu par un Pion Dominateur, même laisse de 5 m.
         else if (master != null && !status.Dead && LeashEntity(master) is Pion leader)
         {
-            player.Tether = leader.transform.position;
-            player.TetherLength = CollarRange;
+            SetTether(leader.transform.position);
         }
         // Collier autour du cou des soumis, et chaînes du maître au soumis.
         if (avatar != null) avatar.SetCollar(collars.ContainsKey(net.MyId) && !status.Dead);
@@ -591,10 +594,23 @@ public partial class GameSession
         foreach (string id in new List<string>(chains.Keys))
             if (!collars.ContainsKey(id))
             {
-                foreach (var l in chains[id]) if (l != null) Destroy(l.gameObject);
+                chains[id].Destroy();
                 chains.Remove(id);
             }
         foreach (var kv in collars) DrawChain(kv.Key, kv.Value);
+    }
+
+    // Laisse de 5 m vers le maître ; si la chaîne s'enroule autour d'un coin, le soumis est retenu à ce coin (avec ce qui reste
+    // de chaîne après lui) au lieu d'être tiré à travers le mur.
+    void SetTether(Vector3 master)
+    {
+        player.Tether = master;
+        player.TetherLength = CollarRange;
+        if (chains.TryGetValue(net.MyId, out var chain) && chain.Corner(out Vector3 corner, out float before))
+        {
+            player.Tether = corner;
+            player.TetherLength = Mathf.Max(0.5f, CollarRange - before);
+        }
     }
 
     CharacterAvatar AvatarOf(string id)
@@ -603,36 +619,20 @@ public partial class GameSession
         return net.Remotes.TryGetValue(id, out var rp) && rp != null && !rp.Dead ? rp.Avatar : null;
     }
 
-    // Chaîne de métal (maillons du Roi) de la main du maître au cou du soumis, qui pend un peu quand elle n'est pas tendue.
+    // Chaîne de métal (maillons du Roi) de la main du maître au cou du soumis : chaîne pesante simulée, dont aucun maillon ne
+    // traverse un mur (LeashChain).
     void DrawChain(string subId, string masterId)
     {
         CharacterAvatar sub = AvatarOf(subId), master = AvatarOf(masterId);
         Pion leader = master == null ? LeashEntity(masterId) : null;   // V0.7.29 : main du Pion Dominateur
-        if (!chains.TryGetValue(subId, out var links)) chains[subId] = links = new List<Transform>();
+        if (!chains.TryGetValue(subId, out var chain)) chains[subId] = chain = new LeashChain(CollarRange + 0.5f);
         if (sub == null || master == null && leader == null)
         {
-            foreach (var l in links) if (l != null) l.gameObject.SetActive(false);
+            chain.Hide();
             return;
         }
         if (chainsRoot == null) chainsRoot = new GameObject("ChainesDeLaisse").transform;
-        Vector3 a = master != null ? master.HandPoint : leader.LeashPoint, b = sub.CollarPoint;
-        float length = Vector3.Distance(a, b);
-        int count = Mathf.Clamp(Mathf.CeilToInt(length / 0.16f), 2, 60);
-        while (links.Count < count) links.Add(ChainLink.Create(chainsRoot));
-        float sag = Mathf.Max(0f, CollarRange + 0.5f - length) * 0.18f;
-        for (int k = 0; k < links.Count; k++)
-        {
-            bool on = k < count;
-            if (links[k].gameObject.activeSelf != on) links[k].gameObject.SetActive(on);
-            if (!on) continue;
-            float t0 = (float)k / count, t1 = (float)(k + 1) / count;
-            Vector3 p0 = Vector3.Lerp(a, b, t0) + Vector3.down * sag * 4f * t0 * (1f - t0);
-            Vector3 p1 = Vector3.Lerp(a, b, t1) + Vector3.down * sag * 4f * t1 * (1f - t1);
-            links[k].position = (p0 + p1) * 0.5f;
-            Vector3 d = p1 - p0;
-            links[k].rotation = (d.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(d) : Quaternion.identity) * Quaternion.Euler(0f, 0f, k % 2 == 0 ? 0f : 90f);
-            links[k].localScale = Vector3.one * 0.6f;
-        }
+        chain.Step(master != null ? master.HandPoint : leader.LeashPoint, sub.CollarPoint, chainsRoot, Time.deltaTime);
     }
 
     // ---------- Lunettes PEACE ----------

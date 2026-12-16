@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 // Appareils posés au sol, ramassables, reliés au réseau d'énergie des Balises (GDD 7.1 à 7.5), et objets uniques posés
@@ -69,9 +69,10 @@ public class Beacon : Interactable
     public int HubIndex => IsHub ? -Id : 0;
 
     // Couleur du cristal de la Balise principale du Hub N.
-    // V0.7.30 : Hub V cyan, Hub VI orange. V0.8.3 (9.1) : le Hub VI n'a pas de Balise ; les couleurs cyclent ensuite (Hub VII bleu, VIII violet...).
-    static readonly Color[] HubColors = { new Color(0.3f, 0.6f, 1f), new Color(0.65f, 0.3f, 1f), new Color(0.3f, 1f, 0.45f), new Color(1f, 0.78f, 0.25f),
-        new Color(0.2f, 0.95f, 1f), new Color(1f, 0.5f, 0.12f) };
+    // V0.8.7 : dans l'ordre bleu (Hub I), violet (II), vert (III), orange (IV) et cyan (V). Le Hub VI n'a pas de Balise (V0.8.3, 9.1) ;
+    // les couleurs cyclent ensuite (Hub VII bleu, VIII violet...).
+    static readonly Color[] HubColors = { new Color(0.3f, 0.6f, 1f), new Color(0.65f, 0.3f, 1f), new Color(0.3f, 1f, 0.45f), new Color(1f, 0.5f, 0.12f),
+        new Color(0.2f, 0.95f, 1f) };
     public const int NoBeaconHub = 6;
     public static int ColorIndex(int hub)
     {
@@ -678,11 +679,11 @@ public class BeaconNetwork : MonoBehaviour
     readonly Dictionary<Beacon, LineRenderer> beams = new Dictionary<Beacon, LineRenderer>();
     // Hub dont dépend chaque appareil chargé : son flux en prend la couleur (Note 01 du chapitre 9.3, V0.6.9).
     readonly Dictionary<Beacon, int> fluxOf = new Dictionary<Beacon, int>();
-    // V0.7.30 : cyan (Hub V) et orange (Hub VI).
-    static readonly Color[] FluxColors = { new Color(0.15f, 0.45f, 1f), new Color(0.48f, 0.12f, 1f), new Color(0.12f, 0.9f, 0.3f), new Color(1f, 0.62f, 0.08f),
-        new Color(0.05f, 0.85f, 1f), new Color(1f, 0.38f, 0.04f) };
-    static readonly Color[] FluxCores = { new Color(0.75f, 0.9f, 1f), new Color(0.88f, 0.75f, 1f), new Color(0.75f, 1f, 0.82f), new Color(1f, 0.92f, 0.7f),
-        new Color(0.75f, 1f, 1f), new Color(1f, 0.85f, 0.7f) };
+    // V0.8.7 : bleu, violet, vert, orange (Hub IV) et cyan (Hub V), comme les Balises principales (Beacon.ColorIndex).
+    static readonly Color[] FluxColors = { new Color(0.15f, 0.45f, 1f), new Color(0.48f, 0.12f, 1f), new Color(0.12f, 0.9f, 0.3f), new Color(1f, 0.38f, 0.04f),
+        new Color(0.05f, 0.85f, 1f) };
+    static readonly Color[] FluxCores = { new Color(0.75f, 0.9f, 1f), new Color(0.88f, 0.75f, 1f), new Color(0.75f, 1f, 0.82f), new Color(1f, 0.85f, 0.7f),
+        new Color(0.75f, 1f, 1f) };
     public static Color FluxColor(int index) => FluxColors[Mathf.Clamp(index, 0, FluxColors.Length - 1)];
     public static Color FluxCore(int index) => FluxCores[Mathf.Clamp(index, 0, FluxCores.Length - 1)];
     static readonly int BeamColorId = Shader.PropertyToID("_Color"), BeamCoreId = Shader.PropertyToID("_CoreColor"), BeamLengthId = Shader.PropertyToID("_Length");
@@ -840,7 +841,7 @@ public class BeaconNetwork : MonoBehaviour
                 Beacon from = charged[head];
                 for (int i = pending.Count - 1; i >= 0; i--)
                 {
-                    if (!Reachable(root.HubIndex, pending[i]) || !InSight(from, pending[i])) continue;
+                    if (!Linkable(from, pending[i]) || !InSight(from, pending[i])) continue;
                     parentOf[pending[i]] = from;
                     fluxOf[pending[i]] = root.HubIndex;
                     charged.Add(pending[i]);
@@ -856,7 +857,7 @@ public class BeaconNetwork : MonoBehaviour
             foreach (var from in charged)
             {
                 float d = (from.Top - leaf.Top).sqrMagnitude;
-                if (d < bestDist && Reachable(fluxOf[from], leaf) && InSight(from, leaf)) { best = from; bestDist = d; }
+                if (d < bestDist && Linkable(from, leaf) && InSight(from, leaf)) { best = from; bestDist = d; }
             }
             if (best == null) continue;
             parentOf[leaf] = best;
@@ -894,17 +895,21 @@ public class BeaconNetwork : MonoBehaviour
         foreach (var b in placed.Values) if (b != null && b.Kind == DeviceKind.Beacon) yield return b;
     }
 
-    // V0.7.9 (Note 01) : le flux d'un Hub ne descend jamais vers une zone inférieure. Le Hub N est entre la zone 2N - 2 et la
-    // zone 2N - 1 : un appareil posé dans son chapiteau (ou celui d'un Hub plus loin) ou à partir de la zone 2N - 1 peut être
-    // relié ; dans une zone d'avant (ou le chapiteau d'un Hub d'avant), aucun lien.
-    static bool Reachable(int hub, Beacon b)
+    // V0.7.9 (Note 01) : le flux d'un Hub ne descend jamais vers une zone inférieure. V0.8.8 (19, Note 08) : ni vers une zone
+    // supérieure : une Balise de la zone 1 ne charge pas une Balise de la zone 2, et la Balise principale du Hub II ne charge
+    // pas une Balise de la zone 1. Le Hub N est au sud de la zone N : son chapiteau et la zone N forment un même secteur, et
+    // un lien d'énergie ne relie que deux appareils du même secteur. Hors des zones et des Hubs (passages secrets), pas de limite.
+    static bool Linkable(Beacon from, Beacon to) => SameSector(Sector(from), Sector(to));
+
+    static bool SameSector(int a, int b) => a <= 0 || b <= 0 || a == b;
+
+    static int Sector(Beacon b)
     {
-        if (hub <= 1 || b == null) return true;
+        if (b == null) return 0;
+        if (b.IsHub) return b.HubIndex;
         Vector3 p = b.transform.position;
         int inHub = WorldBuilder.HubAt(p);
-        if (inHub > 0) return inHub >= hub;
-        int zone = WorldBuilder.ZoneAt(p);
-        return zone < 1 || zone >= hub;   // V0.7.11 : le Hub N est au sud de la zone N
+        return inHub > 0 ? inHub : WorldBuilder.ZoneAt(p);
     }
 
     // Une Balise principale (chargée ou non) voit cet appareil, sans élément du décor entre eux.

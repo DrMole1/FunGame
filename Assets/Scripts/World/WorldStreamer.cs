@@ -22,10 +22,14 @@ public class WorldStreamer : MonoBehaviour
     bool hasEye;
     float fastUntil;
 
-    // La caméra voit à 45 m (V0.7.23 : jusqu'à 80 m quand le brouillard est léger, GameSession.UpdateAtmosphere) et une lampe porte à
+    // La caméra voit à 45 m (V0.7.23 : jusqu'à 80 m quand le brouillard est léger, 60 m depuis la V0.8.8, GameSession.UpdateAtmosphere) et une lampe porte à
     // moins de 10 m : au-delà, elle n'éclaire rien de visible.
     const float LampRange = 90f;
     const int LampsPerFrame = 64;
+    // V0.8.8 (performances, point 6) : une lampe s'allume si la caméra peut voir ce qu'elle éclaire (distance de vue + sa portée,
+    // plus une marge) ; parcourues deux fois plus vite, pour suivre la vue qui s'allonge en sortant dans un ravin ou une cour.
+    const float LampViewMargin = 3f;
+    const int LampsPerFrameByView = 128;
 
     static WorldStreamer instance;
     readonly Queue<Action> work = new Queue<Action>();
@@ -103,6 +107,7 @@ public class WorldStreamer : MonoBehaviour
     void Update()
     {
         TrackCameraSpeed();
+        CullFarDecor();
         watch.Restart();
         while (work.Count > 0 && watch.ElapsedMilliseconds < (Loading ? LoadingBudgetMs : BudgetMs)) work.Dequeue()();
         // Les reflets montrent le décor et les lampes : ils attendent que tout soit en place.
@@ -126,6 +131,8 @@ public class WorldStreamer : MonoBehaviour
         Vector3 eye = cam.transform.position;
         float dt = Mathf.Max(Time.unscaledDeltaTime, 0.001f);
         if (hasEye && (eye - lastEye).sqrMagnitude > FastCameraSpeed * FastCameraSpeed * dt * dt) fastUntil = Time.unscaledTime + FastCameraCooldown;
+        // Saut de caméra (téléportation, changement de joueur regardé) : tout le petit décor est revu tout de suite.
+        if (hasEye && (eye - lastEye).sqrMagnitude > DecorJump * DecorJump) decorFullSweep = true;
         lastEye = eye;
         hasEye = true;
     }
@@ -180,7 +187,19 @@ public class WorldStreamer : MonoBehaviour
         if (zoneLamps == null || cam == null) return;
         Vector3 eye = cam.transform.position;
         foreach (var lamp in zoneLamps)
-            if (lamp != null) lamp.SetLit((lamp.transform.position - eye).sqrMagnitude < LampRange * LampRange);
+            if (lamp != null)
+            {
+                lamp.SetLit(LampReaches(lamp, eye, cam.farClipPlane));
+                float close = GameRules.FarDecorRange + lamp.Range;
+                lamp.SetDistant(GameRules.PerfDistantLampsVertex && (lamp.transform.position - eye).sqrMagnitude > close * close);
+            }
+    }
+
+    // La lampe peut-elle éclairer quelque chose que voit la caméra ?
+    static bool LampReaches(FlickerLight lamp, Vector3 eye, float far)
+    {
+        float reach = GameRules.PerfLampByView ? Mathf.Min(LampRange, far + lamp.Range + LampViewMargin) : LampRange;
+        return (lamp.transform.position - eye).sqrMagnitude < reach * reach;
     }
 
     void CullLamps()
@@ -188,8 +207,9 @@ public class WorldStreamer : MonoBehaviour
         Camera cam = Camera.main;
         if (cam == null || lamps.Count == 0) return;
         Vector3 eye = cam.transform.position;
-        float limit = LampRange * LampRange;
-        for (int k = 0; k < LampsPerFrame && lamps.Count > 0; k++)
+        float far = cam.farClipPlane;
+        int perFrame = GameRules.PerfLampByView ? LampsPerFrameByView : LampsPerFrame;
+        for (int k = 0; k < perFrame && lamps.Count > 0; k++)
         {
             if (nextLamp >= lamps.Count) nextLamp = 0;
             FlickerLight lamp = lamps[nextLamp];
@@ -200,10 +220,107 @@ public class WorldStreamer : MonoBehaviour
                 continue;
             }
             Vector3 at = lamp.transform.position;
-            bool lit = (at - eye).sqrMagnitude < limit;
-            for (int e = 0; !lit && e < ExtraEyes.Count; e++) lit = (at - ExtraEyes[e]).sqrMagnitude < ExtraEyeLampRange * ExtraEyeLampRange;
-            lamp.SetLit(lit);
+            bool lit = LampReaches(lamp, eye, far);
+            bool extra = false;
+            for (int e = 0; !extra && e < ExtraEyes.Count; e++) extra = (at - ExtraEyes[e]).sqrMagnitude < ExtraEyeLampRange * ExtraEyeLampRange;
+            lamp.SetLit(lit || extra);
+            // V0.8.8 (performances, point 7) : lampe dont la lumière s'arrête avant FarDecorRange (ni caméra de la Control Room près
+            // d'elle) : calculée par sommet.
+            float close = GameRules.FarDecorRange + lamp.Range;
+            lamp.SetDistant(GameRules.PerfDistantLampsVertex && !extra && (at - eye).sqrMagnitude > close * close);
             nextLamp++;
+        }
+    }
+
+    // ================= V0.8.8 (performances, point 5) : petit décor lointain =================
+    // Dans un ravin ou une cour, la vue passait de 45 à 80 m (GameSession.UpdateAtmosphere ; 60 m depuis) : la caméra dessinait alors 2 à 3 fois plus
+    // d'objets, surtout du petit décor (chaises, flammes, yeux, blocs...) que le brouillard cachait déjà presque entièrement. Au-delà
+    // de FarDecorRange (de la caméra, ou des caméras de la Control Room), il n'est plus dessiné (forceRenderingOff : sa collision
+    // reste, et l'affichage des zones masquées, qui passe par enabled, n'est pas touché). Revu par morceaux à chaque image, en entier
+    // après un saut de caméra.
+    struct FarDecor
+    {
+        public Renderer renderer;
+        public Vector3 center;
+        public float radius;
+        public bool off;
+    }
+
+    const float DecorMaxSize = 5f, DecorMargin = 1f, DecorJump = 5f;
+    // Les caméras de la Control Room voient à 35 m.
+    const float DecorExtraEyeRange = 40f;
+    const int DecorPerFrame = 3000;
+    readonly List<FarDecor> decor = new List<FarDecor>();
+    int nextDecor;
+    bool decorFullSweep;
+
+    // Scripts qui animent leur objet sur place (le reste peut le déplacer : on n'y touche pas).
+    static bool InPlaceScript(MonoBehaviour b) => b is FlickerLight || b is Bobbing || b is SwingingBulb || b is ChandelierSwing
+        || b is CandleFlameDance || b is DollEyes || b is DiscoBall || b is Eye || b is Laser;
+
+    // À la fin de la génération d'une zone (après la fusion du décor). Jamais : les morceaux du bâti, ce qui peut se déplacer
+    // (Rigidbody, Animator, script), le Hub 0.
+    public static void RegisterFarDecor(Transform zoneRoot, Transform exclude)
+    {
+        if (!Application.isPlaying || !GameRules.PerfFarDecorCull || zoneRoot == null) return;
+        var self = Instance;
+        self.decor.RemoveAll(d => d.renderer == null);
+        var still = new Dictionary<Transform, bool>();
+        bool Still(Transform t)
+        {
+            if (t == null || t == zoneRoot) return true;
+            if (still.TryGetValue(t, out bool known)) return known;
+            bool ok = t != exclude && t.GetComponent<Rigidbody>() == null && t.GetComponent<Animator>() == null;
+            if (ok)
+                foreach (var b in t.GetComponents<MonoBehaviour>())
+                    if (b != null && !InPlaceScript(b)) { ok = false; break; }
+            ok = ok && Still(t.parent);
+            still[t] = ok;
+            return ok;
+        }
+        foreach (var r in zoneRoot.GetComponentsInChildren<Renderer>(false))
+        {
+            if (r == null || WorldBuilder.IsMergedSource(r) || WorldBuilder.IsArchitectureName(r.name)) continue;
+            Bounds b = r.bounds;
+            if (r.name != WorldBuilder.MergedName && (b.size.x > DecorMaxSize || b.size.y > DecorMaxSize || b.size.z > DecorMaxSize)) continue;
+            if (!Still(r.transform)) continue;
+            self.decor.Add(new FarDecor { renderer = r, center = b.center, radius = b.extents.magnitude + DecorMargin });
+        }
+        self.decorFullSweep = true;
+    }
+
+    void CullFarDecor()
+    {
+        if (decor.Count == 0) return;
+        Camera cam = Camera.main;
+        if (cam == null) return;
+        Vector3 eye = cam.transform.position;
+        int count = decorFullSweep ? decor.Count : Mathf.Min(DecorPerFrame, decor.Count);
+        decorFullSweep = false;
+        for (int k = 0; k < count && decor.Count > 0; k++)
+        {
+            if (nextDecor >= decor.Count) nextDecor = 0;
+            FarDecor d = decor[nextDecor];
+            if (d.renderer == null)
+            {
+                decor[nextDecor] = decor[decor.Count - 1];
+                decor.RemoveAt(decor.Count - 1);
+                continue;
+            }
+            float near = GameRules.FarDecorRange + d.radius;
+            bool seen = (d.center - eye).sqrMagnitude < near * near;
+            if (!seen)
+            {
+                float extra = DecorExtraEyeRange + d.radius;
+                for (int e = 0; !seen && e < ExtraEyes.Count; e++) seen = (d.center - ExtraEyes[e]).sqrMagnitude < extra * extra;
+            }
+            if (d.off == seen)
+            {
+                d.off = !seen;
+                d.renderer.forceRenderingOff = d.off;
+                decor[nextDecor] = d;
+            }
+            nextDecor++;
         }
     }
 }

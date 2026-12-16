@@ -32,7 +32,7 @@ using UnityEngine;
 //   il range la pendule et fonce sur ce joueur (dégâts, sans vol). Plus personne ne la regarde (2 s de grâce) : il la range et
 //   part "en recherche" du joueur le plus proche dans sa zone d'habitat (pas celui qu'il vient d'attaquer), se place devant
 //   lui, dans son champ de vision, et ressort la pendule.
-// - Pion Roi des Canards (ID 15, 60 de dégâts) : couronne noire (Meshy, CouronnePion), assis sur un canard coloré à 4 roulettes
+// - Pion Roi des Canards (ID 15, 60 de dégâts) : couronne noire (Meshy, CouronnePion), sans pagne rouge, assis sur un canard coloré à 4 roulettes
 //   de bois (Meshy, RouePion) qui tournent quand il roule (Pion_Roulette en boucle). Comportement d'un Pion. Le canard est un objet
 //   interactif (RollingDuck) : le joueur qui le prend reçoit le Canard en Plastique Coloré de la zone ; le Roi, à pied, saute 3 fois
 //   mâchoire ouverte (Pion_Ralliement) et 8 Pions apparaissent à 20 m du voleur, l'attaquent sans passer par l'état curieux et,
@@ -511,6 +511,13 @@ public class Pion : Entity
         Pulse++; // cri
     }
 
+    // V0.8.9 (8, Note 04) : proie partie : il se calme et reprend sa ronde (rapporter ou rendre un objet continue sans elle).
+    public override void PreyGone()
+    {
+        if (Current == State.Fetch || Current == State.Return || Current == State.Flee || Current == State.Rest) { TargetId = ""; return; }
+        Calm();
+    }
+
     void Calm()
     {
         if (Current == State.Lead) EndLead();
@@ -836,8 +843,13 @@ public class Pion : Entity
 
     protected override void Animate(float dt)
     {
-        walkPhase += dt * visualSpeed * 9f;
-        float swing = Mathf.Sin(walkPhase) * Mathf.Clamp01(visualSpeed / 1.5f) * 35f;
+        // Cadence des pas : avant, la phase avançait de 9 rad par mètre (8 pas complets par seconde à la course, 5,6 m/s) et
+        // les jambes changeaient presque de côté à chaque image : elles semblaient clignoter. Désormais, la cadence croît
+        // lentement avec la vitesse (2,8 pas complets par seconde à 4 m/s, 3,5 à la course) et l'enjambée s'allonge à la course.
+        float cadence = (1f + 0.45f * visualSpeed) * Mathf.Clamp01(visualSpeed / 0.6f);
+        walkPhase = Mathf.Repeat(walkPhase + dt * cadence * 2f * Mathf.PI, 4f * Mathf.PI);
+        float stride = 35f + 8f * Mathf.Clamp01((visualSpeed - 4f) / 1.6f);
+        float swing = Mathf.Sin(walkPhase) * Mathf.Clamp01(visualSpeed / 1.5f) * stride;
         // V0.7.30 : assis sur son canard à roulettes, le Roi des Canards ne marche pas.
         AnimateRide(dt);
         bool riding = ride != null;
@@ -876,7 +888,12 @@ public class Pion : Entity
             hopsLeft--;
             hopTimer = 0f;
         }
-        if (hopTimer < 0f) body.localPosition = Vector3.up * (riding ? SeatLift : 0f);
+        if (hopTimer < 0f)
+        {
+            // Assis sur le dos du canard, derrière sa tête, un peu penché en arrière.
+            body.localPosition = riding ? new Vector3(0f, SeatLift, SeatBack) : Vector3.zero;
+            body.localRotation = riding ? Quaternion.Euler(-SeatLean, 0f, 0f) : Quaternion.identity;
+        }
         if (windKey != null)
         {
             keyAngle = Mathf.Repeat(keyAngle + Mathf.Min(KeySpin + KeySpinPerSpeed * visualSpeed, KeySpinMax) * dt, 360f);
@@ -884,7 +901,7 @@ public class Pion : Entity
         }
         if (riding)
         {
-            // Jambes repliées vers l'avant, de part et d'autre du cou du canard.
+            // Jambes tendues vers l'avant et écartées, le long des flancs du canard, de part et d'autre de sa tête.
             legL.localRotation = Quaternion.Euler(SitLegs, 0f, -SitSpread);
             legR.localRotation = Quaternion.Euler(SitLegs, 0f, SitSpread);
         }
@@ -899,6 +916,12 @@ public class Pion : Entity
         AnimatePendulum(dt);
         if (armL != null) armL.localRotation = Quaternion.Slerp(Quaternion.Euler(-swing * 0.6f, 0f, 0f), Quaternion.Euler(GunArmL + Vector3.left * (recoil * 150f)), gunShown);
         if (armR != null) armR.localRotation = Quaternion.Slerp(Quaternion.Euler(swing * 0.6f, 0f, 0f), Quaternion.Euler(PendulumArmR), pendShown);
+        if (riding && armL != null && armR != null)
+        {
+            // Bras un peu écartés, au-dessus des flancs du canard.
+            armL.localRotation = Quaternion.Euler(0f, 0f, -SitArms);
+            armR.localRotation = Quaternion.Euler(0f, 0f, SitArms);
+        }
         PlaceGun();
         PlacePendulum();
         // La grosse tête dodeline en marchant.
@@ -996,7 +1019,12 @@ public class Pion : Entity
     // assis dessus, jambes repliées vers l'avant. Pion_Roulette en boucle tant qu'il roule. Quand un joueur prend le canard, la
     // monture disparaît, le Pion saute 3 fois mâchoire ouverte et Pion_Ralliement retentit (chez chacun, au changement d'état).
     const float CrownWidth = 0.36f, CrownHeight = 0.33f, CrownSink = 0.1f;
-    const float DuckRideHeight = 0.62f, WheelSize = 0.17f, SeatLift = 0.2f, SitLegs = -78f, SitSpread = 12f;
+    const float DuckRideHeight = 0.62f, WheelSize = 0.17f;
+    // Assise (relevée sur le canard DuckSolo, en comptant les sommets du Pion qui entrent dans le canard) : la tête du canard
+    // occupe le milieu de la monture ; le Pion est assis sur son dos, tout le bassin en appui (pas au-delà de la queue), reculé
+    // (SeatBack) et penché en arrière (SeatLean) pour que sa grosse tête passe derrière celle du canard ; jambes tendues vers
+    // l'avant et écartées (SitLegs, SitSpread), bras un peu écartés (SitArms).
+    const float SeatLift = 0.06f, SeatBack = -0.18f, SeatLean = 16f, SitLegs = -50f, SitSpread = 40f, SitArms = 20f;
     // Roues deux fois plus épaisses que le modèle ; collées au flanc du canard (WheelGap entre les deux), sans y entrer.
     const float WheelZ = 0.2f, WheelThicken = 2f, WheelGap = 0.004f;
     Transform ride, crown;
@@ -1010,6 +1038,7 @@ public class Pion : Entity
     {
         if (Breed != Variant.RoiCanards) return;
         if (crown == null && head != null) BuildCrown();
+        if (!loinclothRemoved) RemoveLoincloth();
         if (Mounted && ride == null) BuildRide();
         if (!Mounted && ride != null)
         {
@@ -1034,6 +1063,18 @@ public class Pion : Entity
         }
         if (rollLoop == null) rollLoop = new GameAudio.FadedLoop("pion_roll", 0.8f, 20f, 0.25f);
         rollLoop.Update(transform, Vector3.up * 0.2f, ride != null && visualSpeed > 0.15f, Mathf.Lerp(0.9f, 1.15f, Mathf.Clamp01(visualSpeed / 3f)), dt);
+    }
+
+    // Le Roi des Canards n'a pas de pagne rouge : torse sans pagne (Resources/PionCorpsSansPagne, tiré du modèle par
+    // "FunGame/Pion Roi des Canards : torse sans pagne").
+    bool loinclothRemoved;
+
+    void RemoveLoincloth()
+    {
+        loinclothRemoved = true;
+        var torso = body != null ? body.Find("PionModele/Corps/Forme") : null;
+        var bare = Resources.Load<Mesh>("PionCorpsSansPagne");
+        if (torso != null && bare != null && torso.TryGetComponent(out MeshFilter mf)) mf.sharedMesh = bare;
     }
 
     void BuildCrown()

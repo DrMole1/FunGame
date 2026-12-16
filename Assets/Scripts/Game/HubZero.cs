@@ -57,6 +57,8 @@ public class HubZero : MonoBehaviour
     Vector3 headMiddle = Vector3.up * 0.6f;
     const float FlightTurn = 360f;
 
+    const float LidImageWidth = 0.62f, LidImageTurn = 20f;
+
     public static void Dress(WorldBuilder.HubRefs h)
     {
         var terminal = TerminalStation.Create(h.terminalAnchor);
@@ -68,6 +70,8 @@ public class HubZero : MonoBehaviour
         foreach (var c in rasput.GetComponents<BoxCollider>()) if (!c.isTrigger) solid = c;
         Transform box = rasput.transform;
         var spring = rasput.Freeze(RasputLean, RasputRaise);
+        // V0.8.8 (19, Note 12) : "Out of Order" sous le couvercle relevé, centré, tourné de 20° vers la droite.
+        rasput.AddLidImage(TableauxArt.OutOfOrder, LidImageWidth, LidImageTurn);
         var hz = h.root.gameObject.AddComponent<HubZero>();
         hz.box = box;
         hz.bust = bust;

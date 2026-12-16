@@ -325,3 +325,21 @@ MonoBehaviour:
   - key: dig
     clip: {fileID: 8300000, guid: 1b638cf0ab4ef504c96e2c99b73f6a0f, type: 3}
     envelope: []
+  - key: eat
+    clip: {fileID: 8300000, guid: fd2a127e1131fad44a668cc7833bde96, type: 3}
+    envelope: []
+  - key: slide_rub
+    clip: {fileID: 8300000, guid: e2b3abf4b53854c45b4f042082ef28ed, type: 3}
+    envelope: []
+  - key: chien_mort_lointain
+    clip: {fileID: 8300000, guid: 17550dae1e18d994c9cf668c573155ba, type: 3}
+    envelope: []
+  - key: cannon_fire
+    clip: {fileID: 8300000, guid: 540b8da7397c2ae4991917198568187e, type: 3}
+    envelope: []
+  - key: cannon_arrive
+    clip: {fileID: 8300000, guid: 70c2739d2c278a644ba2da95f1922878, type: 3}
+    envelope: []
+  - key: cannon_charge
+    clip: {fileID: 8300000, guid: d7abc7199fe81274c849a95f745a09b5, type: 3}
+    envelope: []

@@ -31,3 +31,7 @@ MonoBehaviour:
   afficheAttention: {fileID: 2800000, guid: 6297b3d1bf1084d43bb0ca98d94a3494, type: 3}
   photoAnastasia: {fileID: 2800000, guid: 1adad7224d849c64b8ae542a7ef7eca7, type: 3}
   bloodyPaw: {fileID: 2800000, guid: 384805d207f66be42a361d20c77e1b60, type: 3}
+  workInProgress: {fileID: 2800000, guid: d4ae923ae6c6f7441910dff945c7079b, type: 3}
+  outOfOrder: {fileID: 2800000, guid: 370fbdbe021b1714a96646899b56771e, type: 3}
+  photoSym: {fileID: 2800000, guid: b0a3fc4e56f11a54aa158747434149aa, type: 3}
+  stefanZweig: {fileID: 2800000, guid: 3951d22a90018cc44a26e87d166d43ce, type: 3}

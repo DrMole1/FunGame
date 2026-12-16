@@ -65,6 +65,7 @@ public static partial class WorldBuilder
         public readonly HashSet<Vector2Int> halls = new HashSet<Vector2Int>();      // halls couverts (cellules vides)
         public readonly HashSet<Vector2Int> yards = new HashSet<Vector2Int>();      // V0.7.19 : halls autour des Tours (cimetières)
         public readonly List<RoundPlan> rounds = new List<RoundPlan>();
+        public readonly List<KremlinTower> kremlin = new List<KremlinTower>();   // V0.8.9 : tours décoratives (avant les Tours)
         public readonly Dictionary<Room, int> natures = new Dictionary<Room, int>();
         public readonly List<(Room room, int layout, int turns)> templated = new List<(Room, int, int)>();   // V0.7.17 : salles sur schéma (V0.7.18 : disposition, posée tournée de 'turns')
         public readonly List<(Vector3 a, Vector3 b)> bridges = new List<(Vector3, Vector3)>();
@@ -72,6 +73,10 @@ public static partial class WorldBuilder
     }
 
     // Avant l'Échiquier : structure, douve, rempart, entrées, Tours et Donjon, puis les salles et corridors du Château.
+    // Hall (cimetière) autour d'une Tour ; V0.8.9 : écart minimal entre le mur d'une Tour et une tour décorative.
+    const float TowerPlotMargin = 2f, TowerDecoGap = 0.5f;
+    // Rayon d'une Tour (avant de rétrécir faute de place) ; V0.8.9 : taille du Donjon.
+    const float TowerMinRadius = 7.5f, TowerMaxRadius = 10f, KeepScale = 0.85f;
     static ChateauPlan PlanChateau(Maze m, int seed, int zone)
     {
         var plan = new ChateauPlan { seed = seed, rnd = new System.Random(seed * 37 + zone * 6151) };
@@ -117,6 +122,9 @@ public static partial class WorldBuilder
             plan.halls.Add(landing);
         }
 
+        // V0.8.9 : les tours décoratives d'abord : elles ont la priorité, aucune Tour ni Donjon ne les traverse.
+        PlanKremlinTowers(m, plan, new System.Random(seed * 293 + zone * 4517));
+
         // Tours et Donjon : loin des remparts, du Hub et de la Neutral Room ; un hall couvert les entoure.
         bool NearKeep(int i, int j) => Mathf.Abs(i - m.start.x) + Mathf.Abs(j - m.start.y) <= 2 || m.neutralRoom.Contains(new Vector2Int(i, j))
             || Mathf.Abs(i - m.doorCol) <= 2 && j >= m.N - 5;
@@ -133,6 +141,9 @@ public static partial class WorldBuilder
                 }
             foreach (var other in plan.rounds)
                 if (Flat(other.center - center) < other.radius + plot + 3f) return false;
+            // V0.8.9 : son mur ne traverse aucune tour décorative (un peu d'écart entre les deux).
+            foreach (var deco in plan.kremlin)
+                if (Flat(deco.p - center) < deco.radius + plot - TowerPlotMargin + TowerDecoGap) return false;
             return true;
         }
         void MarkPlot(Vector3 center, float plot)
@@ -142,9 +153,12 @@ public static partial class WorldBuilder
                 for (int j = Mathf.FloorToInt((center.z - plot - o.z) / Cell); j <= Mathf.FloorToInt((center.z + plot - o.z) / Cell); j++)
                 {
                     if (!m.InStructure(i, j)) continue;
+                    // V0.8.9 : une cellule qui porte une tour décorative garde son toit (elle n'entre pas dans le cimetière).
+                    if (plan.kremlin.Exists(k => k.cell == new Vector2Int(i, j))) continue;
                     m.voidCell[i, j] = true;
                     plan.halls.Add(new Vector2Int(i, j));
                     plan.yards.Add(new Vector2Int(i, j));
+                    m.cemetery.Add(new Vector2Int(i, j));
                 }
         }
         // Cellules libres de la structure (pour tirer un centre).
@@ -160,23 +174,36 @@ public static partial class WorldBuilder
                 var cell = inner[rnd.Next(inner.Count)];
                 Vector3 c = m.Center(cell.x, cell.y) + new Vector3(Rand(rnd, -2.5f, 2.5f), 0f, Rand(rnd, -2.5f, 2.5f));
                 if (area.HasValue && !area.Value.Contains(new Vector2(c.x, c.z))) continue;
-                if (!PlotFree(c, radius + 2f)) continue;
-                MarkPlot(c, radius + 2f);
+                if (!PlotFree(c, radius + TowerPlotMargin)) continue;
+                MarkPlot(c, radius + TowerPlotMargin);
                 plan.rounds.Add(new RoundPlan { center = c, radius = radius, height = height, kind = kind });
+                m.cableObstacles.Add((c, radius));
                 return true;
             }
             return false;
         }
         // Le Donjon d'abord. V0.7.21 (Note 01) : placé au hasard dans la structure (avant : au centre de la zone de préférence) ;
-        // plus petit s'il le faut.
+        // plus petit s'il le faut. V0.8.9 : 15 % plus petit (rayon de 9,6 à 12,75 m), et jamais plus petit qu'une Tour : il ne
+        // rétrécit pas sous le plus petit rayon d'une Tour, et les Tours du Château ne le dépassent pas.
+        float keepRadius = float.MaxValue;
         {
-            float radius = Rand(rnd, 15f, 20f) * 1.5f * 0.5f;
-            if (!TryRound(radius, TowerHeight * 1.5f, 1, null, 300) && !TryRound(radius * 0.8f, TowerHeight * 1.5f, 1, null, 300))
-                TryRound(radius * 0.6f, TowerHeight * 1.5f, 1, null, 300);
+            float radius = Rand(rnd, 15f, 20f) * 1.5f * 0.5f * KeepScale;
+            foreach (float shrink in new[] { 1f, 0.85f, 0.7f })
+                if (TryRound(Mathf.Max(radius * shrink, TowerMinRadius), TowerHeight * 1.5f, 1, null, 300))
+                {
+                    keepRadius = plan.rounds[plan.rounds.Count - 1].radius;
+                    break;
+                }
         }
         // V0.7.21 : jusqu'à 2 Tours (1 ou 2).
         int towers = 1 + rnd.Next(MaxTowers);
-        for (int k = 0; k < towers; k++) TryRound(Rand(rnd, 7.5f, 10f), TowerHeight, 0, null, 120);
+        // V0.8.9 : plus petite s'il le faut (les tours décoratives, prioritaires, prennent de la place derrière les remparts).
+        for (int k = 0; k < towers; k++)
+        {
+            float radius = Mathf.Min(Rand(rnd, TowerMinRadius, TowerMaxRadius), keepRadius);
+            if (!TryRound(radius, TowerHeight, 0, null, 120) && !TryRound(radius * 0.8f, TowerHeight, 0, null, 200))
+                TryRound(radius * 0.6f, TowerHeight, 0, null, 300);
+        }
 
         // Salles et corridors dans le reste de la structure.
         var style = new ZoneStyle
@@ -664,7 +691,14 @@ public static partial class WorldBuilder
         }
         // Escalier contre le mur, de la porte jusqu'au dernier étage.
         float rOut = R - 1.05f, rIn = rOut - TowerStairWidth;
-        float end = KitSpiral(kit, c, rIn, rOut, ground, top, doorAngle + 25f);
+        // V0.8.9 : un palier remplace la dernière marche quand l'ouverture de la dalle s'étend au-delà (TowerArrivalLanding).
+        float end = SpiralEnd(rIn, rOut, ground, top, doorAngle + 25f);
+        float arrivalSpan = TowerArrivalHeadroom / SpiralRise * (SpiralTread / ((rIn + rOut) * 0.5f)) * Mathf.Rad2Deg + 360f / sides;
+        arrivalSpan = Mathf.Min(arrivalSpan, 200f);
+        float landingFrom = end - SpiralStepAngle(rIn, rOut) * 0.5f;
+        float slabEdge = OpeningEdge(sides, end - arrivalSpan, end + 2f);
+        bool landing = Mathf.DeltaAngle(landingFrom, slabEdge) > 0.1f;
+        KitSpiral(kit, c, rIn, rOut, ground, top, doorAngle + 25f, landing);
         plan.doorAngle = doorAngle;
         plan.stairInner = rIn;
         // Étages (à 10 et 20 m pour une Tour, 15 et 30 m pour le Donjon), une fois sur deux, au centre (l'escalier passe autour).
@@ -679,12 +713,14 @@ public static partial class WorldBuilder
         // Dernier étage : dalle pleine, ouverte au-dessus de l'arrivée de l'escalier ; puis le toit fermé et les créneaux autour.
         // V0.7.16 (Note 03) : ouverture agrandie : elle couvre les 3,5 derniers mètres de montée (avant : 2,2 m, la tête d'un personnage
         // de 1,8 m butait sous la dalle de 0,5 m), plus un pan de marge (les pans de la dalle sont gardés ou retirés en entier).
-        float arrivalSpan = TowerArrivalHeadroom / SpiralRise * (SpiralTread / ((rIn + rOut) * 0.5f)) * Mathf.Rad2Deg + 360f / sides;
-        arrivalSpan = Mathf.Min(arrivalSpan, 200f);
         // V0.7.19 (Note 02) : même épaisseur que les étages intermédiaires (0,35 m), tranche visible le long de l'ouverture.
-        KitDisc(kit, c, R - 1f, top, TowerFloorThick, sides, end - arrivalSpan, end + 2f, 0f);
+        // V0.8.9 : la dalle s'enfonce de quelques centimètres dans le mur rond (ses pans plats laissaient une fente au milieu de
+        // chacun, entre la dalle et le mur).
+        float slabR = (R - 1f) / Mathf.Cos(Mathf.PI / sides) + TowerSlabBite;
+        KitDisc(kit, c, slabR, top, TowerFloorThick, sides, end - arrivalSpan, end + 2f, 0f);
         plan.arrivalFrom = end - arrivalSpan;
         plan.arrivalTo = end + 2f;
+        if (landing) TowerArrivalLanding(kit, c, rIn, slabR, top, landingFrom, slabEdge);
         KitDisc(kit, c, R - 0.5f, H + 0.5f, 0.5f, sides);
         KitRoundMerlons(kit, c, R, H + 0.5f, sides);
         // Lustres : sous le premier plafond, et sous le toit (aucun décor ne flotte).
@@ -700,8 +736,57 @@ public static partial class WorldBuilder
         return (c + Vector3.up * top, H - top);
     }
 
+    // Fin (angle) de l'ouverture de la dalle : le bout du dernier pan retiré (KitDisc retire les pans dont le milieu est dans le
+    // secteur).
+    static float OpeningEdge(int sides, float skipFrom, float skipTo)
+    {
+        float step = 360f / sides, far = 0f;
+        for (int k = 0; k < sides; k++)
+        {
+            float a0 = k * step, a1 = a0 + step;
+            if (InSector((a0 + a1) * 0.5f, skipFrom, skipTo)) far = Mathf.Max(far, Mathf.Repeat(a1 - skipFrom, 360f));
+        }
+        return skipFrom + far;
+    }
+
+    // V0.8.9 (19, Note 09) : les pans de la dalle du dernier étage sont retirés en entier : le dernier pan ouvert dépassait la dernière
+    // marche (jusqu'à un pan de 15°), et il restait un trou entre l'escalier et l'étage. Un palier comble ce secteur, du bord
+    // intérieur de l'escalier jusque dans le mur, de 'from' (à mi-chemin entre l'avant-dernière marche et la dernière, qu'il
+    // remplace) jusqu'au bord de la dalle ('edge'), où il s'arrête net. Son dessus est au niveau des marches, en pierre comme elles.
+    // Avant, des blocs en texture de sol recouvraient la dernière marche dans le même plan et passaient 1 cm sous la dalle : la
+    // texture clignotait.
+    static void TowerArrivalLanding(Kit kit, Vector3 c, float rIn, float rSlab, float top, float from, float edge)
+    {
+        edge = from + Mathf.Repeat(edge - from, 360f);
+        float yTop = top - SeamLift, yBottom = top - TowerFloorThick;
+        Vector3 Dir(float a) => Quaternion.Euler(0f, a, 0f) * Vector3.forward;
+        int slices = Mathf.Max(1, Mathf.CeilToInt((edge - from) / 3f));
+        float span = (edge - from) / slices;
+        for (int i = 0; i < slices; i++)
+        {
+            float a0 = from + i * span, a1 = a0 + span;
+            Vector3 q0 = c + Dir(a0) * rIn, q1 = c + Dir(a1) * rIn, p0 = c + Dir(a0) * rSlab, p1 = c + Dir(a1) * rSlab;
+            Vector3 up = Vector3.up * yTop, down = Vector3.up * yBottom;
+            kit.walls.WorldQuad(q0 + up, p0 + up, p1 + up, q1 + up, Vector3.up, 0.5f);
+            kit.walls.WorldQuad(q0 + down, q1 + down, p1 + down, p0 + down, Vector3.down, 0.5f);
+            // Tranche côté vide central.
+            kit.walls.WorldQuad(q1 + down, q0 + down, q0 + up, q1 + up, -(q0 + q1 - 2f * c).normalized, 0.5f);
+            // Tranche de départ, sous la dernière marche (vue depuis l'escalier qui monte).
+            if (i == 0) kit.walls.WorldQuad(q0 + down, q0 + up, p0 + up, p0 + down, Quaternion.Euler(0f, a0 - 90f, 0f) * Vector3.forward, 0.5f);
+            // Collision : un bloc par tranche, un peu sous la dalle au bout.
+            float am = (a0 + a1) * 0.5f, len = rSlab - rIn;
+            float chord = 2f * rSlab * Mathf.Sin(span * 0.5f * Mathf.Deg2Rad) + 0.06f + (i == slices - 1 ? 0.5f : 0f);
+            var go = new GameObject("Palier");
+            go.transform.SetParent(kit.colliders, false);
+            go.transform.SetPositionAndRotation(c + Dir(am) * (rIn + len * 0.5f) + Vector3.up * (yTop + yBottom) * 0.5f, Quaternion.Euler(0f, am, 0f));
+            go.AddComponent<BoxCollider>().size = new Vector3(chord, yTop - yBottom, len);
+        }
+    }
+
     const int TowerMinSlits = 30;
     const float TowerStairWidth = 3f, TowerArrivalHeadroom = 3.5f, TowerFloorThick = 0.35f;
+    // V0.8.9 : profondeur dont la dalle du dernier étage (et le palier de l'escalier) s'enfoncent dans le mur rond.
+    const float TowerSlabBite = 0.05f;
 
     // Arche autour d'une porte percée dans un mur rond (épaisseur 1 m), face à l'angle 'angle'.
     static void RoundDoorArch(Kit kit, Vector3 center, float radius, float angle, float width, float height)
@@ -862,6 +947,8 @@ public static partial class WorldBuilder
         DressCastleCandles(m, plan, props, rnd);
         RigOneTarget(m, props, rnd);
         KeepPaintingsClearOfWalls(props, refs.structure);
+        // V0.8.9 : une Peluche Lapin au sol d'un étage sur deux des Tours et du Donjon (tout le reste est déjà posé).
+        TowerRabbitSpots(plan, refs, new System.Random(plan.seed * 389 + m.zone * 7919));
     }
 
     // Aucun mur ne doit couper un tableau : un tableau large (image en paysage, cadre étiré) peut déborder de sa case jusque dans un

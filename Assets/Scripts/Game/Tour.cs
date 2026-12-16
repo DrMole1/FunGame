@@ -395,6 +395,9 @@ public class Tour : Entity
         return runTime >= GameRules.TourRunLimit;
     }
 
+    // V0.8.9 (8, Note 04) : proie partie : elle regarde autour d'elle (recherche).
+    public override void PreyGone() => GiveUp();
+
     // Trop longue course : elle s'arrête, regarde autour d'elle et laisse ce joueur tranquille un moment.
     void GiveUp()
     {

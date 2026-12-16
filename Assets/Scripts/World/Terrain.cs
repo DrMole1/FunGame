@@ -109,6 +109,14 @@ public static class Terrains
         return 0;
     }
 
+    // V0.8.8 (17.3, 19 Note 03) : zone du cadavre de Tête-de-Cloche : la première zone qui contient un Blockhaus (il y en a
+    // toujours un dans les BothStructuresZones premières zones). Ex. : Blockhaus en zones 2 et 4 : zone 2.
+    public static int SecretCorpseZone(int seed)
+    {
+        int z = NearestZoneWith(seed, TerrainKind.Blockhaus, 1);
+        return z > 0 ? z : 3;
+    }
+
     public static string Name(TerrainKind kind) =>
         kind == TerrainKind.Chateau ? "Château" : kind == TerrainKind.Blockhaus ? "Blockhaus" : "Échiquier";
 }

@@ -94,6 +94,8 @@ public static partial class WorldBuilder
         public readonly List<CastleLever> levers = new List<CastleLever>();
         public readonly Dictionary<int, List<CastleGate>> leverGates = new Dictionary<int, List<CastleGate>>();
         public readonly List<ApartmentDoor> lockedDoors = new List<ApartmentDoor>();
+        // V0.8.8 (17.6) : salles fermées des Blockhaus de la zone ("/close", "/tp close x"), avec la place de leur Peluche de Chat.
+        public readonly List<ClosedRoom> closedRooms = new List<ClosedRoom>();
         // V0.7.12 (11.4) : contenu obligatoire des appartements fermés : Super Monticules et monticules simples, à chaque manche.
         public readonly List<Vector3> forcedSupers = new List<Vector3>(), forcedMounds = new List<Vector3>();
         // Côté (0 ou 1) d'un point (une entité Cauchemar de chaque côté) ; V0.7.14 : plus utilisé (règle retirée du GDD).
@@ -121,6 +123,9 @@ public static partial class WorldBuilder
         public readonly HashSet<Vector3> boneSpots = new HashSet<Vector3>();   // V0.7.21 : monticules des cimetières (toujours un Os)
         // V0.7.19 (11.4) : deux Télévisions ramassables posées sur des commodes de chaque Blockhaus (base, orientation).
         public readonly List<(Vector3 pos, float yaw)> tvSpots = new List<(Vector3, float)>();
+        // V0.8.9 : Peluches Lapin (O6) posées au sol d'un étage intermédiaire sur deux des Tours et du Donjon du Château (base,
+        // orientation).
+        public readonly List<(Vector3 pos, float yaw)> rabbitSpots = new List<(Vector3, float)>();
         // V0.7.19 (11.4) : pommeaux de douche interactifs des baignoires du Blockhaus.
         public readonly List<ShowerHead> showers = new List<ShowerHead>();
         // V0.7.25 (chapitre 8, Note 03) : endroits où aucune entité n'apparaît (Tours et Donjons du Château, appartements fermés et
@@ -733,6 +738,10 @@ public static partial class WorldBuilder
         // ni sol, ni plafond, ni murs générés ici (leur environnement les construit), sauf le mur qui les sépare du reste, à la
         // hauteur de l'autre côté. 'voidCeil' : hauteur du dessus de ces cellules (plafond de la zone).
         public bool[,] voidCell;
+        // V0.8.9 : Tours et Donjon du Château (centre, rayon extérieur) : les câbles des glyphes en font le tour par l'extérieur.
+        public readonly List<(Vector3 center, float radius)> cableObstacles = new List<(Vector3, float)>();
+        // V0.8.9 : cellules des cimetières du Château (sol de gravier 1 m sous le Hub), connues avant que le Château soit bâti.
+        public readonly HashSet<Vector2Int> cemetery = new HashSet<Vector2Int>();
         public float voidCeil = WallHeight;
         // V0.7.11 : arêtes ouvertes à garnir d'une porte (Blockhaus : entre un couloir et un appartement), clé (i, j, nord ?).
         public readonly HashSet<(int, int, bool)> doorEdges = new HashSet<(int, int, bool)>();
@@ -777,6 +786,12 @@ public static partial class WorldBuilder
         // Blockhaus : les murs vers les cellules vides montent jusqu'en haut de l'étage ('voidCeil'), et certaines cellules vides
         // (au-dessus d'un appartement de double hauteur) n'ont aucun mur.
         public bool voidWallFull;
+        // V0.8.9 (Blockhaus) : les poteaux débordent des pans de mur de ce gonflement (de chaque côté), plus fort aux étages bas.
+        // Les pans s'engagent de 1 cm sous les poteaux (JointOverlap) et le poteau d'une salle à double hauteur monte dans l'étage
+        // du dessus, où un autre poteau occupe le même coin : leurs faces, dans le même plan mais dans des objets différents
+        // (éclairés chacun par ses lampes), scintillaient en bandes verticales quand la caméra bougeait. Le poteau le plus gonflé
+        // l'emporte, sans que ses quelques millimètres de saillie se voient.
+        public float postInflate;
         public bool[,] silentVoid;
         public bool Silent(int i, int j) => silentVoid != null && InGrid(i, j) && silentVoid[i, j];
         public readonly int[,] room;                 // -1 = couloir
@@ -1309,6 +1324,9 @@ public static partial class WorldBuilder
             else
             {
                 room.style = (RoomStyle)rnd.Next(4);
+                // V0.8.9 (19, Note 08) : plus de salles chaotiques (plateformes) dans l'Échiquier : à la place, une salle à colonnes, à
+                // sphères ou à blocs (décors existants).
+                if (room.style == RoomStyle.Chaotic) room.style = Pick(rnd, RoomStyle.Columns, RoomStyle.Spheres, RoomStyle.Blocks);
                 // Les salles chaotiques restent de plain-pied : leurs plateformes font le relief.
                 room.floor = room.style == RoomStyle.Chaotic ? 0f : Pick(rnd, style.floors);
                 room.ceil = Mathf.Min(style.maxHeight, room.floor + Pick(rnd, room.style == RoomStyle.Chaotic ? style.chaoticCeilings : style.ceilings));
@@ -1802,10 +1820,9 @@ public static partial class WorldBuilder
         refs.nav.AddZone(m.origin, m.N, Cell, (i, j) => !m.Reserved(i, j), (i, j) => m.InStructure(i, j) ? Mathf.Max(structureTop, m.Ceil(i, j)) : m.Ceil(i, j), refs.lowestFloor);
         refs.nav.Prepare(colliders.transform, refs.door != null ? refs.door.Blocker : null);
         AddReflectionProbes(m, root);
-        // 17.3 (V0.7.11) : le cadavre de Tête de Cloche et la Carte Magnétique 1, à l'endroit le plus haut de la Zone 3 atteignable
-        // par un joueur (escalier ou sauts : plateformes, planchers surélevés, sommets des salles chaotiques, Tours du Château) ; dans
-        // un appartement fermé si la zone a un Blockhaus.
-        if (zone == GameRules.SecretCorpseZone && !refs.secretCorpsePlaced) PlaceSecretCorpse(m, root);
+        // 17.3 : le cadavre de Tête de Cloche et la Carte Magnétique 1. V0.8.8 (19, Note 03) : dans une salle fermée du premier
+        // Blockhaus (posé avec lui) ; à défaut seulement, à l'endroit le plus haut de cette zone atteignable par un joueur.
+        if (zone == Terrains.SecretCorpseZone(seed) && !refs.secretCorpsePlaced) PlaceSecretCorpse(m, root);
         // V0.7.14 : au nord, l'enceinte du Château monte jusqu'à son plafond ; le ravin du Blockhaus jusqu'au sien.
         for (int i = 0; i < m.N; i++)
         {
@@ -1816,6 +1833,8 @@ public static partial class WorldBuilder
         // V0.8.6 (performances, point 1) : petit décor immobile fusionné par blocs de 10 m (pas le Hub 0, ni les monticules).
         var merged = MergeStaticDecor(root, refs.hubZero != null ? refs.hubZero.root : null);
         while (merged.MoveNext()) yield return null;
+        // V0.8.8 (performances, point 5) : petit décor plus dessiné au-delà de 50 m de la caméra.
+        WorldStreamer.RegisterFarDecor(root, refs.hubZero != null ? refs.hubZero.root : null);
     }
 
     static IEnumerator BuildGeometry(Maze m, Transform root, GameObject colliders, System.Random archRnd)
@@ -2193,7 +2212,8 @@ public static partial class WorldBuilder
                 if (nearVoid && nearSolid) h = Mathf.Max(h, m.voidCeil);
             }
             var c = new Vector3(x0 + p.x * Cell, h * 0.5f, z0 + p.y * Cell);
-            PostWalls(p.x, p.y).Box(c, new Vector3(Wall, h, Wall), 0.5f, 0b0011_0011);
+            float postSize = Wall + m.postInflate * 2f;
+            PostWalls(p.x, p.y).Box(c, new Vector3(postSize, h, postSize), 0.5f, 0b0011_0011);
         }
         foreach (var end in lintelEnds)
         {
@@ -2203,7 +2223,7 @@ public static partial class WorldBuilder
             float h = Mathf.Max(Mathf.Max(m.Ceil(p.x - 1, p.y - 1), m.Ceil(p.x, p.y - 1)), Mathf.Max(m.Ceil(p.x - 1, p.y), m.Ceil(p.x, p.y)));
             Vector3 c = new Vector3(x0 + p.x * Cell, 0f, z0 + p.y * Cell);
             MeshBuilder mb = PostWalls(p.x, p.y);
-            mb.Box(c + Vector3.up * ((low + h) * 0.5f), new Vector3(Wall, h - low, Wall), 0.5f, 0b0011_0011);
+            mb.Box(c + Vector3.up * ((low + h) * 0.5f), new Vector3(Wall + m.postInflate * 2f, h - low, Wall + m.postInflate * 2f), 0.5f, 0b0011_0011);
             // Dessous : seulement sous les quarts qu'aucun plafond bas ne recouvre déjà (voir LintelUnderside).
             for (int sx = 0; sx < 2; sx++)
                 for (int sz = 0; sz < 2; sz++)
@@ -2587,20 +2607,27 @@ public static partial class WorldBuilder
             return d.sqrMagnitude > 0.001f ? Vector3.Cross(Vector3.up, d).normalized : Vector3.Cross(Vector3.up, toWall);
         }
 
+        // Le tracé, décalé de 'lateral' ; V0.8.9 : il contourne les Tours et le Donjon (cimetières du Château).
+        var line = new List<Vector3>();
+        for (int i = 0; i < route.Count; i++) line.Add(route[i] + Side(i) * lateral);
+        foreach (var (center, radius) in m.cableObstacles) line = CableAround(m, line, center, radius + CableTowerClear + lateral);
+
         var points = new List<Vector3> { glyphPos + Vector3.down * 0.8f - toWall * 0.03f };
-        for (int i = 0; i < route.Count - 1; i++)
+        for (int i = 0; i < line.Count - 1; i++)
         {
-            Vector3 a = route[i] + Side(i) * lateral, b = route[i + 1] + Side(i + 1) * lateral;
-            int steps = Mathf.Max(1, Mathf.CeilToInt(Flat(b - a) / (i == route.Count - 2 ? CableSinkStep : CableStep)));
+            Vector3 a = line[i], b = line[i + 1];
+            // V0.8.9 : pas fin dans un cimetière (les marches du petit escalier, l'arc autour d'une Tour).
+            bool fine = i == line.Count - 2 || InCemetery(m, a) || InCemetery(m, b);
+            int steps = Mathf.Max(1, Mathf.CeilToInt(Flat(b - a) / (fine ? CableSinkStep : CableStep)));
             for (int s = 0; s < steps; s++)
             {
                 Vector3 p = Vector3.Lerp(a, b, s / (float)steps);
-                p.y = CableFloor(p, structure, 0f) + CableLift;
+                p.y = CableGround(m, p, structure) + CableLift;
                 points.Add(p);
             }
         }
-        Vector3 last = route[route.Count - 1];
-        last.y = CableFloor(last, structure, 0f) + CableLift;
+        Vector3 last = line[line.Count - 1];
+        last.y = CableGround(m, last, structure) + CableLift;
         points.Add(last);
 
         // Enfoncement : 0 sur le sol, 1 au bout du câble.
@@ -2640,6 +2667,95 @@ public static partial class WorldBuilder
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         return renderer;
+    }
+
+    static bool InCemetery(Maze m, Vector3 p) => m.CellAt(p, out int i, out int j) && m.cemetery.Contains(new Vector2Int(i, j));
+
+    // V0.8.9 : sol sous un point du câble. Les câbles sont tracés avant que le Château soit bâti : dans un cimetière, le sol est
+    // celui du plan (le gravier, 1 m sous le Hub, ou les marches du petit escalier qui y descend depuis une porte).
+    static float CableGround(Maze m, Vector3 p, Transform structure)
+    {
+        if (!m.CellAt(p, out int i, out int j) || !m.cemetery.Contains(new Vector2Int(i, j))) return CableFloor(p, structure, 0f);
+        float ground = -CemeteryDepth, run = StairRun(CemeteryDepth);
+        int steps = Mathf.Max(1, Mathf.CeilToInt(CemeteryDepth / KitStepRise));
+        float rise = CemeteryDepth / steps, y = ground;
+        Vector3 center = m.Center(i, j);
+        for (int d = 0; d < 4; d++)
+        {
+            int ni = i + DI[d], nj = j + DJ[d];
+            // Escalier : sous une porte vers une cellule qui n'est pas un cimetière (BuildCemeteryShell).
+            if (!m.InGrid(ni, nj) || m.cemetery.Contains(new Vector2Int(ni, nj)) || HasWall(m, i, j, d)) continue;
+            Vector3 n = new Vector3(DI[d], 0f, DJ[d]), side = new Vector3(DJ[d], 0f, DI[d]);
+            float fromEdge = Cell * 0.5f - Vector3.Dot(p - center, n), across = Mathf.Abs(Vector3.Dot(p - center, side));
+            if (fromEdge < 0f || fromEdge >= run || across > DoorWidth * 0.5f) continue;
+            int k = Mathf.FloorToInt((run - fromEdge) / KitStepRun) + 1;
+            y = Mathf.Max(y, ground + Mathf.Min(k, steps) * rise);
+        }
+        return y;
+    }
+
+    // V0.8.9 : écart entre un câble et le pied d'une Tour (ou du Donjon) qu'il contourne ; pas des points de l'arc.
+    const float CableTowerClear = 0.6f, CableArcStep = 0.5f;
+
+    // Le tracé 'line' (à plat) qui passe dans le cercle ('center', 'radius') en fait le tour par l'extérieur : de son entrée à sa
+    // sortie, il suit un arc du cercle, le plus court qui reste dans des cellules vides (le cimetière), sinon le plus court. Un
+    // tracé qui commence ou finit dans le cercle n'est pas modifié.
+    static List<Vector3> CableAround(Maze m, List<Vector3> line, Vector3 center, float radius)
+    {
+        center.y = 0f;
+        bool Inside(Vector3 p) => Flat(p - center) < radius;
+        if (line.Count < 2 || Inside(line[0]) || Inside(line[line.Count - 1])) return line;
+        // Entrée : premier segment qui coupe le cercle ; sortie : dernier.
+        int first = -1, last = -1;
+        float tIn = 0f, tOut = 1f;
+        for (int i = 0; i < line.Count - 1; i++)
+        {
+            if (!SegmentCircle(line[i], line[i + 1], center, radius, out float t0, out float t1)) continue;
+            if (first < 0) { first = i; tIn = t0; }
+            last = i;
+            tOut = t1;
+        }
+        if (first < 0) return line;
+        Vector3 enter = Vector3.Lerp(line[first], line[first + 1], tIn), exit = Vector3.Lerp(line[last], line[last + 1], tOut);
+        float a0 = Mathf.Atan2(enter.x - center.x, enter.z - center.z) * Mathf.Rad2Deg;
+        float a1 = Mathf.Atan2(exit.x - center.x, exit.z - center.z) * Mathf.Rad2Deg;
+        float shortTurn = Mathf.DeltaAngle(a0, a1), longTurn = shortTurn - Mathf.Sign(shortTurn == 0f ? 1f : shortTurn) * 360f;
+        List<Vector3> Arc(float turn)
+        {
+            var arc = new List<Vector3>();
+            int n = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(turn) * Mathf.Deg2Rad * radius / CableArcStep));
+            for (int k = 0; k <= n; k++)
+                arc.Add(center + Quaternion.Euler(0f, a0 + turn * k / n, 0f) * Vector3.forward * radius);
+            return arc;
+        }
+        bool InYard(List<Vector3> arc) => arc.TrueForAll(p => m.CellAt(p, out int ci, out int cj) && m.Void(ci, cj));
+        var chosen = Arc(shortTurn);
+        if (!InYard(chosen))
+        {
+            var other = Arc(longTurn);
+            if (InYard(other)) chosen = other;
+        }
+        var result = new List<Vector3>();
+        for (int i = 0; i <= first; i++) result.Add(line[i]);
+        result.AddRange(chosen);
+        for (int i = last + 1; i < line.Count; i++) result.Add(line[i]);
+        return result;
+    }
+
+    // Segment (à plat) a-b et cercle : paramètres (0 à 1) où il y entre et en sort, s'il le coupe.
+    static bool SegmentCircle(Vector3 a, Vector3 b, Vector3 center, float radius, out float tIn, out float tOut)
+    {
+        Vector2 d = new Vector2(b.x - a.x, b.z - a.z), f = new Vector2(a.x - center.x, a.z - center.z);
+        float A = Vector2.Dot(d, d), B = 2f * Vector2.Dot(f, d), C = Vector2.Dot(f, f) - radius * radius;
+        tIn = 0f; tOut = 1f;
+        float disc = B * B - 4f * A * C;
+        if (A < 1e-6f || disc <= 0f) return false;
+        float sq = Mathf.Sqrt(disc);
+        float t0 = (-B - sq) / (2f * A), t1 = (-B + sq) / (2f * A);
+        if (t1 < 0f || t0 > 1f) return false;
+        tIn = Mathf.Clamp01(t0);
+        tOut = Mathf.Clamp01(t1);
+        return true;
     }
 
     // Hauteur du centre d'un glyphe (V0.7.9 : plus d'ordre écrit en dessous, tous à la même hauteur).
@@ -2924,6 +3040,8 @@ public static partial class WorldBuilder
         // V0.7.22 (11.2) : salles où poser les 40 pièces d'échecs de la zone (Zone 2 et suivantes), et pièces posées au sol (aucun
         // monticule dessus).
         var chessRooms = new List<(Room room, float minX, float maxX, float minZ, float maxZ, Vector3 center, float statueReach)>();
+        // V0.8.9 : salles de l'Échiquier (Zone 2 et suivantes) dont le plafond reçoit des pièces d'échecs décoratives.
+        var ceilingRooms = new List<(Room room, float minX, float maxX, float minZ, float maxZ, Vector3 center, float statueReach)>();
         var pieceSpots = new List<Vector3>();
         placedColumns.Clear();
         // Faisceaux des Lasers posés : aucun monticule à leur portée de déclenchement (filtré à la fin).
@@ -3143,6 +3261,9 @@ public static partial class WorldBuilder
                     break;
             }
 
+            if (m.zone >= 2 && roomTerrain == TerrainKind.Echiquier)
+                ceilingRooms.Add((room, minX, maxX, minZ, maxZ, center, room.statueHeight > 0f ? statueReach : 0f));
+
             // Pièces d'échecs, rares. V0.7.21 (11.2) : à partir de la Zone 2, cinq fois plus, posées sur le sol réel de la salle
             // (au fond d'une profondeur ou sur une plateforme en hauteur), 10 % plus grosses (+50 à +150 % de volume), 10 % à
             // l'envers, collées au plafond ; jamais devant une porte ou un couloir, près d'un escalier, sur un pont, près d'un toboggan
@@ -3217,6 +3338,30 @@ public static partial class WorldBuilder
                 Physics.SyncTransforms();
             }
         }
+        // V0.8.9 : pièces d'échecs décoratives collées au plafond des salles de l'Échiquier (Zone 2 et suivantes), à l'envers : une
+        // par tranche de 4 cellules de la salle (1 à 4), là où l'on passe dessous sans se cogner (ChessSpot).
+        if (ceilingRooms.Count > 0)
+        {
+            yield return null;
+            Physics.SyncTransforms();
+            var ceilRnd = new System.Random(rnd.Next());
+            foreach (var cr in ceilingRooms)
+            {
+                int wanted = Mathf.Clamp(cr.room.cells.Count / CeilingPieceCells, 1, CeilingPiecesMax), placed = 0;
+                for (int attempt = 0; attempt < wanted * 10 && placed < wanted; attempt++)
+                {
+                    Vector3 p = new Vector3(Rand(ceilRnd, cr.minX, cr.maxX), cr.room.floor, Rand(ceilRnd, cr.minZ, cr.maxZ));
+                    if (cr.statueReach > 0f && Flat(p - cr.center) < cr.statueReach) continue;
+                    string model = Pick(ceilRnd, ChessPieces);
+                    float scale = ceilRnd.NextDouble() < ChessBigChance ? Mathf.Pow(Rand(ceilRnd, 1.5f, 2.5f), 1f / 3f) : 1f;
+                    if (!ChessSpot(m, cr.room, p, scale, true, out Vector3 at)) continue;
+                    if (AddChessPiece(props, model, at, ceilRnd, scale, true) == null) continue;
+                    placed++;
+                    Physics.SyncTransforms();
+                }
+            }
+        }
+
         // Aucun monticule sous une pièce d'échecs.
         spots.RemoveAll(s => pieceSpots.Exists(q => Flat(s - q) < 1.1f && Mathf.Abs(s.y - q.y) < 1.5f));
 
@@ -3504,7 +3649,12 @@ public static partial class WorldBuilder
         if (floorEyes != null && normal.y > 0.5f && parent != null) floorEyes.Add(parent.TransformPoint(pos));
         WorldStreamer.Enqueue(() =>
         {
-            if (parent != null) BuildEye(parent, pos, normal, size);
+            if (parent == null) return;
+            // V0.8.9 : dernier garde-fou : un œil de mur ou de sol sans surface derrière lui (ouverture, fosse, rampe en contrebas)
+            // n'est pas construit, pour qu'aucun ne flotte dans le vide. (Les plafonds n'ont pas toujours de collision : pas de test.)
+            Vector3 wp = parent.TransformPoint(pos), wn = parent.TransformDirection(normal).normalized;
+            if (wn.y > -0.5f && !Physics.Raycast(wp + wn * 0.5f, -wn, 1.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
+            BuildEye(parent, pos, normal, size);
         });
     }
 
@@ -3544,6 +3694,8 @@ public static partial class WorldBuilder
     // V0.7.21 (11.2) : à partir de la Zone 2, 10 % plus grosses, 10 % au plafond. V0.7.22 : 40 pièces par zone (avant : cinq fois plus
     // qu'en Zone 1), hors salles uniques ; ni les Jetons Noirs ni les salles uniques ne sont concernés par ces 10 %.
     const double ChessBigChance = 0.1, ChessCeilingChance = 0.1;
+    // V0.8.9 : pièces au plafond des salles de l'Échiquier : une par tranche de 'CeilingPieceCells' cellules, au plus 'CeilingPiecesMax'.
+    const int CeilingPieceCells = 4, CeilingPiecesMax = 4;
 
     // Emplacement d'une pièce d'échecs autour de 'p' (x, z) : sur le sol réel de la salle (fond d'une profondeur, dessus d'une
     // plateforme), ou contre le plafond au-dessus ('hanging', la base de la pièce en 'at'). Refusé près d'une ouverture de la salle,

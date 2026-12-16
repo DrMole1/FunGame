@@ -305,9 +305,15 @@ public partial class GameSession
             if (z.tvSpots.Count == 0 || !tvZones.Add(z.index)) continue;
             foreach (var (pos, yaw) in z.tvSpots) PlaceDevice(DeviceKind.Television, pos, yaw, "");
         }
+        // V0.8.9 : Peluches Lapin au sol d'un étage intermédiaire sur deux des Tours et du Donjon du Château, une fois par partie.
+        foreach (var z in zones)
+        {
+            if (z.rabbitSpots.Count == 0 || !rabbitZones.Add(z.index)) continue;
+            foreach (var (pos, yaw) in z.rabbitSpots) PlaceDevice(DeviceKind.Lapin, pos, yaw, "");
+        }
     }
 
-    readonly HashSet<int> tvZones = new HashSet<int>();
+    readonly HashSet<int> tvZones = new HashSet<int>(), rabbitZones = new HashSet<int>();
 
     // V0.7.30 (Note 01) : plus de fermeture des zones trop en arrière (6 zones seulement, Hub VII en cul-de-sac).
 

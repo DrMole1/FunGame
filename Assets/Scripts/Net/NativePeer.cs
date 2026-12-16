@@ -487,7 +487,8 @@ public class NativePeer : MonoBehaviour
     {
         recvMsgs++;
         recvBytes += data.Length;
-        if (isHost && data.Length > 1 && data[0] == 'S' && data[1] == '|')
+        // Seulement l'état du joueur qui l'envoie ("S|<son id>|...") : un client ne peut pas déplacer l'avatar d'un autre.
+        if (isHost && data.StartsWith("S|" + from + "|", System.StringComparison.Ordinal))
             foreach (var kv in conns)
                 if (kv.Key != from) SendFastTo(kv.Value, data);
         Emit("OnNetData", from + "\n" + data);

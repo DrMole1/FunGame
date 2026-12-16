@@ -140,12 +140,7 @@ public static partial class WorldBuilder
     static void DressTowerTop(Maze m, RoundPlan round, Vector3 floor, float headroom, Transform root, ZoneRefs refs, int zone, System.Random rnd)
     {
         float wallIn = round.radius - 1f;
-        // En Zone 3, le cadavre de Tête-de-Cloche au centre du dernier étage du Donjon (les poupées autour de lui).
-        if (round.kind == 1 && zone == GameRules.SecretCorpseZone && !refs.secretCorpsePlaced)
-        {
-            SecretCorpse.Build(root, floor, Rand(rnd, 0f, 360f), 2f);
-            refs.secretCorpsePlaced = true;
-        }
+        // V0.8.8 (19, Note 03) : plus de cadavre de Tête-de-Cloche au dernier étage du Donjon (il est dans une salle fermée de Blockhaus).
         // V0.7.25 : Tour (ou Donjon) rouge : ni poupées, des bougies, des caisses, le mannequin et le piège de la Tour temporaire.
         if (round.red)
         {

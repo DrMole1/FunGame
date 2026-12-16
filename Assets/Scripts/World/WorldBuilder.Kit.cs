@@ -161,7 +161,14 @@ public static partial class WorldBuilder
     // V0.7.16 (Note 04) : décalage qui sépare deux faces qui seraient dans le même plan (scintillement des textures).
     const float SeamLift = 0.01f;
 
-    static float KitSpiral(Kit kit, Vector3 center, float rIn, float rOut, float y0, float y1, float start)
+    // Angle de la dernière marche (celui que KitSpiral retourne), sans rien construire.
+    static float SpiralEnd(float rIn, float rOut, float y0, float y1, float start) =>
+        start + Mathf.Max(1, Mathf.CeilToInt((y1 - y0) / SpiralRise)) * SpiralStepAngle(rIn, rOut);
+
+    static float SpiralStepAngle(float rIn, float rOut) => SpiralTread / ((rIn + rOut) * 0.5f) * Mathf.Rad2Deg;
+
+    // dropLast : la dernière marche n'est pas construite (la rampe invisible reste) : un palier la remplace (Tours, Donjon).
+    static float KitSpiral(Kit kit, Vector3 center, float rIn, float rOut, float y0, float y1, float start, bool dropLast = false)
     {
         float rMid = (rIn + rOut) * 0.5f;
         float stepAngle = SpiralTread / rMid * Mathf.Rad2Deg;
@@ -183,7 +190,7 @@ public static partial class WorldBuilder
             // Boîte tournée de 'angle' : son x (la profondeur de la marche) suit la tangente, son z (la largeur) le rayon.
             // V0.7.19 (Note 03) : 1 cm sous le niveau visé : la marche qui arrive à un palier (Blockhaus) ou au dernier étage (Tours,
             // Donjon) n'a plus son dessus dans le même plan que lui (scintillement des textures).
-            kit.Turned(center + dir * rMid + Vector3.up * (top - 0.15f - SeamLift), new Vector3(tread, 0.3f, width), angle);
+            if (!(dropLast && k == steps)) kit.Turned(center + dir * rMid + Vector3.up * (top - 0.15f - SeamLift), new Vector3(tread, 0.3f, width), angle);
             Vector3 next = center + dir * rMid + Vector3.up * Mathf.Min(top + rise * 0.5f, y1);
             SpiralRampPiece(kit.colliders, prev, next, width);
             prev = next;

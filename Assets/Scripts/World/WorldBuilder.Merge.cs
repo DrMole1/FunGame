@@ -140,7 +140,7 @@ public static partial class WorldBuilder
         mergedSources.RemoveWhere(s => s == null);
     }
 
-    static bool IsArchitectureName(string name) => name.Length > 2 && name[0] == 'Z' && char.IsDigit(name[1]) && name.IndexOf('_') > 0
+    public static bool IsArchitectureName(string name) => name.Length > 2 && name[0] == 'Z' && char.IsDigit(name[1]) && name.IndexOf('_') > 0
         || name.StartsWith("Architecture") || name.StartsWith("Liaison");
 
     static bool IsMoundName(string name) => name.StartsWith("Monticule") || name.StartsWith("SuperMonticule");

@@ -4,8 +4,9 @@ using UnityEngine;
 // La Tête de Cloche (entité ID 11, type Sanction, V0.6) : grande entité bipède (taille de La Dame), une cloche de bronze à
 // la place de la tête, armée d'un marteau gravé "WOOF". Elle n'apparaît qu'en cas de Sanction (ordre d'un glyphe non
 // respecté), à 30 m du joueur sanctionné, et ne poursuit que lui : à sa vitesse les 7 premières secondes, puis elle
-// accélère chaque seconde jusqu'à 2,5x au bout de 20 secondes. À moins de 1,2 m, elle l'immobilise et le tue. Elle s'éloigne
-// ensuite lentement du cadavre, sans attaquer personne, et disparaît d'un coup à 20 m de lui. Si le joueur se
+// accélère chaque seconde jusqu'à 2,5x au bout de 20 secondes. À moins de 1,4 m, elle l'immobilise et le tue. Elle s'éloigne
+// ensuite lentement du cadavre, sans attaquer personne, et disparaît d'un coup à 20 m de lui (V0.8.8 : elle l'emporte au bout
+// d'une chaîne tenue de sa main libre, reliée à un collier autour de son cou, CorpseChain). Si le joueur se
 // réfugie dans sa niche, elle renonce et s'éloigne de même.
 // Toutes les 3 secondes (0,5 seconde à moins de 5 m de sa proie), elle frappe sa tête de son marteau : le son de cloche
 // obnubile tous les joueurs qui la voient (comme La Cloche), jusqu'à ce qu'un mur les sépare.
@@ -130,6 +131,12 @@ public class TeteDeCloche : Entity
         }
     }
 
+    // V0.8.9 (8, Note 04) : Sanction : sa proie partie, elle s'en va et disparaît.
+    public override void PreyGone()
+    {
+        if (Current == State.Hunt || Current == State.Kill) BeginLeave(transform.position);
+    }
+
     void BeginLeave(Vector3 from)
     {
         Current = State.Leave;
@@ -198,6 +205,7 @@ public class TeteDeCloche : Entity
         if (LoadCreature("TeteDeClocheArt"))
         {
             if (animator.isHuman) AttachToBones(false);
+            AddChain();
             return;
         }
         var art = Resources.Load<DameArt>("DameArt");
@@ -234,11 +242,22 @@ public class TeteDeCloche : Entity
             armBone = arm;
             hammer = BuildHammer(arm, Vector3.down);
         }
+        AddChain();
+    }
+
+    // V0.8.8 : chaîne tenue de la main gauche (la libre), reliée au collier du cadavre qu'elle emporte.
+    void AddChain()
+    {
+        Transform left = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftHand) : null;
+        gameObject.AddComponent<CorpseChain>().Setup(this, left, new Vector3(-0.45f, 1.2f, 0.1f) * GameRules.BigEntityScale);
     }
 
     void AttachToBones(bool addBell)
     {
         headBone = animator.GetBoneTransform(HumanBodyBones.Head);
+        // Pose d'origine de la tête (celle du modèle, cloche droite), dans le repère de l'entité.
+        if (headBone != null) headRest = Quaternion.Inverse(transform.rotation) * headBone.rotation;
+        if (!addBell) AttachMeshyBell();
         armBone = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
         Transform hand = animator.GetBoneTransform(HumanBodyBones.RightHand);
         Transform fore = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
@@ -246,6 +265,33 @@ public class TeteDeCloche : Entity
         handBone = hand;
         if (addBell && headBone != null) BuildBell(headBone);
         if (hand != null && fore != null) hammer = BuildHammer(hand, hand.position - fore.position);
+    }
+
+    // Modèle Meshy : le corps est sans tête (un moignon de cou). La cloche est un objet à part (Resources/ClocheTete, au visage
+    // des Cloches, découpée dans l'ancien modèle d'un seul tenant, coupée à plat sous la moulure du bord pour en ôter les
+    // restes de la robe ; origine à son ancien os de tête), rigide sur l'os de la
+    // tête, qu'elle suit sans en prendre la rotation : seules ses saccades la font tourner, l'os (et avec lui le haut du corps)
+    // n'est jamais tourné. BellOffset : depuis l'os de la tête, repère de l'entité.
+    static readonly Vector3 BellOffset = new Vector3(0f, 0.07f, 0f);
+    Transform meshyBell;
+
+    void AttachMeshyBell()
+    {
+        var mesh = Resources.Load<Mesh>("ClocheTete");
+        if (mesh == null || headBone == null) return;
+        float scale = transform.lossyScale.x;
+        meshyBell = new GameObject("Cloche").transform;
+        meshyBell.SetParent(headBone, false);
+        meshyBell.localScale = Vector3.one * (scale / Mathf.Max(0.0001f, headBone.lossyScale.x));
+        meshyBell.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+        meshyBell.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Resources.Load<Material>("Art/ClocheTete");
+        PlaceBell();
+    }
+
+    void PlaceBell()
+    {
+        meshyBell.SetPositionAndRotation(headBone.position + transform.rotation * (BellOffset * transform.lossyScale.x),
+            transform.rotation * Quaternion.Euler(0f, jerkYaw, 0f));
     }
 
     // Cloche de bronze (modèle de la Cloche Décorative) enfilée sur la tête : le crâne disparaît dedans.
@@ -349,25 +395,27 @@ public class TeteDeCloche : Entity
         animator.speed = wanted == "Walk" ? Mathf.Clamp(visualSpeed / 1.3f, 0.5f, 2f) : wanted == "Run" ? Mathf.Clamp(visualSpeed / 4.5f, 0.8f, 2.2f) : wanted == "Attack" ? GameRules.TeteKillAnimSpeed : 1f;
     }
 
-    // Tête désarticulée (GDD) : penchée sur le côté, elle change de position par à-coups secs, à intervalles irréguliers.
-    Quaternion jerkFrom = Quaternion.identity, jerkTo = Quaternion.identity;
-    float jerkAt, nextJerk;
-    const float JerkSnap = 0.07f;
+    // Cloche rigide et droite : quelle que soit l'animation du corps, elle garde sa pose d'origine et ne fait que pivoter de
+    // gauche à droite (autour de la verticale), par saccades rapides et frénétiques, lissées (amortissement critique, pas
+    // de cassure) : le plus souvent d'un côté à l'autre, d'amplitude et de rythme irréguliers.
+    Quaternion headRest = Quaternion.identity;
+    float jerkYaw, jerkTarget, jerkVelocity, nextJerk;
+    const float JerkSmooth = 0.035f, JerkMinAngle = 12f, JerkMaxAngle = 35f, JerkMinGap = 0.06f, JerkMaxGap = 0.17f;
 
     void JerkHead()
     {
         if (headBone == null || Current == State.Vanish) return;
         if (Time.time >= nextJerk)
         {
-            jerkFrom = CurrentJerk();
-            jerkTo = Quaternion.Euler(Random.Range(-10f, 12f), Random.Range(-16f, 16f), Random.Range(10f, 26f) * (Random.value < 0.8f ? 1f : -1f));
-            jerkAt = Time.time;
-            nextJerk = Time.time + Random.Range(0.25f, 1.4f);
+            float side = jerkTarget > 0f ? -1f : 1f;
+            if (Random.value < 0.2f) side = -side;
+            jerkTarget = side * Random.Range(JerkMinAngle, JerkMaxAngle);
+            nextJerk = Time.time + Random.Range(JerkMinGap, JerkMaxGap);
         }
-        headBone.rotation = transform.rotation * CurrentJerk() * Quaternion.Inverse(transform.rotation) * headBone.rotation;
+        jerkYaw = Mathf.SmoothDamp(jerkYaw, jerkTarget, ref jerkVelocity, JerkSmooth);
+        if (meshyBell != null) PlaceBell();
+        else headBone.rotation = transform.rotation * Quaternion.Euler(0f, jerkYaw, 0f) * headRest;
     }
-
-    Quaternion CurrentJerk() => Quaternion.Slerp(jerkFrom, jerkTo, (Time.time - jerkAt) / JerkSnap);
 
     void LateUpdate()
     {
@@ -454,7 +502,8 @@ public class TeteDeCloche : Entity
     {
         Vector3 ToWorld(Vector3 v) => transform.right * v.x + transform.up * v.y + transform.forward * v.z;
 
-        Vector3 target = headBone.position + ToWorld(pose.hand);
+        // Poses réglées autour de la cloche (qui était centrée sur l'os de la tête de l'ancien modèle).
+        Vector3 target = (meshyBell != null ? meshyBell.position : headBone.position) + ToWorld(pose.hand);
         Vector3 shoulder = armBone.position;
         float upper = Vector3.Distance(shoulder, foreBone.position);
         float lower = Vector3.Distance(foreBone.position, handBone.position);

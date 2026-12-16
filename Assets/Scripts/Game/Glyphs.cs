@@ -353,6 +353,7 @@ public class Glyph : Interactable
         if (cam == null) return;
         Color c = GlassColor;
         c.a = GlassNearAlpha * Mathf.InverseLerp(GlassFadeEnd, GlassFadeStart, Vector3.Distance(cam.transform.position, transform.position));
+        if (glassBlock == null) glassBlock = new MaterialPropertyBlock();  // perdu après un rechargement des scripts en Play
         glassBlock.SetColor("_Color", c);
         // Sur le verre seul : le contour de sélection, ajouté en second matériau, garde sa couleur.
         glass.SetPropertyBlock(glassBlock, 0);

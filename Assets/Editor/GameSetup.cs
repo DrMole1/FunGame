@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -206,6 +206,16 @@ public static class GameSetup
         // V0.8.6 (14) : dégâts de chute ; monticule ou Super Monticule creusé (remplace le son synthétisé).
         ("chute", "Assets/Sounds/Chute.wav"),
         ("dig", "Assets/Sounds/Creuser.wav"),
+        // V0.8.7 (14) : repas à la gamelle (Manger, avec l'aboiement, spatialisé, entendu de tous) ; descente d'un toboggan (Toboggan,
+        // en boucle jusqu'en bas, joueur concerné seulement). Ils remplacent les sons synthétisés de même clé.
+        ("eat", "Assets/Sounds/Manger.wav"),
+        ("slide_rub", "Assets/Sounds/Toboggan.wav"),
+        // V0.8.8 (14) : mort d'un autre joueur (Chien_Mort_Lointain, vivants hors des Hubs), tir du Canon (Canon_Tir, remplace le
+        // son synthétisé), boulet contre une surface (Canon_Arrive), entrée dans le Canon (Canon_Charge, joueur concerné).
+        ("chien_mort_lointain", "Assets/Sounds/Chien_Mort_Lointain.wav"),
+        ("cannon_fire", "Assets/Sounds/Canon_Tir.wav"),
+        ("cannon_arrive", "Assets/Sounds/Canon_Arrive.wav"),
+        ("cannon_charge", "Assets/Sounds/Canon_Charge.wav"),
     };
 
     // V0.8.5 : sons dont le volume est relevé (GameSounds.Entry.envelope), pour caler une animation sur leurs pics.

@@ -14,4 +14,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   model: {fileID: 2319840156129358051, guid: 4c555c050ed692d4997c5f470c8c99d9, type: 3}
   controller: {fileID: 9100000, guid: 72f020dabd24aa049be91aee4dd24fc8, type: 2}
-  scale: 0.9999546
+  scale: 0.9999537

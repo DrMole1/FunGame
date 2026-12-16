@@ -231,6 +231,9 @@ public class Roi : Entity
         Host?.Immobilize(this, TargetId, GrabDuration);
     }
 
+    // V0.8.9 (8, Note 04) : proie partie : retour en recherche.
+    public override void PreyGone() => Search();
+
     void Search()
     {
         Current = State.Walk;

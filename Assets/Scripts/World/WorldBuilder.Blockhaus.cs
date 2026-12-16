@@ -8,7 +8,8 @@ using UnityEngine;
 // - 20 m de hauteur et 10 m de profondeur (30 m praticables) : 3 étages de 10 m (de -10 à +20 m), appartements et couloirs (20 % de
 //   couloirs pour 80 % d'appartements) ; murs et sols en damier noir et blanc, tous les plafonds gris (béton) ;
 // - entre un couloir et un appartement : une ouverture, garnie d'une arche 40 % du temps ; encadrements des portes et des fenêtres
-//   gris (béton), en relief de 0,12 m ; plinthes grises de 0,3 m (relief 0,12 m), continues ;
+//   gris (béton), en relief de 0,12 m ; plinthes grises de 0,3 m (relief 0,12 m), continues, au pied des murs et (V0.8.9) en haut,
+//   contre le plafond ;
 // - environ 5 % des appartements fermés par une porte sous cadenas (la Clé l'ouvre), qui contiennent un Super Monticule, une Cloche
 //   Décorative ou deux monticules simples ; en Zone 3, l'un d'eux abrite le cadavre de Tête-de-Cloche ;
 // - au moins 2 escaliers en colimaçon (3 m de large) par structure ; 20 % des appartements font 10 m de plus en hauteur ou en
@@ -172,6 +173,8 @@ public static partial class WorldBuilder
                 }
             }
             m.voidWallFull = true;
+            // V0.8.9 : poteaux en saillie de 6, 4 puis 2 mm du bas vers le haut (voir Maze.postInflate).
+            m.postInflate = 0.002f * (StoreyLevels.Length - s);
             m.voidCeil = StoreyHeight;
             m.greyCeilings = true;
             m.structureBevelChance = 0.3f;
@@ -383,31 +386,47 @@ public static partial class WorldBuilder
         int bells = GameRules.HangingBellsInZone(zone);
         if (refs.bellSpots.Count > bells) refs.bellSpots.RemoveRange(bells, refs.bellSpots.Count - bells);
 
-        // V0.7.12 : contenu des appartements fermés (Super Monticule, Cloche Décorative ou deux monticules simples) ; en Zone 3, le
-        // cadavre de Tête-de-Cloche dans l'un d'eux (sous une Cloche, rien au sol).
+        // V0.7.12 : contenu des appartements fermés (Super Monticule, Cloche Décorative ou deux monticules simples). V0.8.8 (19, Note
+        // 03) : dans le premier Blockhaus de la partie (Terrains.SecretCorpseZone), le cadavre de Tête-de-Cloche dans l'un d'eux
+        // (sous une Cloche, rien d'autre au sol).
         Physics.SyncTransforms();
+        // V0.8.8 : mobilier des salles fermées (tirage à part : le contenu des salles ne change pas d'une version à l'autre).
+        var closedRnd = new System.Random(seed * 211 + zone * 53);
         foreach (var l in plan.locked)
         {
             Maze m = storeys[l.storey];
-            Vector3 c = RoomFloorCenter(m, l.room, StoreyLevels[l.storey]);
-            if (zone == GameRules.SecretCorpseZone && !refs.secretCorpsePlaced)
+            float floorY = StoreyLevels[l.storey];
+            Vector3 c = RoomFloorCenter(m, l.room, floorY);
+            var reserved = new List<Vector3> { c };
+            if (zone == Terrains.SecretCorpseZone(seed) && !refs.secretCorpsePlaced)
             {
                 SecretCorpse.Build(root, c, 0f, 2f);
                 refs.secretCorpsePlaced = true;
-                refs.bellSpots.Add(HangingBell(c, l.room.ceil));
-                continue;
             }
-            int content = rnd.Next(3);
-            if (content == 0) refs.forcedSupers.Add(c);
-            else if (content == 1) refs.bellSpots.Add(HangingBell(c, l.room.ceil));
             else
             {
-                // Deux monticules, dans deux cellules de l'appartement s'il en a plusieurs.
-                Vector3 lift = Vector3.up * StoreyLevels[l.storey];
-                bool two = l.room.cells.Count > 1;
-                refs.forcedMounds.Add(two ? m.Center(l.room.cells[0].x, l.room.cells[0].y) + lift : c - Vector3.right * 1.6f);
-                refs.forcedMounds.Add(two ? m.Center(l.room.cells[1].x, l.room.cells[1].y) + lift : c + Vector3.right * 1.6f);
+                int content = rnd.Next(3);
+                // (content == 1 : la Cloche seule, suspendue ci-dessous.)
+                if (content == 0) refs.forcedSupers.Add(c);
+                else if (content == 2)
+                {
+                    // Deux monticules, dans deux cellules de l'appartement s'il en a plusieurs.
+                    Vector3 lift = Vector3.up * floorY;
+                    bool two = l.room.cells.Count > 1;
+                    Vector3 a = two ? m.Center(l.room.cells[0].x, l.room.cells[0].y) + lift : c - Vector3.right * 1.6f;
+                    Vector3 b = two ? m.Center(l.room.cells[1].x, l.room.cells[1].y) + lift : c + Vector3.right * 1.6f;
+                    refs.forcedMounds.Add(a);
+                    refs.forcedMounds.Add(b);
+                    reserved.Clear();
+                    reserved.Add(a);
+                    reserved.Add(b);
+                }
             }
+            // V0.8.8 : une Cloche Décorative suspendue au plafond de chaque salle fermée, quel que soit son contenu.
+            refs.bellSpots.Add(HangingBell(c, l.room.ceil));
+            var (ei, ej, north) = l.edge;
+            Vector3 edge = m.Center(ei, ej) + (north ? Vector3.forward : Vector3.right) * (Cell * 0.5f) + Vector3.up * floorY;
+            FurnishClosedRoom(m, plan, l, floorY, props, refs, closedRnd, edge, reserved, zone);
         }
     }
 
@@ -569,6 +588,7 @@ public static partial class WorldBuilder
         var fake = new List<(Vector3 wall, Vector3 along, Vector3 normal, float y)>();
         var sorted = cells.OrderBy(c => c.x).ThenBy(c => c.y).ToList();
         var cornerShrink = RavineCornerShrinks(m, cells, sorted);
+        var reliefPieces = new List<FacadePiece>();
         foreach (var c in sorted)
         {
             Vector3 center = m.Center(c.x, c.y);
@@ -599,18 +619,26 @@ public static partial class WorldBuilder
                 // bande de 30 cm qui scintillait sur toute la hauteur du ravin (RavineCornerShrinks).
                 if (cornerShrink.Contains((c, d, -1))) endLo = -Wall * 0.5f;
                 if (cornerShrink.Contains((c, d, 1))) endHi = -Wall * 0.5f;
-                if (grey)
+                // V0.8.9 (passe glitchs) : deux pans voisins alignés de la même paroi se rejoignent bout à bout, à la limite des cellules
+                // (avant : chacun débordait de 15 cm chez l'autre, deux faces dans le même plan sur 30 cm de large et toute la hauteur du
+                // ravin, qui scintillaient là où les deux pans tombent dans des blocs de 10 m différents). Gris à côté de damier : le
+                // damier couvre la jonction, le gris s'arrête 15 cm avant (V0.7.22).
+                foreach (float sx in new[] { -1f, 1f })
                 {
-                    foreach (float sx in new[] { -1f, 1f })
-                    {
-                        var along = new Vector2Int(c.x + (int)side.x * (int)sx, c.y + (int)side.z * (int)sx);
-                        var outer = new Vector2Int(along.x + DI[d], along.y + DJ[d]);
-                        if (!cells.Contains(along) || cells.Contains(outer)) continue;
-                        if (m.InGrid(outer.x, outer.y) && m.InStructure(outer.x, outer.y)) continue;
-                        if (sx < 0f) endLo = -Wall * 0.5f; else endHi = -Wall * 0.5f;
-                    }
+                    var along = new Vector2Int(c.x + (int)side.x * (int)sx, c.y + (int)side.z * (int)sx);
+                    var outer = new Vector2Int(along.x + DI[d], along.y + DJ[d]);
+                    if (!cells.Contains(along) || cells.Contains(outer)) continue;
+                    bool nextGrey = m.InGrid(outer.x, outer.y) && m.InStructure(outer.x, outer.y);
+                    float end = grey == nextGrey ? 0f : grey ? -Wall * 0.5f : Wall * 0.5f;
+                    if (sx < 0f) endLo = end; else endHi = end;
                 }
                 float length = Cell + endLo + endHi, shift = (endHi - endLo) * 0.5f;
+                // V0.8.9 : pan de façade grise, à couvrir de blocs en relief (BuildFacadeRelief).
+                if (grey)
+                {
+                    float along = Vector3.Dot(center, side);
+                    reliefPieces.Add(new FacadePiece { cell = c, d = d, center = along, lo = along - Cell * 0.5f - endLo, hi = along + Cell * 0.5f + endHi });
+                }
                 foreach (var (y0, y1) in new[] { (-RavineReach, low + SeamLift), (high, RavineReach) })
                 {
                     if (y1 - y0 < 0.05f) continue;
@@ -654,13 +682,18 @@ public static partial class WorldBuilder
                 // ils se mélangeaient par taches (surtout en WebGL, à la profondeur moins précise). Rien d'autre n'est posé sur cette
                 // paroi (les encadrements des départs des ponts ressortent de 12 cm) ; côté Blockhaus, les néons sont à 6 cm du mur.
                 Vector3 face = edge - dir * (Wall * 0.5f + (echiquier ? RavineCheckerLift : 0.015f));
-                foreach (Rect p in Subtract(new List<Rect> { Rect.MinMaxRect(-Cell * 0.5f - Wall * 0.5f, -RavineReach, Cell * 0.5f + Wall * 0.5f, RavineReach) }, holes))
+                // V0.8.9 : bout à bout avec le pan voisin aligné (pas de recouvrement) ; aux angles, jusqu'au bout du mur comme avant.
+                bool straightLo = cells.Contains(new Vector2Int(c.x - (int)side.x, c.y - (int)side.z)) && !cells.Contains(new Vector2Int(c.x - (int)side.x + DI[d], c.y - (int)side.z + DJ[d]));
+                bool straightHi = cells.Contains(new Vector2Int(c.x + (int)side.x, c.y + (int)side.z)) && !cells.Contains(new Vector2Int(c.x + (int)side.x + DI[d], c.y + (int)side.z + DJ[d]));
+                float quadLo = straightLo ? endLo : Wall * 0.5f, quadHi = straightHi ? endHi : Wall * 0.5f;
+                foreach (Rect p in Subtract(new List<Rect> { Rect.MinMaxRect(-Cell * 0.5f - quadLo, -RavineReach, Cell * 0.5f + quadHi, RavineReach) }, holes))
                     (echiquier ? visible : concrete).WorldQuad(face + side * p.xMin + Vector3.up * p.yMin, face + side * p.xMax + Vector3.up * p.yMin,
                         face + side * p.xMax + Vector3.up * p.yMax, face + side * p.xMin + Vector3.up * p.yMax, -dir, 0.5f);
             }
         }
         if (!visible.IsEmpty) GameArt.MeshObject("Z" + m.zone + "_FacadesRavin", root, visible.Build("FacadesRavin"), VisibleChecker);
         if (!concrete.IsEmpty) GameArt.MeshObject("Z" + m.zone + "_FacadesBlockhaus", root, concrete.Build("FacadesBlockhaus"), VisibleConcrete);
+        BuildFacadeRelief(m, plan, kit, reliefPieces, root);
         // Fenêtres factices, en plusieurs maillages (pierre, vitres noires, vitres allumées).
         const int perMesh = 300;
         for (int k0 = 0; k0 < fake.Count; k0 += perMesh)
@@ -885,7 +918,11 @@ public static partial class WorldBuilder
     }
 
     // V0.7.19 (Note 06) : deux fois plus de tuyaux et de boîtes aux lettres.
-    const float PipeChance = 0.4f, MailboxChance = 0.2f, PanelChance = 0.035f;
+    // V0.8.9 : quatre fois plus de tuyauterie qu'en V0.8.6 (mesuré à graine égale) : deux tirages par cellule de couloir (et de la
+    // Neutral Room), chacun sur un mur libre tiré parmi ceux qui restent, un faisceau de 1 à 3 tuyaux.
+    const int PipeAttempts = 2;
+    const float PipeChance = 0.44f;
+    const float MailboxChance = 0.2f, PanelChance = 0.035f;
 
     // Étage d'un Blockhaus : néons des couloirs, appartements éclairés trois fois sur quatre, plinthes et encadrements gris, néons
     // au-dessus des fenêtres du ravin, mobilier soviétique contre les murs (modèles Meshy) ; dans les couloirs, boîtes aux lettres,
@@ -898,25 +935,75 @@ public static partial class WorldBuilder
         // Faces de mur déjà garnies (boîte aux lettres, tuyau, tableau) : une seule chose par face.
         var usedFaces = new HashSet<(int, int, int)>();
         bool FreeFace(int i, int j, int d) => HasWall(m, i, j, d) && !m.HasWallHole(i, j, d) && !usedFaces.Contains((i, j, d));
+        var neutralCells = new List<Vector2Int>();
         ControlDecor.BeginPipes(props);
+        // V0.7.13 : tuyaux de tailles différentes le long des murs (à la verticale, ou à l'horizontale au-dessus des portes).
+        // V0.8.9 : deux tirages par cellule (PipeAttempts), chacun sur un mur libre ; les tableaux électriques et les boîtes aux
+        // lettres sont placés avant (ils gardent leur fréquence).
+        void AddPipes(int i, int j, Vector3 c)
+        {
+            for (int attempt = 0; attempt < PipeAttempts; attempt++)
+            {
+                if (rnd.NextDouble() >= PipeChance) continue;
+                var free = new List<int>();
+                for (int fd = 0; fd < 4; fd++) if (FreeFace(i, j, fd)) free.Add(fd);
+                if (free.Count == 0) break;
+                int d = free[rnd.Next(free.Count)];
+                usedFaces.Add((i, j, d));
+                Vector3 dir = new Vector3(DI[d], 0f, DJ[d]), side = new Vector3(DJ[d], 0f, DI[d]);
+                Vector3 face = c + dir * (Cell * 0.5f - Wall * 0.5f);
+                int count = 1 + rnd.Next(3);
+                bool vertical = rnd.NextDouble() < 0.5;
+                float ceil = m.Ceil(i, j), u = Rand(rnd, -1.6f, 1.2f), level = Rand(rnd, DoorHeight + 0.5f, Mathf.Min(ceil - 0.6f, 6f));
+                for (int k = 0; k < count; k++)
+                {
+                    float r = Mathf.Min(ControlDecor.RandomPipeRadius(rnd), 0.22f);
+                    bool dark = rnd.NextDouble() < 0.5;
+                    if (vertical)
+                    {
+                        // V0.8.9 : le faisceau s'arrête avant le coin (il entrait dans le mur perpendiculaire).
+                        if (u + r > Cell * 0.5f - Wall * 0.5f - PlinthRelief - 0.05f) break;
+                        // Du sol au plafond, au-delà du relief des plinthes.
+                        Vector3 at = face - dir * (PlinthRelief + r + 0.03f) + side * u;
+                        ControlDecor.Pipe(r, dark, new Vector3(at.x, y, at.z), new Vector3(at.x, y + ceil, at.z));
+                        u += r * 2f + 0.12f + Rand(rnd, 0f, 0.2f);
+                    }
+                    else
+                    {
+                        // D'un bout à l'autre du mur, sortant du mur et y rentrant par deux coudes.
+                        float half = Cell * 0.5f - Wall * 0.5f - 0.3f, off = r + 0.03f;
+                        Vector3 a = face + side * -half + Vector3.up * level, b = face + side * half + Vector3.up * level;
+                        ControlDecor.Pipe(r, dark, a + dir * 0.1f, a - dir * off, b - dir * off, b + dir * 0.1f);
+                        level += r * 2f + 0.1f + Rand(rnd, 0f, 0.25f);
+                        if (level > ceil - 0.4f) break;
+                    }
+                }
+            }
+        }
         foreach (var cell in plan.building.OrderBy(c => c.x).ThenBy(c => c.y))
         {
             int i = cell.x, j = cell.y;
-            if (m.Void(i, j) || m.Fixed(i, j)) continue;
+            // V0.8.9 : la Neutral Room (quand elle est dans le Blockhaus) a les plinthes, la moquette et les tuyaux du Blockhaus,
+            // rien d'autre.
+            bool neutral = hubStorey && m.neutralRoom.Contains(cell);
+            if (m.Void(i, j) || m.Fixed(i, j) && !neutral) continue;
             Vector3 c = m.Center(i, j) + Vector3.up * y;
             Room room = m.RoomAt(i, j);
             bool clear = hubStorey && m.keepClear.Contains(cell);
-            if (room == null && (i + j) % 2 == 0) AddLamp(props, c + Vector3.up * m.Ceil(i, j), 7f, 1.1f, rnd);
-            if (!clear && rnd.NextDouble() < 0.55)
+            // Porte de la Neutral Room (vers le Hub suivant), dans le mur nord de la zone.
+            bool zoneDoorCell = neutral && i == m.doorCol && j == m.N - 1;
+            if (!neutral && room == null && (i + j) % 2 == 0) AddLamp(props, c + Vector3.up * m.Ceil(i, j), 7f, 1.1f, rnd);
+            if (!neutral && !clear && rnd.NextDouble() < 0.55)
             {
                 Vector3 p = c + new Vector3(Rand(rnd, -1.6f, 1.6f), 0f, Rand(rnd, -1.6f, 1.6f));
                 if (Physics.Raycast(p + Vector3.up * 2.5f, Vector3.down, out RaycastHit hit, 4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                     && hit.normal.y > 0.95f && Mathf.Abs(hit.point.y - y) < 0.3f) refs.itemSpots.Add(hit.point);
             }
-            if (rnd.NextDouble() < 0.015)
+            if (!neutral && rnd.NextDouble() < 0.015)
             {
                 int d = rnd.Next(4);
-                if (HasWall(m, i, j, d))
+                // V0.8.9 : jamais sur la façade du ravin, ni dans l'ouverture d'une fenêtre ou d'une porte (un œil flottait dans le vide).
+                if (HasWall(m, i, j, d) && !m.HasWallHole(i, j, d) && !plan.ravine.Contains(new Vector2Int(i + DI[d], j + DJ[d])))
                 {
                     Vector3 nn = -new Vector3(DI[d], 0f, DJ[d]);
                     AddEye(props, c - nn * (Cell * 0.5f - Wall * 0.5f) + Vector3.up * Rand(rnd, 1.5f, 3f), nn, Rand(rnd, 0.6f, 1f));
@@ -931,18 +1018,23 @@ public static partial class WorldBuilder
                 bool doorway = !HasWall(m, i, j, d) && (m.doorEdges.Contains(key) || m.Void(ni, nj) && !m.Silent(ni, nj));
                 bool hasHole = m.HasWallHole(i, j, d);
                 bool fullHole = hasHole && m.wallHoles[key].low < 0.01f;
+                bool zoneDoor = zoneDoorCell && d == 2;
                 // V0.7.14 (Note 02) : plinthes continues au pied des murs (jusque dans les coins et d'une cellule à l'autre), de part
                 // et d'autre des portes ; pas sous une fenêtre ouverte jusqu'au sol.
-                if (HasWall(m, i, j, d) && !fullHole) Plinth(finish, face, dir, Cell, y);
-                else if (doorway || fullHole)
+                if (HasWall(m, i, j, d) && !fullHole && !zoneDoor) Plinth(finish, face, dir, Cell, y);
+                else if (doorway || fullHole || zoneDoor)
                 {
                     float opening = fullHole ? AerialHoleWidth : DoorWidth;
                     float part = (Cell - opening) * 0.5f;
                     foreach (float sgn in new[] { -1f, 1f }) Plinth(finish, face + side * (sgn * (opening * 0.5f + part * 0.5f)), dir, part, y);
                 }
+                // V0.8.9 : la même plinthe en haut des murs, contre le plafond de la cellule, d'un bout à l'autre (le mur monte jusqu'au
+                // plafond au-dessus des portes, des arches et des fenêtres), sauf si une ouverture monte jusque-là.
+                if ((HasWall(m, i, j, d) || doorway) && (!hasHole || m.wallHoles[key].high < m.Ceil(i, j) - PlinthHeight - 0.05f))
+                    Plinth(finish, face, dir, Cell, y, m.Ceil(i, j) - CeilingDrop - PlinthHeight);
                 // V0.7.15 (Note 01) : la plinthe fait le tour des tableaux des portes et des ouvertures jusqu'au sol (le pied des
                 // arches compris), jusqu'au milieu du mur, sauf sous la porte d'un appartement fermé.
-                if ((doorway || fullHole) && !lockedHere.Exists(l => l.edge.Equals(key)))
+                if ((doorway || fullHole || zoneDoor) && !lockedHere.Exists(l => l.edge.Equals(key)))
                 {
                     float opening = fullHole ? AerialHoleWidth : DoorWidth, across = Wall * 0.5f + PlinthRelief;
                     foreach (float sgn in new[] { -1f, 1f })
@@ -962,6 +1054,13 @@ public static partial class WorldBuilder
                 // Néon au-dessus des vraies fenêtres, côté ravin.
                 if (hasHole && plan.ravine.Contains(new Vector2Int(ni, nj)))
                     AddWallNeon(props, c + dir * (Cell * 0.5f + Wall * 0.5f + 0.06f) + Vector3.up * (WindowHigh + 0.45f), dir, 8f, 1f, rnd, RavineNeonScale);
+            }
+            if (neutral)
+            {
+                neutralCells.Add(cell);
+                if (zoneDoorCell) usedFaces.Add((i, j, 2));
+                AddPipes(i, j, c);
+                continue;
             }
             if (room != null || clear) continue;
             corridorCells.Add(cell);
@@ -986,41 +1085,6 @@ public static partial class WorldBuilder
                     }
                 }
             }
-            // V0.7.13 : tuyaux de tailles différentes le long des murs (à la verticale, ou à l'horizontale au-dessus des portes).
-            if (rnd.NextDouble() < PipeChance)
-            {
-                int d = rnd.Next(4);
-                if (FreeFace(i, j, d))
-                {
-                    usedFaces.Add((i, j, d));
-                    Vector3 dir = new Vector3(DI[d], 0f, DJ[d]), side = new Vector3(DJ[d], 0f, DI[d]);
-                    Vector3 face = c + dir * (Cell * 0.5f - Wall * 0.5f);
-                    int count = 1 + rnd.Next(3);
-                    bool vertical = rnd.NextDouble() < 0.5;
-                    float ceil = m.Ceil(i, j), u = Rand(rnd, -1.6f, 1.2f), level = Rand(rnd, DoorHeight + 0.5f, Mathf.Min(ceil - 0.6f, 6f));
-                    for (int k = 0; k < count; k++)
-                    {
-                        float r = Mathf.Min(ControlDecor.RandomPipeRadius(rnd), 0.22f);
-                        bool dark = rnd.NextDouble() < 0.5;
-                        if (vertical)
-                        {
-                            // Du sol au plafond, au-delà du relief des plinthes.
-                            Vector3 at = face - dir * (PlinthRelief + r + 0.03f) + side * u;
-                            ControlDecor.Pipe(r, dark, new Vector3(at.x, y, at.z), new Vector3(at.x, y + ceil, at.z));
-                            u += r * 2f + 0.12f + Rand(rnd, 0f, 0.2f);
-                        }
-                        else
-                        {
-                            // D'un bout à l'autre du mur, sortant du mur et y rentrant par deux coudes.
-                            float half = Cell * 0.5f - Wall * 0.5f - 0.3f, off = r + 0.03f;
-                            Vector3 a = face + side * -half + Vector3.up * level, b = face + side * half + Vector3.up * level;
-                            ControlDecor.Pipe(r, dark, a + dir * 0.1f, a - dir * off, b - dir * off, b + dir * 0.1f);
-                            level += r * 2f + 0.1f + Rand(rnd, 0f, 0.25f);
-                            if (level > ceil - 0.4f) break;
-                        }
-                    }
-                }
-            }
             // V0.7.13 : tableaux électriques (le bloc mural de la Control Room), plus rares que les boîtes aux lettres.
             if (rnd.NextDouble() < PanelChance)
             {
@@ -1032,12 +1096,15 @@ public static partial class WorldBuilder
                     if (WallBox(props, "Decor/Ventilation", at, -dir, 0.9f)) usedFaces.Add((i, j, d));
                 }
             }
+            AddPipes(i, j, c);
         }
         ControlDecor.EndPipes();
-        PlinthCorners(m, plan, y, finish);
+        PlinthCorners(m, plan, y, finish, false);
+        PlinthCorners(m, plan, y, finish, true);
         var f = new StoreyFurnish { m = m, plan = plan, y = y, props = props, finish = finish, refs = refs, placed = placed, storey = storey };
         // V0.7.21 (Note 13) : moquette dans les couloirs aussi (pas sur les trémies des escaliers).
         foreach (var cell in corridorCells) if (!m.shafts.ContainsKey(cell)) LayCarpetCell(f, cell);
+        foreach (var cell in neutralCells) LayCarpetCell(f, cell);
         foreach (Room room in m.rooms)
         {
             if (room.cells.Count == 0 || !plan.building.Contains(room.cells[0]) || m.Fixed(room.cells[0].x, room.cells[0].y)) continue;
@@ -1185,10 +1252,12 @@ public static partial class WorldBuilder
 
     // V0.7.15 (Note 01) : aux coins des murs (bouts de mur, angles saillants, jonctions), la plinthe fait le tour du poteau, du côté
     // de chaque cellule praticable qui le touche (pas côté ravin ni cage d'escalier). Un peu en retrait des plinthes des murs, pour ne
-    // pas scintiller avec elles là où elles se recouvrent.
-    static void PlinthCorners(Maze m, BlockhausPlan plan, float y, Kit finish)
+    // pas scintiller avec elles là où elles se recouvrent. V0.8.9 : 'top' : la même chose en haut des murs, contre le plafond de chaque
+    // cellule.
+    static void PlinthCorners(Maze m, BlockhausPlan plan, float y, Kit finish, bool top)
     {
-        bool Walkable(int i, int j) => m.InGrid(i, j) && plan.building.Contains(new Vector2Int(i, j)) && !m.Void(i, j) && !m.Fixed(i, j);
+        bool Walkable(int i, int j) => m.InGrid(i, j) && plan.building.Contains(new Vector2Int(i, j)) && !m.Void(i, j)
+            && (!m.Fixed(i, j) || m.neutralRoom.Contains(new Vector2Int(i, j)));
         // Arête (de la cellule (i, j) vers +X si 'east', sinon vers +Z) avec un mur au niveau du sol (plein, ou de part et d'autre
         // d'une porte).
         bool FloorWall(int i, int j, bool east)
@@ -1209,13 +1278,17 @@ public static partial class WorldBuilder
                 Vector3 corner = m.origin + new Vector3(a * Cell, y + PlinthHeight * 0.5f, b * Cell);
                 for (int sx = 0; sx < 2; sx++)
                     for (int sz = 0; sz < 2; sz++)
-                        if (Walkable(a - 1 + sx, b - 1 + sz))
-                            GreyBox(finish, corner + new Vector3((sx - 0.5f) * e, 0f, (sz - 0.5f) * e), new Vector3(e, PlinthHeight, e));
+                    {
+                        int ci = a - 1 + sx, cj = b - 1 + sz;
+                        if (!Walkable(ci, cj)) continue;
+                        float lift = top ? m.Ceil(ci, cj) - CeilingDrop - PlinthHeight : 0f;
+                        GreyBox(finish, corner + new Vector3((sx - 0.5f) * e, lift, (sz - 0.5f) * e), new Vector3(e, PlinthHeight, e));
+                    }
             }
     }
 
     // Plinthe grise (béton) de 0,3 m, en relief de 0,12 m, au pied d'un mur ('face' : milieu de la face du mur, 'dir' : vers le mur),
-    // sur 'length'.
+    // sur 'length'. V0.8.9 : 'bottom' : hauteur de son bas au-dessus du sol (en haut du mur : le plafond moins sa hauteur).
     // V0.7.27 (passe glitchs) : les boîtes grises des finitions (plinthes, retours de plinthe autour des bouts de mur et des tableaux
     // des portes, encadrements) sont gonflées de 2 mm de chaque côté. Leurs bouts tombaient pile dans le plan d'un mur (chant d'un bout
     // de mur, tableau d'une porte, mur des finitions) : le gris et le damier scintillaient l'un contre l'autre (11 x 30 cm à chaque
@@ -1225,10 +1298,10 @@ public static partial class WorldBuilder
 
     static void GreyBox(Kit kit, Vector3 center, Vector3 size) => kit.grey.Box(center, size + Vector3.one * GreyInflate, 1f);
 
-    static void Plinth(Kit kit, Vector3 face, Vector3 dir, float length, float floorY)
+    static void Plinth(Kit kit, Vector3 face, Vector3 dir, float length, float floorY, float bottom = 0f)
     {
         if (length < 0.05f) return;
-        Vector3 c = new Vector3(face.x, floorY + PlinthHeight * 0.5f, face.z) - dir * (PlinthRelief * 0.5f - 0.01f);
+        Vector3 c = new Vector3(face.x, floorY + bottom + PlinthHeight * 0.5f, face.z) - dir * (PlinthRelief * 0.5f - 0.01f);
         Vector3 size = Mathf.Abs(dir.x) > 0.5f ? new Vector3(PlinthRelief, PlinthHeight, length) : new Vector3(length, PlinthHeight, PlinthRelief);
         GreyBox(kit, c, size);
     }
@@ -1238,7 +1311,10 @@ public static partial class WorldBuilder
     static void Frame(Kit kit, Vector3 face, Vector3 dir, Vector3 side, float width, float low, float high, float floorY)
     {
         Vector3 Size(float along, float h) => Mathf.Abs(side.x) > 0.5f ? new Vector3(along, h, FrameRelief) : new Vector3(FrameRelief, h, along);
-        Vector3 at = face - dir * (FrameRelief * 0.5f - 0.005f) + Vector3.up * floorY;
+        // V0.8.9 : seule la position horizontale de 'face' compte (les appelants la donnent à la hauteur de l'étage) : la hauteur de
+        // l'étage était comptée deux fois, et les encadrements des étages -10 et +10 (fenêtres et portes) se retrouvaient 10 m plus
+        // bas ou plus haut ; seuls ceux de l'étage du Hub (à 0 m) étaient en place.
+        Vector3 at = new Vector3(face.x, floorY, face.z) - dir * (FrameRelief * 0.5f - 0.005f);
         float bottom = low < 0.01f ? 0f : low - FrameWidth;
         foreach (float s in new[] { -1f, 1f })
             GreyBox(kit, at + side * (s * (width * 0.5f + FrameWidth * 0.5f)) + Vector3.up * ((bottom + high + FrameWidth) * 0.5f), Size(FrameWidth, high + FrameWidth - bottom));

@@ -44,6 +44,8 @@ public class PlayerController : MonoBehaviour
     public bool Digging { get; set; }
     // Marche automatique vers ce point (en courant, commandes bloquées) ; null : aucune.
     public Vector3? WalkTarget { get; set; }
+    // V0.8.9 : cap imposé quand il ne se déplace pas (tourné vers le Super Monticule qu'il creuse) ; null : aucun.
+    public float? FaceYaw { get; set; }
     // Danse choisie au clavier (0 : aucune, 1 à 3).
     int chosenDance;
     static readonly AnimState[] Dances = { AnimState.Dance, AnimState.Dance2, AnimState.Dance3 };
@@ -310,6 +312,8 @@ public class PlayerController : MonoBehaviour
             rb.MoveRotation(Quaternion.Euler(0f, OrbitCamera.Yaw, 0f));
         else if (inputDir.sqrMagnitude > 0.01f)
             rb.MoveRotation(Quaternion.Slerp(rb.rotation, Quaternion.LookRotation(inputDir), 15f * Time.fixedDeltaTime));
+        else if (FaceYaw.HasValue)
+            rb.MoveRotation(Quaternion.Slerp(rb.rotation, Quaternion.Euler(0f, FaceYaw.Value, 0f), 15f * Time.fixedDeltaTime));
     }
 
     AnimState ComputeAnimState(bool onGround)

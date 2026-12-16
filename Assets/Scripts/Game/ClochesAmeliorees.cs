@@ -13,6 +13,8 @@ public abstract class ClochePatrouille : Cloche
 
     protected virtual bool Spots(PlayerPresence p, float range) => Valid(p) && !Released(p.PlayerId) && Sees(p, EyeHeight, range, 360f, false);
 
+    protected override void LoseQuarry() => BackToSearch();
+
     protected void BackToSearch()
     {
         Current = State.Search;

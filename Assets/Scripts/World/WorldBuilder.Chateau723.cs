@@ -56,6 +56,40 @@ public static partial class WorldBuilder
         }
     }
 
+    // V0.8.9 : un étage intermédiaire sur deux des Tours et du Donjon (jamais le dernier étage) a une Peluche Lapin (O6) au sol,
+    // posée par l'hôte (objet comme les autres : contour blanc, ramassée et reposée). Sa place : sur le plancher, à l'écart du bord
+    // (rambardes, vide de l'escalier), de l'arrivée de l'escalier et de tout objet déjà posé.
+    const float TowerRabbitChance = 0.5f, TowerRabbitClear = 0.3f;
+
+    static void TowerRabbitSpots(ChateauPlan plan, ZoneRefs refs, System.Random rnd)
+    {
+        Physics.SyncTransforms();
+        foreach (var tower in plan.rounds)
+        {
+            var floors = new List<(float y, float radius, float from, float to)>();
+            foreach (var (y, access) in tower.midFloors)
+                floors.Add((y, tower.stairInner - 0.05f, access - StorageAccessClear * 0.5f, access + StorageAccessClear * 0.5f));
+            foreach (var (y, radius, from, to) in floors)
+            {
+                if (rnd.NextDouble() >= TowerRabbitChance) continue;
+                for (int attempt = 0; attempt < 60; attempt++)
+                {
+                    float a = Rand(rnd, 0f, 360f);
+                    if (InSector(a, from, to)) continue;
+                    Vector3 p = new Vector3(tower.center.x, y, tower.center.z) + Quaternion.Euler(0f, a, 0f) * Vector3.forward * Rand(rnd, 0.8f, radius - 0.9f);
+                    // Le plancher juste dessous, et rien autour (caisses, bougies, mannequin, rambardes, puits...).
+                    if (!Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 0.7f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                        || Mathf.Abs(hit.point.y - y) > 0.1f) continue;
+                    Vector3 at = new Vector3(p.x, hit.point.y, p.z);
+                    if (Physics.CheckSphere(at + Vector3.up * (TowerRabbitClear + 0.05f), TowerRabbitClear, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                    // Tournée vers le centre de l'étage, à peu près.
+                    refs.rabbitSpots.Add((at, a + 180f + Rand(rnd, -40f, 40f)));
+                    break;
+                }
+            }
+        }
+    }
+
     // V0.7.25 : caisses du dessus des amas de l'étage en cours (Rasput Prototype).
     static readonly List<GameObject> floorCrates = new List<GameObject>();
 

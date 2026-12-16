@@ -224,6 +224,9 @@ public class Fou : Entity
         Host?.Immobilize(this, TargetId, GrabDuration);
     }
 
+    // V0.8.9 (8, Note 04) : proie partie : retour en recherche.
+    public override void PreyGone() => Search();
+
     // Retour à l'état "en recherche", en marchant.
     void Search()
     {

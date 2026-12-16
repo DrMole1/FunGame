@@ -8,7 +8,8 @@ using UnityEngine;
 // maintenir le clic, puis à l'ouverture.
 // Messages : UH|monticule|1/0                     joueur -> hôte : clic maintenu (1) ou relâché (0)
 //            UL|monticule|n                       hôte -> tous : traces allumées
-//            UD|manche|monticule|joueur,joueur... hôte -> tous : toutes allumées, les joueurs creusent ensemble
+//            UD|manche|monticule|joueur,joueur...|course   hôte -> tous : toutes allumées ; les joueurs courent jusqu'au tas,
+//                                                                  puis creusent ensemble au bout de 'course' secondes (V0.8.9)
 //            UO|manche|monticule                  hôte -> tous : déterré (l'objet est posé par l'hôte, message BW)
 //            UX|manche|monticule,monticule...     hôte -> joueur qui arrive : déjà déterrés
 public partial class GameSession
@@ -101,6 +102,10 @@ public partial class GameSession
         superHolders.Clear();
         superDigEnds.Clear();
         superDigUntil = -1f;
+        if (superApproaching && player != null) player.WalkTarget = null;
+        if (superFacing != null && player != null) player.FaceYaw = null;
+        superFacing = null;
+        superApproaching = false;
     }
 
     // Nombre de joueurs changé : autant de traces que d'icônes sur un glyphe neutre.
@@ -137,10 +142,41 @@ public partial class GameSession
             bool held = Input.GetMouseButton(0) || Controls.Held(GameAction.Interact);
             if (superHeld == null || !held || status.Dead || superHeld.Digging || interactor == null || interactor.Current != superHeld) ReleaseSuperMound();
         }
-        // Creusage collectif : le personnage reste immobile 1,2 seconde.
+        // V0.8.9 (19, Note 10) : course jusqu'au tas (arrivé, il s'arrête), puis tous creusent en même temps, au bout de la course la
+        // plus longue (bloqué en chemin, il creuse là où il est).
+        if (superApproaching && superDigUntil >= 0f && !status.Dead)
+        {
+            Vector3 to = player.WalkTarget.HasValue ? player.WalkTarget.Value - player.transform.position : Vector3.zero;
+            to.y = 0f;
+            if (to.magnitude <= 0.05f) player.WalkTarget = null;
+            if (Time.time >= superApproachUntil) BeginSuperDig();
+        }
+        // V0.8.9 : pendant la course et le creusage, le personnage se tourne vers le tas (à la première personne, le regard aussi, en
+        // douceur, une seule fois : la souris reste libre ensuite).
+        if (superDigUntil >= 0f && superFacing != null && !status.Dead)
+        {
+            Vector3 d = superFacing.transform.position - player.transform.position;
+            d.y = 0f;
+            if (d.sqrMagnitude > 0.01f)
+            {
+                float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                player.FaceYaw = yaw;
+                if (OrbitCamera.FirstPerson && !superFacedView && !superApproaching)
+                {
+                    float next = Mathf.MoveTowardsAngle(OrbitCamera.Yaw, yaw, SuperFaceTurnSpeed * Time.deltaTime);
+                    OrbitCamera.Face(next);
+                    if (Mathf.Abs(Mathf.DeltaAngle(next, yaw)) < 1f) superFacedView = true;
+                }
+            }
+        }
+        // Creusage collectif : le personnage creuse 1,2 seconde, immobile.
         if (superDigUntil >= 0f && (Time.time >= superDigUntil || status.Dead))
         {
             superDigUntil = -1f;
+            superApproaching = false;
+            superFacing = null;
+            player.WalkTarget = null;
+            player.FaceYaw = null;
             player.Digging = false;
         }
         if (!net.IsHost || superDigEnds.Count == 0) return;
@@ -158,6 +194,66 @@ public partial class GameSession
                 else AddDropped(loot.type, loot.pos, -1);
             }
         }
+    }
+
+    // V0.8.9 (19, Note 10) : course automatique vers le Super Monticule avant de creuser.
+    bool superApproaching;
+    float superApproachUntil;
+
+    // Course prévue vers le tas depuis 'from' (centre du personnage) : point d'arrivée et durée (0 : déjà tout contre). Le même
+    // calcul chez l'hôte (fin du creusage) et chez le joueur (sa course).
+    static float SuperApproachPlan(SuperMound m, Vector3 from, out Vector3 spot)
+    {
+        spot = from;
+        if (m == null) return 0f;
+        Vector3 center = m.transform.position;
+        // Bord du tas (sa collision, à plat) dans la direction du joueur.
+        float edge = 0.5f;
+        var cs = m.GetComponentsInChildren<Collider>();
+        if (cs.Length > 0)
+        {
+            Bounds b = cs[0].bounds;
+            foreach (var c in cs) b.Encapsulate(c.bounds);
+            edge = Mathf.Min(b.extents.x, b.extents.z);
+            center = new Vector3(b.center.x, center.y, b.center.z);
+        }
+        Vector3 away = from - center;
+        away.y = 0f;
+        float stop = edge + GameRules.SuperDigApproach;
+        if (away.magnitude <= stop + 0.05f) return 0f;
+        spot = center + away.normalized * stop;
+        spot.y = from.y;
+        return Mathf.Min(GameRules.SuperDigApproachTime, 0.1f + (away.magnitude - stop) / (GameRules.BaseSpeed * SuperRunPace));
+    }
+
+    // Allure de course prévue (le personnage court : 1,4 fois la marche les mains vides, 1,05 fois chargé).
+    const float SuperRunPace = 1.2f;
+
+    // 'run' : temps (envoyé par l'hôte) au bout duquel tous les joueurs commencent à creuser.
+    // V0.8.9 : tas vers lequel le personnage se tourne (null : aucun) ; regard déjà tourné (première personne) ; vitesse du regard.
+    SuperMound superFacing;
+    bool superFacedView;
+    const float SuperFaceTurnSpeed = 360f;
+
+    void StartSuperApproach(SuperMound m, float run)
+    {
+        superApproaching = false;
+        superFacing = m;
+        superFacedView = false;
+        if (run <= 0f) { BeginSuperDig(); return; }
+        if (SuperApproachPlan(m, player.transform.position, out Vector3 spot) > 0f) player.WalkTarget = spot;
+        superApproaching = true;
+        superApproachUntil = Time.time + run;
+    }
+
+    // V0.8.9 : une fois arrivé, il creuse aussi longtemps qu'un monticule simple (1,2 s).
+    void BeginSuperDig()
+    {
+        superApproaching = false;
+        superDigUntil = Time.time + GameRules.DigDuration;
+        player.WalkTarget = null;
+        player.Digging = true;
+        Bark();
     }
 
     // Bras droit tendu vers le Super Monticule (comme vers un glyphe neutre).
@@ -180,9 +276,14 @@ public partial class GameSession
         net.ToAll("UL|" + id + "|" + set.Count);
         if (set.Count < GameRules.SuperMoundPaws(Mathf.Max(1, net.Roster.Count)) || superDigEnds.ContainsKey(id)) return;
         superHolders.Remove(id);
-        superDigEnds[id] = Time.time + GameRules.DigDuration;
+        // V0.8.9 (19, Note 10) : les personnages courent d'abord jusqu'au tas ; il est déterré quand le plus éloigné a fini ses 1,2 s.
+        float run = 0f;
+        superMounds.TryGetValue(id, out var mound);
+        foreach (var p in PlayerPresence.All)
+            if (p != null && set.Contains(p.PlayerId)) run = Mathf.Max(run, SuperApproachPlan(mound, p.Position, out _));
+        superDigEnds[id] = Time.time + run + GameRules.DigDuration;
         foreach (string p in set) noiseAt[p] = Time.time;
-        net.ToAll("UD|" + round + "|" + id + "|" + string.Join(",", set));
+        net.ToAll("UD|" + round + "|" + id + "|" + string.Join(",", set) + "|" + NetworkGame.F(run));
     }
 
     void SendSuperMoundSnapshot(string to)
@@ -222,16 +323,21 @@ public partial class GameSession
             {
                 if (NetworkGame.I(f[1]) != round) return true;
                 int id = NetworkGame.I(f[2]);
-                if (superMounds.TryGetValue(id, out var m) && m != null) m.StartDigging();
+                // V0.8.9 : son Creuser et terre au moment où les joueurs s'agenouillent (au bout de la course), chez tous.
+                float runTime = f.Length >= 5 ? NetworkGame.P(f[4]) : 0f;
+                if (superMounds.TryGetValue(id, out var m) && m != null) m.StartDigging(runTime);
                 if (superHeld != null && superHeld.Id == id) superHeld = null;
-                // Les joueurs qui tenaient une trace creusent tous en même temps (ils aboient en commençant).
+                // Les joueurs qui tenaient une trace creusent tous en même temps (ils aboient en commençant). V0.8.9 (19, Note 10) :
+                // chacun court d'abord jusqu'au tas (de son côté), puis creuse jusqu'à ce qu'il soit déterré.
                 foreach (string p in f[3].Split(','))
                 {
                     if (p == net.MyId && !status.Dead)
                     {
-                        superDigUntil = Time.time + GameRules.DigDuration;
-                        player.Digging = true;
-                        Bark();
+                        // Commandes bloquées pendant la course ; le creusage (1,2 s) part du signal commun (BeginSuperDig) et
+                        // finit quand le tas est déterré.
+                        float run = f.Length >= 5 ? NetworkGame.P(f[4]) : 0f;
+                        superDigUntil = Time.time + run + GameRules.DigDuration;
+                        StartSuperApproach(m, run);
                     }
                 }
                 return true;

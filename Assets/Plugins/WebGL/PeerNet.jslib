@@ -43,7 +43,8 @@ var PeerNetLib = {
     // Reçu d'un pair (canal fiable ou rapide) ; l'hôte relaie aussitôt les états des joueurs aux autres.
     receive: function (from, data) {
       if (typeof data !== 'string') return;
-      if (PN.isHost && data.charAt(0) === 'S' && data.charAt(1) === '|') {
+      // Seulement l'état du joueur qui l'envoie ("S|<son id>|...") : un client ne peut pas déplacer l'avatar d'un autre.
+      if (PN.isHost && data.lastIndexOf('S|' + from + '|', 0) === 0) {
         for (var k in PN.conns) {
           if (k !== from) PN.sendFast(k, data);
         }

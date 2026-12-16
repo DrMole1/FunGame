@@ -530,7 +530,10 @@ public static partial class WorldBuilder
                 if (!m.InGrid(pc.x, pc.y) || m.RoomAt(pc.x, pc.y) != room) continue;
                 Vector3 at = mid + n * (PlinthRelief * 0.5f) + Vector3.up * (PlinthHeight * 0.5f);
                 float full = len + PlinthRelief * 2f;
-                GreyBox(f.finish, at, alongZ ? new Vector3(PlinthRelief, PlinthHeight, full) : new Vector3(full, PlinthHeight, PlinthRelief));
+                Vector3 plinthSize = alongZ ? new Vector3(PlinthRelief, PlinthHeight, full) : new Vector3(full, PlinthHeight, PlinthRelief);
+                GreyBox(f.finish, at, plinthSize);
+                // V0.8.9 : la même en haut du pan de mur, contre le plafond de la pièce.
+                GreyBox(f.finish, at + Vector3.up * (room.ceil - CeilingDrop - PlinthHeight), plinthSize);
             }
 
         for (int r = 0; r < H; r++)

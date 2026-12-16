@@ -6,7 +6,7 @@ using UnityEngine;
 // droite en entraînant bâtons, cordes et personnages (V0.6.9 ; calcul local, sans réseau). Trois joueurs ou plus dessus : il casse
 // (décidé par l'hôte) ; parcelles et cordes tombent et disparaissent 2 secondes après l'impact. V0.7.14 (Note 08) : les entités
 // peuvent le traverser (son tablier compte dans leur navigation, retiré quand il casse) ; (Note 07) les objets posés dessus suivent
-// le tablier, comme les joueurs.
+// le tablier, comme les joueurs. V0.8.9 : les traces de sang posées dessus suivent leur parcelle (balancement, flexion, chute).
 public class SuspendedBridge : MonoBehaviour
 {
     // Tabliers (collisions fixes) de tous les ponts : la navigation des entités les prend pour un sol.
@@ -154,6 +154,21 @@ public class SuspendedBridge : MonoBehaviour
         if (t < 0f || t > 1f || Mathf.Abs(Vector3.Dot(d, side)) > Width * 0.5f + 0.2f) return false;
         float h = p.y - Curve(t).y;
         return h > -0.2f && h < 2.6f;
+    }
+
+    // V0.8.9 : parcelle sous le point 'p' du tablier, et sa pose au repos (traces de sang posées dessus). Faux si le pont est cassé.
+    public bool PlankAt(Vector3 p, out Transform plank, out Matrix4x4 restPose)
+    {
+        plank = null;
+        restPose = Matrix4x4.identity;
+        if (Broken || planks == null) return false;
+        Vector3 d = p - start;
+        float t = Vector3.Dot(new Vector3(d.x, 0f, d.z), flatDir) / flatLength;
+        int k = Mathf.Clamp(Mathf.FloorToInt(t * planks.Length), 0, planks.Length - 1);
+        if (planks[k] == null) return false;
+        plank = planks[k];
+        restPose = Matrix4x4.TRS(rest[k], restRotation[k], plank.lossyScale);
+        return true;
     }
 
     // Point de navigation (au sol) sur le tablier.

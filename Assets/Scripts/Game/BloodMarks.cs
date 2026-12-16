@@ -25,6 +25,7 @@ public class BloodMarks : MonoBehaviour
     static BloodMarks instance;
 
     Mesh mesh;
+    Material renderMaterial;
     readonly Vector3[] vertices = new Vector3[Capacity * 4];
     readonly Vector2[] uvs = new Vector2[Capacity * 4];
     readonly Color[] colors = new Color[Capacity * 4];
@@ -58,7 +59,7 @@ public class BloodMarks : MonoBehaviour
         mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 200000f);
         gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
         var renderer = gameObject.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = new Material(Shader.Find("Sprites/Default")) { name = "TracesDeSang", mainTexture = Atlas };
+        renderer.sharedMaterial = renderMaterial = new Material(Shader.Find("Sprites/Default")) { name = "TracesDeSang", mainTexture = Atlas };
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows = false;
     }
@@ -70,6 +71,7 @@ public class BloodMarks : MonoBehaviour
         for (int k = 0; k < Capacity; k++) instance.born[k] = -Lifetime;
         System.Array.Clear(instance.colors, 0, instance.colors.Length);
         instance.dirty = true;
+        BridgeBloodMark.ClearAll();
     }
 
     // 'position' : au niveau du corps ; la trace se pose sur le sol en dessous.
@@ -77,33 +79,49 @@ public class BloodMarks : MonoBehaviour
     {
         if (instance == null) return;
         if (!Physics.Raycast(position, Vector3.down, out RaycastHit hit, GroundProbe, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.6f) return;
-        instance.Add(kind, hit.point + hit.normal * Lift, hit.normal, yaw, size);
+        instance.Add(kind, hit.point + hit.normal * Lift, hit.normal, yaw, size, hit.collider);
     }
 
-    void Add(Kind kind, Vector3 center, Vector3 normal, float yaw, float size)
+    void Add(Kind kind, Vector3 center, Vector3 normal, float yaw, float size, Collider ground)
     {
         Vector3 forward = Vector3.ProjectOnPlane(Quaternion.Euler(0f, yaw, 0f) * Vector3.forward, normal).normalized;
         Vector3 right = Vector3.Cross(normal, forward);
         Vector3 f = forward * (size * 0.5f), r = right * (size * 0.5f);
-        int v = next * 4;
-        vertices[v] = center - r - f;
-        vertices[v + 1] = center - r + f;
-        vertices[v + 2] = center + r + f;
-        vertices[v + 3] = center + r - f;
+        var corners = new[] { center - r - f, center - r + f, center + r + f, center + r - f };
         // Case 0 : la patte ; cases 1 à 3 : les trois modèles de goutte.
         int cell = kind == Kind.Paw ? 0 : kind == Kind.Pool ? 1 : 1 + Random.Range(0, DropVariants);
         float u0 = cell / (float)Cells, u1 = (cell + 1) / (float)Cells;
-        uvs[v] = new Vector2(u0, 0f);
-        uvs[v + 1] = new Vector2(u0, 1f);
-        uvs[v + 2] = new Vector2(u1, 1f);
-        uvs[v + 3] = new Vector2(u1, 0f);
-        paw[next] = kind == Kind.Paw;
+        var quadUv = new[] { new Vector2(u0, 0f), new Vector2(u0, 1f), new Vector2(u1, 1f), new Vector2(u1, 0f) };
+        bool isPaw = kind == Kind.Paw;
+        // V0.8.9 : sur le tablier d'un pont suspendu, la trace est posée sur la parcelle en dessous : elle se balance et ploie avec
+        // elle, et tombe avec elle quand le pont casse.
+        if (SuspendedBridge.IsDeck(ground))
+        {
+            var bridge = ground.GetComponentInParent<SuspendedBridge>();
+            if (bridge != null && bridge.PlankAt(center, out Transform plank, out Matrix4x4 plankRest))
+            {
+                BridgeBloodMark.Create(plank, plankRest, corners, quadUv, isPaw, renderMaterial);
+                return;
+            }
+        }
+        int v = next * 4;
+        for (int n = 0; n < 4; n++) { vertices[v + n] = corners[n]; uvs[v + n] = quadUv[n]; }
+        paw[next] = isPaw;
         Color c = paw[next] ? PawTint : DropBlood;
         for (int n = 0; n < 4; n++) colors[v + n] = c;
         born[next] = Time.time;
         next = (next + 1) % Capacity;
         dirty = true;
     }
+
+    // Couleur d'une trace (patte ou goutte) à l'âge 'age' (s) : s'efface en 10 minutes.
+    internal static Color Faded(bool isPaw, float age)
+    {
+        Color c = isPaw ? PawTint : DropBlood;
+        c.a *= Mathf.Clamp01(1f - age / Lifetime);
+        return c;
+    }
+    internal const float MarkLifetime = Lifetime, MarkFadeRefresh = FadeRefresh;
 
     void LateUpdate()
     {
@@ -402,5 +420,65 @@ public class BloodMarks : MonoBehaviour
                 Blob(cx + Mathf.Cos(a) * d, cy + Mathf.Sin(a) * d, Range(rMin, rMax), 0.1f);
             }
         }
+    }
+}
+
+// V0.8.9 : trace de sang posée sur une parcelle de pont suspendu : un petit maillage enfant de la parcelle (il suit son balancement,
+// sa flexion et sa chute ; détruit avec elle). S'efface comme les autres traces ; au plus 300 à la fois (les plus anciennes partent).
+public class BridgeBloodMark : MonoBehaviour
+{
+    const int MaxMarks = 300;
+    static readonly System.Collections.Generic.List<BridgeBloodMark> all = new System.Collections.Generic.List<BridgeBloodMark>();
+
+    Mesh mesh;
+    readonly Color[] colors = new Color[4];
+    bool isPaw;
+    float born, refresh;
+
+    // 'plankRest' : position et orientation de la parcelle au repos (la trace se pose comme si le pont était immobile).
+    public static void Create(Transform plank, Matrix4x4 plankRest, Vector3[] corners, Vector2[] uv, bool isPaw, Material material)
+    {
+        while (all.Count >= MaxMarks) { var old = all[0]; all.RemoveAt(0); if (old != null) Destroy(old.gameObject); }
+        var go = new GameObject("TraceDeSang");
+        go.transform.SetParent(plank, false);
+        var mark = go.AddComponent<BridgeBloodMark>();
+        Matrix4x4 toLocal = plankRest.inverse;
+        var local = new Vector3[4];
+        for (int n = 0; n < 4; n++) local[n] = toLocal.MultiplyPoint3x4(corners[n]);
+        mark.isPaw = isPaw;
+        mark.born = Time.time;
+        for (int n = 0; n < 4; n++) mark.colors[n] = BloodMarks.Faded(isPaw, 0f);
+        mark.mesh = new Mesh { name = "TraceDeSang", vertices = local, uv = uv, colors = mark.colors, triangles = new[] { 0, 1, 2, 0, 2, 3 } };
+        mark.mesh.RecalculateBounds();
+        go.AddComponent<MeshFilter>().sharedMesh = mark.mesh;
+        var r = go.AddComponent<MeshRenderer>();
+        r.sharedMaterial = material;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        r.receiveShadows = false;
+        all.Add(mark);
+    }
+
+    public static void ClearAll()
+    {
+        foreach (var m in all) if (m != null) Destroy(m.gameObject);
+        all.Clear();
+    }
+
+    void Update()
+    {
+        refresh -= Time.deltaTime;
+        if (refresh > 0f) return;
+        refresh = BloodMarks.MarkFadeRefresh;
+        float age = Time.time - born;
+        if (age >= BloodMarks.MarkLifetime) { Destroy(gameObject); return; }
+        Color c = BloodMarks.Faded(isPaw, age);
+        for (int n = 0; n < 4; n++) colors[n] = c;
+        mesh.colors = colors;
+    }
+
+    void OnDestroy()
+    {
+        all.Remove(this);
+        if (mesh != null) Destroy(mesh);
     }
 }

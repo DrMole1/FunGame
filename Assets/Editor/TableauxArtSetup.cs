@@ -43,6 +43,10 @@ public class TableauxArtSetup : AssetPostprocessor
         art.afficheAttention = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/Affiche_Attention.png");
         art.photoAnastasia = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/Anastasia.png");
         art.bloodyPaw = ReadablePaw("Assets/Sprite/BloodyPaw.png");
+        art.workInProgress = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/WorkInProgress.png");
+        art.outOfOrder = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/OutOfOrder.png");
+        art.photoSym = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/Photo_SYM.png");
+        art.stefanZweig = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Sprite/StefanZweig.png");
         EditorUtility.SetDirty(art);
         AssetDatabase.SaveAssets();
     }

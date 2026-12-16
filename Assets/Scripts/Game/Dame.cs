@@ -12,12 +12,14 @@ using UnityEngine;
 // stable ; la tête penche de 20° à gauche, attend 2 s, puis de 20° à droite, attend 2 s, et ainsi de suite. Les griffes
 // (os ajoutés par "FunGame/Installer La Dame") ne restent jamais figées : flexions régulières d'avant en arrière, plus
 // amples à la marche et en chasse ; elles s'ouvrent puis se referment sur le coup.
+// À moins de 1,3 m d'un joueur, elle l'immobilise le temps de son geste et le frappe, puis repart en recherche
+// (ce joueur est ignoré pendant IgnoreAfterChase secondes).
 public class Dame : Entity
 {
     public enum State : byte { Wander = 0, Chase = 1, Attack = 2 }
 
-    // Elle lance son attaque quand le personnage est à moins de 0,8 m ; le coup touche jusqu'à environ 2,12 m.
-    const float AttackStartDistance = 0.8f;
+    // Elle lance son attaque quand le personnage est à moins de 1,3 m ; le coup touche jusqu'à environ 2,12 m.
+    const float AttackStartDistance = 1.3f;
     const float HitDistance = (1.15f + 0.6f) * 1.1f * 1.1f * GameRules.BigEntityScale;
     // Attaque courte : le clip est accéléré pour se jouer en entier pendant AttackDuration.
     const float AttackDuration = 0.7f;
@@ -104,12 +106,8 @@ public class Dame : Entity
                     var target = Find(players, TargetId);
                     if (target != null && InReach(target, HitDistance)) Host?.Hit(this, TargetId, GameRules.DameDamage, GameRules.DameKnockback);
                 }
-                if (attackTimer >= AttackDuration)
-                {
-                    var target = Find(players, TargetId);
-                    if (chaseTimer > 0f && Valid(target)) Current = State.Chase;
-                    else StopChase();
-                }
+                // Son geste fini, elle lâche sa proie et repart en recherche.
+                if (attackTimer >= AttackDuration) StopChase();
                 break;
 
             case State.Chase:
@@ -131,9 +129,10 @@ public class Dame : Entity
                 foreach (var p in players)
                 {
                     if (!Valid(p)) continue;
+                    // Le joueur qu'elle vient de lâcher (ou de frapper) est ignoré quelques secondes.
+                    if (ignoreUntil.TryGetValue(p.PlayerId, out float until) && Time.time < until) continue;
                     if (InReach(p, AttackStartDistance)) { BeginChase(p); StartAttack(p.PlayerId); return; }
                     if (Senses(p)) { BeginChase(p); return; }
-                    if (ignoreUntil.TryGetValue(p.PlayerId, out float until) && Time.time < until) continue;
                     if (Sees(p, EyeHeight, GameRules.DameSightRange, FieldOfView)) { BeginChase(p); return; }
                 }
                 // Cri de souffrance, de temps en temps (au moins 12 s d'écart).
@@ -162,6 +161,9 @@ public class Dame : Entity
         repathTimer = 0f;
         BeginTurn(p.Position);
     }
+
+    // V0.8.9 (8, Note 04) : proie partie : retour en recherche.
+    public override void PreyGone() => StopChase();
 
     void StopChase()
     {

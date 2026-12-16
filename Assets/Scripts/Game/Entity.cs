@@ -236,6 +236,14 @@ public abstract class Entity : MonoBehaviour
         OnTaunted(barker);
     }
 
+    // V0.8.9 (8, Note 04), hôte : sa proie a quitté la partie (déconnectée) : l'entité repasse en recherche ; une Sanction s'en va et
+    // disparaît (chaque entité le précise). Par défaut : plus de proie (elle en cherchera une autre).
+    public virtual void PreyGone()
+    {
+        TargetId = "";
+        ClearPath();
+    }
+
     // Déjà en chasse (un aboiement de sa proie ne relance rien) ; capable de changer de proie ; mise en chasse.
     protected virtual bool IsHunting => false;
     protected virtual bool CanBeTaunted => false;
