@@ -1811,6 +1811,9 @@ public static partial class WorldBuilder
         yield return null;
         // V0.7.22 : aucun mur, sol ou plafond n'est touché par plus de lampes que le rendu n'en calcule au pixel (WorldBuilder.Lighting).
         ThinLights(root);
+        // V0.8.10 (performances) : 15 % de lampes du décor en moins (WorldBuilder.Lighting).
+        ThinLightShare(root);
+        yield return null;
         // V0.7.19 (Note 12) : aucun monticule dans un ravin ni sur un pont, même en partie.
         refs.itemSpots.RemoveAll(p => OverRavineOrBridge(refs, p, MoundWidth * 0.5f + 0.3f));
         var supers = FindSuperMoundSpots(m, refs, new System.Random(seed * 67 + zone * 389));

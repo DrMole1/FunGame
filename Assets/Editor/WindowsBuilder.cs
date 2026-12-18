@@ -12,7 +12,13 @@ public static class WindowsBuilder
     const string ExeName = "PavlovsTheory.exe";
 
     [MenuItem("FunGame/Build Windows (.exe)")]
-    public static void Build()
+    public static void Build() => Run(null);
+
+    // V0.9.0 : build public, sans les commandes secrètes du Terminal (17.6), retirées à la compilation (TerminalUI.Execute).
+    [MenuItem("FunGame/Build Windows sans commandes secrètes")]
+    public static void BuildPublic() => Run(new[] { "NO_SECRET_COMMANDS" });
+
+    static void Run(string[] defines)
     {
         ApplyPlayerSettings();
         BuildTarget previous = EditorUserBuildSettings.activeBuildTarget;
@@ -34,12 +40,13 @@ public static class WindowsBuilder
             locationPathName = Path.Combine(outPath, ExeName),
             target = BuildTarget.StandaloneWindows64,
             options = BuildOptions.None,
+            extraScriptingDefines = defines,
         });
 
         if (report.summary.result == BuildResult.Succeeded)
         {
             CopyLicenses(outPath);
-            Debug.Log($"Build Windows réussi : {Path.Combine(outPath, ExeName)} ({report.summary.totalSize / (1024 * 1024)} Mo)");
+            Debug.Log($"Build Windows réussi{(defines != null ? " (sans commandes secrètes)" : "")} : {Path.Combine(outPath, ExeName)} ({report.summary.totalSize / (1024 * 1024)} Mo)");
         }
         else
             Debug.LogError($"Build Windows échoué : {report.summary.result}, {report.summary.totalErrors} erreur(s)");

@@ -3,8 +3,8 @@ using UnityEngine;
 
 // La Dame (entité ID 2, type Cauchemar, V0.4.6). Elle rôde au hasard dans le labyrinthe à la vitesse normale des joueurs ;
 // ses pas résonnent en écho jusqu'à 30 m. Dès qu'elle voit un personnage à 20 m (ou qu'il passe à moins de 4 m d'elle),
-// elle crie et le prend en chasse (x1,05 ; x2,2 tant qu'il la regarde) pendant 12 à 15 secondes, et attaque au contact
-// (100 de dégâts, le survivant est repoussé). Elle ne saute pas, ne tombe pas et ne flotte pas : elle suit la grille de
+// elle crie et le prend en chasse (x1,05 ; x2,2 tant qu'il la regarde) pendant 12 à 15 secondes, et attaque à moins
+// de 1,3 m (100 de dégâts ; V0.9.0 : le survivant n'est plus repoussé). Elle ne saute pas, ne tombe pas et ne flotte pas : elle suit la grille de
 // navigation (MazeNav), qui passe par les escaliers et les dalles surélevées mais pas au-dessus du vide.
 // V0.4.7 : "en recherche", il lui arrive de pousser un cri de souffrance (tête renversée, 1,5 s, sans cesser d'avancer),
 // à 12 secondes d'intervalle au moins.
@@ -104,7 +104,7 @@ public class Dame : Entity
                 {
                     hitDone = true;
                     var target = Find(players, TargetId);
-                    if (target != null && InReach(target, HitDistance)) Host?.Hit(this, TargetId, GameRules.DameDamage, GameRules.DameKnockback);
+                    if (target != null && InReach(target, HitDistance)) Host?.Hit(this, TargetId, GameRules.DameDamage, 0f);
                 }
                 // Son geste fini, elle lâche sa proie et repart en recherche.
                 if (attackTimer >= AttackDuration) StopChase();

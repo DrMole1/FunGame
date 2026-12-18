@@ -381,9 +381,10 @@ public class LobbyUI : MonoBehaviour
         // Sous le champ du code. V0.7.17 (16.1) : plus de bouton "Quitter" ; un espace de même hauteur à sa place (les autres boutons
         // gardent leur position et leur taille).
         // V0.8 (Note 04) : build .exe seulement, le bouton "Quitter" ferme l'application (même place, même hauteur que l'espace).
+        // V0.9.0 : rouge, comme "Partie Solo" et "Héberger une partie".
 #if UNITY_STANDALONE && !UNITY_EDITOR
-        var quitGo = UiKit.Button(p, "Quitter", NeutralGrey, 48, Application.Quit);
-        UiKit.Paint(quitGo, NeutralGrey, 9);
+        var quitGo = UiKit.Button(p, "Quitter", HostRed, 48, Application.Quit);
+        UiKit.Paint(quitGo, HostRed, 9);
 #else
         UiKit.Spacer(p, 48);
 #endif

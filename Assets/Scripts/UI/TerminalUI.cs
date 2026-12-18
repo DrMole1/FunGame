@@ -245,6 +245,10 @@ public class TerminalUI : MonoBehaviour
             else Buy(lower);
             return;
         }
+#if NO_SECRET_COMMANDS
+        // V0.9.0 : build public (WebGLBuilder.BuildPublic) : aucune commande secrète, même pour l'hôte.
+        Error(Loc.T("Commande Incorrecte.") + Quit);
+#else
         if (lower.StartsWith("/give ") && session.IsHost)
         {
             string result = session.Give(text.Substring(6).Trim());
@@ -317,6 +321,7 @@ public class TerminalUI : MonoBehaviour
         {
             Error(Loc.T("Commande Incorrecte.") + Quit);
         }
+#endif
     }
 
     void Buy(string arg)

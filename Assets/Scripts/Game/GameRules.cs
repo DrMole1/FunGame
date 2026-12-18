@@ -4,7 +4,7 @@
 public static class GameRules
 {
     // Version du jeu, affichée en bas à droite du lobby.
-    public const string Version = "V0.8.10";
+    public const string Version = "V0.9.0";
 
     // V0.7.11 (9.1) : les Hubs sont numérotés en chiffres romains (Hub I, Hub II...).
     public static string Roman(int n)
@@ -181,7 +181,6 @@ public static class GameRules
     public const float DameWatchedMultiplier = 2.2f;
     public const float DameChaseMin = 12f, DameChaseMax = 15f;    // V0.4.6 (avant : 20 à 30 s)
     public const float DameSightRange = 20f;
-    public const float DameKnockback = 9f;
     // V0.4.6 : cri (Dame_Cri) quand elle repère un joueur, audible à 40 m ; ses pas résonnent en écho jusqu'à 30 m.
     public const float DameScreamRange = 40f;
     public const float DameStepRange = 30f;
@@ -415,6 +414,9 @@ public static class GameRules
     // 7. Lampe qui n'éclaire rien à moins de FarDecorRange de la caméra : calculée par sommet (FlickerLight.SetDistant).
     public static bool PerfFarDecorCull = true, PerfLampByView = true, PerfDistantLampsVertex = true;
     public const float FarDecorRange = 50f;
+    // V0.8.10 (performances) : 8. Part des lampes du décor encore allumées après WorldBuilder.ThinLights qui perdent leur lumière
+    // (l'ampoule reste allumée), les mieux relayées par une voisine d'abord (WorldBuilder.ThinLightShare). 0 : comme avant.
+    public static float PerfThinLightShare = 0.15f;
 
     // ---------- Terrain (chapitre 9, V0.6.5) ----------
 

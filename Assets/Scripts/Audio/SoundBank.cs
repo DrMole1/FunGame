@@ -46,8 +46,8 @@ public static class SoundBank
         "metronome", "peace_music", "shockwave", "lever", "door_push",
         // V0.7.19 (11.4) : goutte d'eau d'une fuite qui tombe dans sa flaque, eau qui jaillit d'un pommeau de douche (boucle).
         "ploc", "shower",
-        // V0.7.23 (GDD 12) : cloche de la Télévision qui obnubile, Jeton Noir qui casse, se déplace, blesse (enregistrés seulement).
-        "tv_bell", "jeton_break", "jeton_move", "jeton_hit",
+        // V0.7.23 (GDD 12) : Jeton Noir qui casse, se déplace, blesse (enregistrés seulement).
+        "jeton_break", "jeton_move", "jeton_hit",
         // V0.7.24 (17.4) : enregistrement de la Cassette lu par une Télévision (français, ou anglais pour les autres langues).
         "cassette_fr", "cassette_en",
         // V0.7.25 : sonnerie du téléphone piégé (EE5), tic-tac du pendule des horloges du Blockhaus.

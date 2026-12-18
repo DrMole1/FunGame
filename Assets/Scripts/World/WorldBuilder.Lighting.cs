@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 // V0.7.20 : éclairage lissé dans les structures (Château, Blockhaus).
@@ -406,6 +407,77 @@ public static partial class WorldBuilder
     }
 
     static float Strength(Light l) => l.intensity * l.range;
+
+    // V0.8.10 (performances) : après ThinLights, 15 % des lampes du décor qui éclairent encore perdent leur lumière (leur ampoule,
+    // néon ou flamme reste allumée : MakeLightless). Chaque objet est redessiné une fois par lampe qui le touche : les lampes faisaient
+    // les trois quarts des appels de dessin (ravins, cours du Château). D'abord les lampes les mieux relayées : une autre lampe gardée,
+    // en vue directe, la plus proche possible (en part de la portée) ; cette voisine est ensuite gardée pour de bon, comme dans
+    // ThinLights, pour qu'aucun coin ne se retrouve dans le noir. Coupé par GameRules.PerfThinLightShare.
+    const float ThinShareCoverage = 1f;
+
+    static void ThinLightShare(Transform root)
+    {
+        if (GameRules.PerfThinLightShare <= 0f) return;
+        Physics.SyncTransforms();
+        var lights = new List<Light>();
+        var owners = new List<FlickerLight>();
+        foreach (var l in root.GetComponentsInChildren<Light>(true))
+        {
+            if (l.type != LightType.Point || l.intensity <= 0.01f || l.range <= 0.01f) continue;
+            var owner = l.GetComponentInParent<FlickerLight>();
+            if (owner == null || owner.IgnoreCurfew || owner.Range <= 0f) continue;
+            lights.Add(l);
+            owners.Add(owner);
+        }
+        int target = Mathf.RoundToInt(lights.Count * GameRules.PerfThinLightShare);
+        if (target <= 0) return;
+        // Ordre fixe (le même chez tous les joueurs) : par position.
+        var order = new List<int>();
+        for (int k = 0; k < lights.Count; k++) order.Add(k);
+        order.Sort((a, b) =>
+        {
+            Vector3 pa = lights[a].transform.position, pb = lights[b].transform.position;
+            return pa.x != pb.x ? pa.x.CompareTo(pb.x) : pa.z != pb.z ? pa.z.CompareTo(pb.z) : pa.y.CompareTo(pb.y);
+        });
+        // Voisines de chaque lampe à portée de relais, en vue directe, de la plus proche à la plus lointaine.
+        var near = new List<int>[lights.Count];
+        var gap = new float[lights.Count];
+        foreach (int k in order)
+        {
+            Vector3 p = lights[k].transform.position;
+            float reach = lights[k].range * ThinShareCoverage;
+            var list = new List<(float, int)>();
+            foreach (int j in order)
+            {
+                if (j == k) continue;
+                float d = (lights[j].transform.position - p).sqrMagnitude;
+                if (d >= reach * reach) continue;
+                if (Physics.Linecast(p, lights[j].transform.position, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                list.Add((d, j));
+            }
+            list.Sort((a, b) => a.Item1.CompareTo(b.Item1));
+            near[k] = list.ConvertAll(e => e.Item2);
+            gap[k] = list.Count > 0 ? Mathf.Sqrt(list[0].Item1) / lights[k].range : float.MaxValue;
+        }
+        var candidates = new List<int>(order);
+        candidates.RemoveAll(k => near[k].Count == 0);
+        // Stable : à écart égal, l'ordre par position.
+        candidates = candidates.Select((k, rank) => (k, rank)).OrderBy(e => gap[e.k]).ThenBy(e => e.rank).Select(e => e.k).ToList();
+        var removed = new bool[lights.Count];
+        var keep = new bool[lights.Count];
+        int done = 0;
+        foreach (int k in candidates)
+        {
+            if (done >= target) break;
+            if (keep[k]) continue;
+            int cover = near[k].FindIndex(j => !removed[j]);
+            if (cover < 0) continue;
+            keep[near[k][cover]] = true;
+            removed[k] = true;
+            owners[k].MakeLightless();
+            done++;
+        }
+    }
 
     // V0.7.23 (Note 08) : étages du Blockhaus séparés pour l'éclairage. Une lampe accrochée sous le plafond d'un étage touchait aussi le sol
     // (la moquette) de l'étage du dessus, à quelques centimètres au-dessus d'elle : sans l'éclairer (elle est dessous), elle prenait l'une

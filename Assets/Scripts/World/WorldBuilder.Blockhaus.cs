@@ -1030,7 +1030,11 @@ public static partial class WorldBuilder
                 }
                 // V0.8.9 : la même plinthe en haut des murs, contre le plafond de la cellule, d'un bout à l'autre (le mur monte jusqu'au
                 // plafond au-dessus des portes, des arches et des fenêtres), sauf si une ouverture monte jusque-là.
-                if ((HasWall(m, i, j, d) || doorway) && (!hasHole || m.wallHoles[key].high < m.Ceil(i, j) - PlinthHeight - 0.05f))
+                // V0.8.10 : aussi sur le linteau d'une arête ouverte vers une cellule au plafond plus bas (accès de la Neutral Room),
+                // pour que la plinthe continue au-dessus de l'ouverture au lieu d'y être coupée.
+                bool lintel = !HasWall(m, i, j, d) && !doorway && m.InGrid(ni, nj) && !m.Void(ni, nj)
+                    && m.Ceil(ni, nj) <= m.Ceil(i, j) - CeilingDrop - PlinthHeight + 0.01f;
+                if ((HasWall(m, i, j, d) || doorway || lintel) && (!hasHole || m.wallHoles[key].high < m.Ceil(i, j) - PlinthHeight - 0.05f))
                     Plinth(finish, face, dir, Cell, y, m.Ceil(i, j) - CeilingDrop - PlinthHeight);
                 // V0.7.15 (Note 01) : la plinthe fait le tour des tableaux des portes et des ouvertures jusqu'au sol (le pied des
                 // arches compris), jusqu'au milieu du mur, sauf sous la porte d'un appartement fermé.
