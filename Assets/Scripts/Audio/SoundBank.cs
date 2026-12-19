@@ -41,9 +41,9 @@ public static class SoundBank
         // V0.7.2 (GDD 12) : statue de Pavlov approchée, première entrée dans le labyrinthe, première entrée dans la
         // Zone 2 (V0.7.5) (enregistrés seulement).
         "ambience_statue", "ambience_entrance", "ambience_opening",
-        // V0.7.11 : Métronome, musique douce des Lunettes PEACE (oiseaux), onde de choc du Mégaphone, levier du Château, porte
-        // poussée des Blockhaus.
-        "metronome", "peace_music", "shockwave", "lever", "door_push",
+        // V0.7.11 : Métronome, musique douce des Lunettes PEACE (oiseaux), onde de choc du Mégaphone, porte poussée des
+        // Blockhaus.
+        "metronome", "peace_music", "shockwave", "door_push",
         // V0.7.19 (11.4) : goutte d'eau d'une fuite qui tombe dans sa flaque, eau qui jaillit d'un pommeau de douche (boucle).
         "ploc", "shower",
         // V0.7.23 (GDD 12) : Jeton Noir qui casse, se déplace, blesse (enregistrés seulement).
@@ -137,7 +137,6 @@ public static class SoundBank
             case "metronome": return Click(rnd, 2400f, 1250f, 0.05f);
             case "peace_music": return PeaceMusic(rnd);
             case "shockwave": return Shockwave(rnd);
-            case "lever": return Lever(rnd);
             case "door_push": return DoorPush(rnd);
             case "tock": return Click(rnd, 1400f, 900f, 0.08f);
             case "fanfare": return Fanfare(rnd);
@@ -337,20 +336,6 @@ public static class SoundBank
         {
             float t = (float)i / Rate;
             d[i] = (lp.Process(Noise(rnd), 400f + 1400f * Mathf.Exp(-t / 0.1f)) * 1.4f + Sine((70f - 30f * t) * t) * 0.6f) * AD(t, 0.01f, 0.22f);
-        }
-        return d;
-    }
-
-    // Levier du Château : grincement métallique, puis un claquement.
-    static float[] Lever(System.Random rnd)
-    {
-        var d = Buffer(0.9f);
-        for (int i = 0; i < d.Length; i++)
-        {
-            float t = (float)i / Rate;
-            float creak = t < 0.6f ? Saw((180f + 90f * Mathf.Sin(t * 23f)) * t) * 0.25f * (0.5f + 0.5f * Mathf.Sin(t * 60f)) : 0f;
-            float clank = t >= 0.6f ? (Noise(rnd) * 0.5f + Sine(330f * t) * 0.6f) * Decay(t - 0.6f, 0.06f) : 0f;
-            d[i] = creak + clank;
         }
         return d;
     }

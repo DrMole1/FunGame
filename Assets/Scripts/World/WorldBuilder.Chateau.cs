@@ -108,6 +108,12 @@ public static partial class WorldBuilder
                 else continue;
                 m.voidCell[i, j] = true;
             }
+        OpenRavineEnds(m, plan.moat);
+        // Derrière un rempart prolongé, l'enceinte du bord de la zone ne se dessine pas au-dessus des toits (elle arrêterait la vue).
+        if (GameRules.EndlessRavines)
+            foreach (int edge in new[] { 0, n - 1 })
+                for (int j = 0; j < n; j++)
+                    if (m.InStructure(edge, j) && site.dist[edge, j] > MoatCells && site.dist[edge, j] <= MoatCells + 4) m.bareEdge.Add(new Vector2Int(edge, j));
         // Entrées : une ligne droite par-dessus la douve et à travers le rempart, jusqu'à un hall.
         PickCrossings(m, site, MoatCells + 2, c =>
         {
@@ -478,17 +484,23 @@ public static partial class WorldBuilder
     static void BuildMoat(Maze m, ChateauPlan plan, Kit kit, Kit castle, System.Random rnd, Transform root)
     {
         var visible = new MeshBuilder();
-        var sorted = new List<Vector2Int>(plan.moat);
+        var cells = WithRavineEnds(m, plan.moat);
+        CloseRavineEnds(m, kit, ChateauHeight);
+        var sorted = new List<Vector2Int>(cells);
         sorted.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y));
         foreach (var c in sorted)
         {
             Vector3 center = m.Center(c.x, c.y);
             var rect = Rect.MinMaxRect(center.x - Cell * 0.5f, center.z - Cell * 0.5f, center.x + Cell * 0.5f, center.z + Cell * 0.5f);
-            kit.Floor(rect, -RavineReach, 1f);
+            bool beyond = Beyond(m, c);
+            kit.Floor(rect, -RavineReach, 1f, null, !beyond);
+            if (beyond) kit.grey.WorldQuad(new Vector3(rect.xMin, ChateauHeight, rect.yMin), new Vector3(rect.xMin, ChateauHeight, rect.yMax), new Vector3(rect.xMax, ChateauHeight, rect.yMax), new Vector3(rect.xMax, ChateauHeight, rect.yMin), Vector3.down, 0.1f);
             for (int d = 0; d < 4; d++)
             {
                 var nb = new Vector2Int(c.x + DI[d], c.y + DJ[d]);
-                if (plan.moat.Contains(nb) || plan.rampart.Contains(nb)) continue;
+                if (cells.Contains(nb) || PastRavineEnd(m, nb)) continue;
+                nb = EdgeCell(m, nb);
+                if (plan.rampart.Contains(nb)) continue;
                 bool boundary = !m.InGrid(nb.x, nb.y);
                 bool echiquier = !boundary && !m.InStructure(nb.x, nb.y);
                 Vector3 dir = new Vector3(DI[d], 0f, DJ[d]), side = new Vector3(DJ[d], 0f, DI[d]);
@@ -497,7 +509,7 @@ public static partial class WorldBuilder
                 // Sous le sol (de -80 à 0 m) ; au-dessus, l'Échiquier et l'enceinte. Contre la Neutral Room (dans la structure), la paroi
                 // monte aussi de son plafond à celui du Château.
                 // V0.7.16 (Note 04) : 1 cm au-dessus du sol de l'Échiquier (plus de scintillement au départ des ponts).
-                kit.Box(edge + Vector3.up * ((-RavineReach + SeamLift) * 0.5f), Size(RavineReach + SeamLift));
+                if (!beyond) kit.Box(edge + Vector3.up * ((-RavineReach + SeamLift) * 0.5f), Size(RavineReach + SeamLift));
                 if (!boundary && !echiquier)
                 {
                     float top = m.Ceil(nb.x, nb.y);
@@ -506,7 +518,8 @@ public static partial class WorldBuilder
                     if (ChateauHeight - top > 0.05f) castle.Box(edge + Vector3.up * ((top + ChateauHeight) * 0.5f), Size(ChateauHeight - top));
                     continue;
                 }
-                if (boundary) continue;
+                // (Bord nord, que longe un ravin sans fin : le même damier visible.)
+                if (boundary && !GameRules.EndlessRavines) continue;
                 float ceil = m.Ceil(nb.x, nb.y);
                 // Mur de l'Échiquier visible de loin (damier lumineux), percé de ses ouvertures.
                 var holes = new List<Rect>();
@@ -527,27 +540,31 @@ public static partial class WorldBuilder
     // une entrée), la haute au droit de chaque séparation entre deux cellules.
     static void BuildRamparts(Maze m, ChateauPlan plan, Kit walls)
     {
-        int n = m.N;
-        var all = new bool[n, n];
-        var solid = new bool[n, n];
+        // Grille élargie à l'est et à l'ouest : les remparts se prolongent avec la douve (ravins sans fin).
+        int n = m.N, reach = RavineReachCells, width = n + reach * 2;
+        var all = new bool[width, n];
+        var solid = new bool[width, n];
         var gates = new HashSet<Vector2Int>();
         foreach (var c in plan.site.crossings) gates.Add(c.At(MoatCells + 1));
-        foreach (var c in plan.rampart)
-        {
-            all[c.x, c.y] = true;
-            solid[c.x, c.y] = !gates.Contains(c);
-        }
-        float x0 = m.origin.x, z0 = m.origin.z;
+        for (int x = 0; x < width; x++)
+            for (int z = 0; z < n; z++)
+            {
+                if (!plan.rampart.Contains(new Vector2Int(EdgeCol(m, x - reach), z))) continue;
+                all[x, z] = true;
+                solid[x, z] = !gates.Contains(new Vector2Int(x - reach, z));
+            }
+        bool InWide(int x, int z) => x >= 0 && z >= 0 && x < width && z < n;
+        float x0 = m.origin.x - reach * Cell, z0 = m.origin.z;
         foreach (Rect r in MaskRects(solid, x0, z0, Cell))
             walls.Box(new Vector3(r.center.x, (RampartHeight - RavineReach) * 0.5f, r.center.y), new Vector3(r.width, RampartHeight + RavineReach, r.height));
         // V0.7.21 : murs invisibles au-dessus des remparts, jusqu'au plafond du Château (pas de Trampoline pour y monter).
         foreach (Rect r in MaskRects(all, x0, z0, Cell))
             walls.Collider(new Vector3(r.center.x, (RampartHeight + ChateauHeight) * 0.5f, r.center.y), new Vector3(r.width, ChateauHeight - RampartHeight, r.height));
         // Créneaux au sommet, sur ses deux bords.
-        foreach (var (a, b, inward) in MaskEdges(all, x0, z0, Cell, (x, z) => m.InGrid(x, z) && !all[x, z] && m.InStructure(x, z)))
+        foreach (var (a, b, inward) in MaskEdges(all, x0, z0, Cell, (x, z) => InWide(x, z) && !all[x, z] && m.InStructure(EdgeCol(m, x - reach), z)))
             KitMerlons(walls, new Vector3(a.x, 0f, a.y), new Vector3(b.x, 0f, b.y), RampartHeight, 0.3f, new Vector3(inward.x, 0f, inward.y), null, null, false);
         // Meurtrières, côté douve.
-        foreach (var (a, b, inward) in MaskEdges(all, x0, z0, Cell, (x, z) => plan.moat.Contains(new Vector2Int(x, z))))
+        foreach (var (a, b, inward) in MaskEdges(all, x0, z0, Cell, (x, z) => InWide(x, z) && plan.moat.Contains(new Vector2Int(EdgeCol(m, x - reach), z))))
         {
             Vector3 start = new Vector3(a.x, 0f, a.y), end = new Vector3(b.x, 0f, b.y);
             float length = Vector3.Distance(start, end);

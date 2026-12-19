@@ -329,51 +329,24 @@ public static partial class WorldBuilder
         }
     }
 
-    // ---------- Câbles (leviers) ----------
-
-    // Ruban plat le long de 'points' (déjà posés sur les sols et les murs), noir et peu visible au départ.
-    static Renderer KitRibbon(Transform parent, List<Vector3> points, float width)
-    {
-        if (points.Count < 2) return null;
-        var vertices = new Vector3[points.Count * 2];
-        var triangles = new int[(points.Count - 1) * 6];
-        for (int i = 0; i < points.Count; i++)
-        {
-            Vector3 d = points[Mathf.Min(i + 1, points.Count - 1)] - points[Mathf.Max(i - 1, 0)];
-            Vector3 side = Vector3.Cross(Mathf.Abs(d.normalized.y) > 0.9f ? Vector3.forward : Vector3.up, d).normalized * width * 0.5f;
-            vertices[i * 2] = points[i] - side;
-            vertices[i * 2 + 1] = points[i] + side;
-        }
-        for (int i = 0; i < points.Count - 1; i++)
-        {
-            int t = i * 6, v = i * 2;
-            triangles[t] = v; triangles[t + 1] = v + 2; triangles[t + 2] = v + 1;
-            triangles[t + 3] = v + 1; triangles[t + 4] = v + 2; triangles[t + 5] = v + 3;
-        }
-        var mesh = new Mesh { name = "CableLevier", vertices = vertices, triangles = triangles };
-        mesh.RecalculateNormals();
-        mesh.RecalculateBounds();
-        var go = GameArt.MeshObject("Cable", parent, mesh, Glyph.CableMaterial(false));
-        var r = go.GetComponent<MeshRenderer>();
-        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        return r;
-    }
-
     // ---------- Néons muraux (V0.7.12 : remparts du Château, fenêtres des Blockhaus) ----------
 
     // Néon accroché à un mur, face à 'outward' ; il s'éteint pendant le Couvre Feu et clignote près d'un Roi, comme les autres.
     // 'scale' : facteur sur les trois dimensions du tube.
-    static void AddWallNeon(Transform parent, Vector3 pos, Vector3 outward, float range, float intensity, System.Random rnd, float scale = 1f)
+    static FlickerLight AddWallNeon(Transform parent, Vector3 pos, Vector3 outward, float range, float intensity, System.Random rnd, float scale = 1f)
     {
         intensity *= LampDim;
         range *= LampReach;
         var go = new GameObject("NeonMural");
         go.transform.SetParent(parent, false);
         go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(outward));
-        var bulb = GameArt.Prim(PrimitiveType.Cube, go.transform, Vector3.zero, new Vector3(1.1f, 0.07f, 0.07f) * scale, GameArt.Unlit("Neon", new Color(0.7f, 0.7f, 0.66f)));
+        var bulb = GameArt.Prim(PrimitiveType.Cube, go.transform, Vector3.zero, new Vector3(1.1f, 0.07f, 0.07f) * scale, GameArt.Unlit("Neon", new Color(1f, 1f, 0.97f)));
         foreach (var c in bulb.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        var glows = NeonGlows(go.transform, Quaternion.Euler(-90f, 0f, 0f), 1.1f * scale, 0.07f * scale, 0.055f, false, GameArt.NeonGlow);
         var l = AddLight(go.transform, Vector3.forward * 0.45f, new Color(0.85f, 0.87f, 0.9f), intensity, range);
-        go.AddComponent<FlickerLight>().Init(l, bulb.GetComponent<Renderer>(), rnd.NextDouble() < 0.2);
+        var flicker = go.AddComponent<FlickerLight>();
+        flicker.Init(l, bulb.GetComponent<Renderer>(), rnd.NextDouble() < 0.2, glows);
+        return flicker;
     }
 
     // ---------- Lustres (Château) ----------

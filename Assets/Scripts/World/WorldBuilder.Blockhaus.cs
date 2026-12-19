@@ -183,6 +183,7 @@ public static partial class WorldBuilder
             m.voidCell ??= new bool[n, n];
             m.silentVoid ??= new bool[n, n];
             foreach (var c in plan.ravine) m.voidCell[c.x, c.y] = true;
+            OpenRavineEnds(m, plan.ravine);
             foreach (var c in plan.wellCells) m.voidCell[c.x, c.y] = true;
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < n; j++)
@@ -553,7 +554,8 @@ public static partial class WorldBuilder
             for (int d = 0; d < 4; d++)
             {
                 var nb = new Vector2Int(c.x + DI[d], c.y + DJ[d]);
-                if (cells.Contains(nb)) continue;
+                if (cells.Contains(nb) || PastRavineEnd(m, nb)) continue;
+                nb = EdgeCell(m, nb);
                 bool boundary = !m.InGrid(nb.x, nb.y);
                 bool grey = !boundary && m.InStructure(nb.x, nb.y);
                 foreach (int sx in new[] { -1, 1 })
@@ -583,7 +585,8 @@ public static partial class WorldBuilder
     // façade visible des étages (béton, V0.7.16) et du mur de l'Échiquier d'en face (damier, sans fenêtre).
     static void BuildRavine(Maze m, BlockhausPlan plan, Kit kit, System.Random rnd, Transform root)
     {
-        var cells = plan.ravine;
+        var cells = WithRavineEnds(m, plan.ravine);
+        CloseRavineEnds(m, kit, RavineReach);
         MeshBuilder visible = new MeshBuilder(), concrete = new MeshBuilder();
         var fake = new List<(Vector3 wall, Vector3 along, Vector3 normal, float y)>();
         var sorted = cells.OrderBy(c => c.x).ThenBy(c => c.y).ToList();
@@ -593,20 +596,22 @@ public static partial class WorldBuilder
         {
             Vector3 center = m.Center(c.x, c.y);
             var rect = Rect.MinMaxRect(center.x - Cell * 0.5f, center.z - Cell * 0.5f, center.x + Cell * 0.5f, center.z + Cell * 0.5f);
-            kit.Floor(rect, -RavineReach, 1f);
+            bool beyond = Beyond(m, c);
+            kit.Floor(rect, -RavineReach, 1f, null, !beyond);
             kit.walls.WorldQuad(new Vector3(rect.xMin, RavineReach, rect.yMin), new Vector3(rect.xMin, RavineReach, rect.yMax), new Vector3(rect.xMax, RavineReach, rect.yMax), new Vector3(rect.xMax, RavineReach, rect.yMin), Vector3.down, 0.5f);
-            kit.Collider(new Vector3(center.x, RavineReach + 0.5f, center.z), new Vector3(Cell, 1f, Cell));
+            if (!beyond) kit.Collider(new Vector3(center.x, RavineReach + 0.5f, center.z), new Vector3(Cell, 1f, Cell));
             for (int d = 0; d < 4; d++)
             {
                 var nb = new Vector2Int(c.x + DI[d], c.y + DJ[d]);
-                if (cells.Contains(nb)) continue;
+                if (cells.Contains(nb) || PastRavineEnd(m, nb)) continue;
+                nb = EdgeCell(m, nb);
                 bool boundary = !m.InGrid(nb.x, nb.y);
                 bool echiquier = !boundary && !m.InStructure(nb.x, nb.y);
                 Vector3 dir = new Vector3(DI[d], 0f, DJ[d]), side = new Vector3(DJ[d], 0f, DI[d]);
                 Vector3 edge = center + dir * (Cell * 0.5f);
                 // Ce que l'Échiquier (son mur, de 0 à son plafond) ou les étages (de -10 à +20 m) construisent déjà.
                 float low = echiquier ? 0f : -BlockhausDepth, high = echiquier ? m.Ceil(nb.x, nb.y) : BlockhausTop;
-                if (boundary && d == 3 && m.southHeights != null) high = Mathf.Max(high, m.southHeights[c.x]);
+                if (boundary && d == 3 && m.southHeights != null) high = Mathf.Max(high, m.southHeights[EdgeCol(m, c.x)]);
                 // V0.7.16 (Note 04) : la paroi du dessous dépasse de 1 cm le sol qu'elle borde (étage du Blockhaus, Échiquier) : leurs
                 // faces ne sont plus dans le même plan (scintillement au seuil des ouvertures et des ponts).
                 // V0.7.22 : un pan de façade grise s'arrête avant le pan voisin de la même paroi s'il est en damier (côté Échiquier ou bord
@@ -628,7 +633,7 @@ public static partial class WorldBuilder
                     var along = new Vector2Int(c.x + (int)side.x * (int)sx, c.y + (int)side.z * (int)sx);
                     var outer = new Vector2Int(along.x + DI[d], along.y + DJ[d]);
                     if (!cells.Contains(along) || cells.Contains(outer)) continue;
-                    bool nextGrey = m.InGrid(outer.x, outer.y) && m.InStructure(outer.x, outer.y);
+                    bool nextGrey = m.InStructure(EdgeCol(m, outer.x), outer.y);
                     float end = grey == nextGrey ? 0f : grey ? -Wall * 0.5f : Wall * 0.5f;
                     if (sx < 0f) endLo = end; else endHi = end;
                 }
@@ -641,17 +646,19 @@ public static partial class WorldBuilder
                 }
                 foreach (var (y0, y1) in new[] { (-RavineReach, low + SeamLift), (high, RavineReach) })
                 {
-                    if (y1 - y0 < 0.05f) continue;
+                    if (y1 - y0 < 0.05f || beyond) continue;   // au-delà du bord de la zone, la façade visible suffit
                     Vector3 wc = edge + side * shift + Vector3.up * ((y0 + y1) * 0.5f);
                     // V0.7.16 (Note 01) : façade du Blockhaus en béton gris ; côté Échiquier, le damier, sans fenêtre factice.
                     kit.Box(wc, d < 2 ? new Vector3(Wall, y1 - y0, length) : new Vector3(length, y1 - y0, Wall), true, grey ? kit.grey : null);
                 }
-                if (boundary) continue;
+                // Bord nord, que longe un ravin sans fin : le même damier visible que le mur de l'Échiquier.
+                if (boundary && !GameRules.EndlessRavines) continue;
+                bool checkered = echiquier || boundary;
                 // V0.7.15 (Note 02) : façade du Blockhaus en grille régulière : à chaque étage une ouverture (où le joueur passe), et
                 // au-dessus comme au-dessous, jusqu'en haut de la façade et jusqu'au fond du ravin, une fenêtre factice de la même taille,
                 // au même pas (une par cellule, une tous les 10 m). Là où un étage n'a pas d'ouverture (appartement fermé, double
                 // hauteur), une fenêtre factice la remplace.
-                if (!echiquier)
+                if (!checkered)
                 {
                     Vector3 wall = center + dir * (Cell * 0.5f - Wall * 0.5f);
                     for (float level = -RavineReach; level + WindowHigh <= RavineReach + 0.01f; level += StoreyHeight)
@@ -664,7 +671,7 @@ public static partial class WorldBuilder
                 // Façade praticable, visible de loin et sans éclairage (damier lumineux côté Échiquier, béton lumineux côté Blockhaus),
                 // percée de ses fenêtres (côté Échiquier : les départs des ponts seulement).
                 var holes = new List<Rect>();
-                if (echiquier)
+                if (checkered)
                 {
                     if (m.wallHoles.TryGetValue(EdgeKey(c.x, c.y, d), out var hole)) holes.Add(Rect.MinMaxRect(-AerialHoleWidth * 0.5f, hole.low, AerialHoleWidth * 0.5f, hole.high));
                 }
@@ -681,19 +688,20 @@ public static partial class WorldBuilder
                 // du mur (pan du ravin ou mur de l'Échiquier), de loin et en vue rasante, la profondeur ne départageait plus les deux :
                 // ils se mélangeaient par taches (surtout en WebGL, à la profondeur moins précise). Rien d'autre n'est posé sur cette
                 // paroi (les encadrements des départs des ponts ressortent de 12 cm) ; côté Blockhaus, les néons sont à 6 cm du mur.
-                Vector3 face = edge - dir * (Wall * 0.5f + (echiquier ? RavineCheckerLift : 0.015f));
+                Vector3 face = edge - dir * (Wall * 0.5f + (checkered ? RavineCheckerLift : 0.015f));
                 // V0.8.9 : bout à bout avec le pan voisin aligné (pas de recouvrement) ; aux angles, jusqu'au bout du mur comme avant.
                 bool straightLo = cells.Contains(new Vector2Int(c.x - (int)side.x, c.y - (int)side.z)) && !cells.Contains(new Vector2Int(c.x - (int)side.x + DI[d], c.y - (int)side.z + DJ[d]));
                 bool straightHi = cells.Contains(new Vector2Int(c.x + (int)side.x, c.y + (int)side.z)) && !cells.Contains(new Vector2Int(c.x + (int)side.x + DI[d], c.y + (int)side.z + DJ[d]));
                 float quadLo = straightLo ? endLo : Wall * 0.5f, quadHi = straightHi ? endHi : Wall * 0.5f;
                 foreach (Rect p in Subtract(new List<Rect> { Rect.MinMaxRect(-Cell * 0.5f - quadLo, -RavineReach, Cell * 0.5f + quadHi, RavineReach) }, holes))
-                    (echiquier ? visible : concrete).WorldQuad(face + side * p.xMin + Vector3.up * p.yMin, face + side * p.xMax + Vector3.up * p.yMin,
+                    (checkered ? visible : concrete).WorldQuad(face + side * p.xMin + Vector3.up * p.yMin, face + side * p.xMax + Vector3.up * p.yMin,
                         face + side * p.xMax + Vector3.up * p.yMax, face + side * p.xMin + Vector3.up * p.yMax, -dir, 0.5f);
             }
         }
         if (!visible.IsEmpty) GameArt.MeshObject("Z" + m.zone + "_FacadesRavin", root, visible.Build("FacadesRavin"), VisibleChecker);
         if (!concrete.IsEmpty) GameArt.MeshObject("Z" + m.zone + "_FacadesBlockhaus", root, concrete.Build("FacadesBlockhaus"), VisibleConcrete);
         BuildFacadeRelief(m, plan, kit, reliefPieces, root);
+        if (GameRules.EndlessRavines) AddRavineEndNeons(m, cells, sorted, root);
         // Fenêtres factices, en plusieurs maillages (pierre, vitres noires, vitres allumées).
         const int perMesh = 300;
         for (int k0 = 0; k0 < fake.Count; k0 += perMesh)

@@ -103,7 +103,7 @@ public static partial class WorldBuilder
             Face(side, dir, Vector3.up, 2);
             Face(-side, dir, Vector3.up, 2);
             Face(Vector3.down, side, dir, 3);
-            if (v1 > ReliefSolidLow && v0 < ReliefSolidHigh) kit.Collider(center, size);
+            if (v1 > ReliefSolidLow && v0 < ReliefSolidHigh && center.x > m.origin.x && center.x < m.origin.x + m.N * Cell) kit.Collider(center, size);
         }
 
         // Bande pleine : rangées de 2 à 4 m, chacune découpée en blocs de 2 à 4 m, hors des zones libres.

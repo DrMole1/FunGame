@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// V0.7.11 (11.3) : herses des remparts du Château. Fermées, elles bloquent le passage (entre l'intérieur du rempart et chaque côté
-// de la zone) ; le levier du rempart les ouvre pour de bon : elles remontent lentement dans le mur.
+// V0.7.11 (11.3) : herses des remparts et du Donjon du Château, toujours ouvertes depuis la V0.7.14. Fermées, elles bloqueraient le
+// passage.
 public class CastleGate : MonoBehaviour
 {
     const float OpenDuration = 3.5f, OpenGap = 0.3f;
@@ -68,51 +68,6 @@ public class CastleGate : MonoBehaviour
         // V0.7.15 (Note 04) : ouverte, la herse reste 1 m plus bas qu'avant (on la voit en haut du passage, on passe dessous).
         grid.localPosition = Vector3.up * Mathf.SmoothStep(0f, 1f, amount) * (height - OpenGap - 1f);
     }
-}
-
-// Levier d'un rempart (objet interactif) : actionné une fois, il ouvre les deux herses de son rempart ; il ne l'est plus ensuite.
-// Ses deux câbles, noirs et peu visibles, deviennent blancs et lumineux. Note 10 des Notes Diverses : pas de message.
-public class CastleLever : Interactable
-{
-    public int Id { get; private set; }
-    public bool Pulled { get; private set; }
-    readonly List<Renderer> cables = new List<Renderer>();
-    Transform handle;
-
-    public static CastleLever Create(Transform parent, int id, Vector3 pos, float yaw)
-    {
-        var go = new GameObject("Levier_" + id);
-        go.transform.SetParent(parent, false);
-        go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
-        var lever = go.AddComponent<CastleLever>();
-        lever.Id = id;
-        Material iron = GameArt.Lit("LevierFer", new Color(0.18f, 0.18f, 0.19f), null, 0.5f);
-        Material stone = GameArt.CheckerWall;
-        GameArt.Prim(PrimitiveType.Cube, go.transform, new Vector3(0f, 0.45f, 0f), new Vector3(0.6f, 0.9f, 0.4f), stone);
-        lever.handle = new GameObject("Manche").transform;
-        lever.handle.SetParent(go.transform, false);
-        lever.handle.localPosition = new Vector3(0f, 0.9f, 0f);
-        lever.handle.localRotation = Quaternion.Euler(-35f, 0f, 0f);
-        GameArt.Prim(PrimitiveType.Cylinder, lever.handle, new Vector3(0f, 0.4f, 0f), new Vector3(0.07f, 0.4f, 0.07f), iron);
-        GameArt.Prim(PrimitiveType.Sphere, lever.handle, new Vector3(0f, 0.82f, 0f), Vector3.one * 0.16f, iron);
-        foreach (var c in go.GetComponentsInChildren<Collider>()) if (!c.transform.IsChildOf(lever.handle)) { }
-        lever.FitTrigger(new Vector3(0.8f, 1.8f, 0.8f));
-        return lever;
-    }
-
-    public void AddCable(Renderer cable) => cables.Add(cable);
-
-    public void SetPulled(bool on, bool animate)
-    {
-        if (on && !Pulled && animate) GameAudio.Play3D("lever", transform.position + Vector3.up, 1f, 30f, 0.05f);
-        Pulled = on;
-        handle.localRotation = Quaternion.Euler(on ? 35f : -35f, 0f, 0f);
-        foreach (var c in cables) if (c != null) c.sharedMaterial = Glyph.CableMaterial(on);
-    }
-
-    public override string Prompt => "";
-    public override bool CanInteract => !Pulled;
-    public override void Interact() => GameSession.Instance.PullLever(this);
 }
 
 // V0.7.11 (11.4) : porte d'appartement des Blockhaus. V0.7.12 : il n'y en a plus qu'aux appartements fermés, sous cadenas : elle bloque le passage ; la Clé sélectionnée la rend interactive, et l'ouvrir enlève le cadenas et ouvre la

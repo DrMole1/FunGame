@@ -89,10 +89,7 @@ public static partial class WorldBuilder
         public System.Func<Vector3, bool> ravineAt;
         public Vector3? structureEntry;
         public bool secretCorpsePlaced;   // 17.3 : déjà posé (dans un appartement fermé du Blockhaus)
-        // V0.7.11 (11.3) : leviers des remparts du Château et leurs herses (plus de levier depuis la V0.7.14 : herses ouvertes) ;
-        // (11.4) portes à clé des Blockhaus.
-        public readonly List<CastleLever> levers = new List<CastleLever>();
-        public readonly Dictionary<int, List<CastleGate>> leverGates = new Dictionary<int, List<CastleGate>>();
+        // V0.7.11 (11.4) : portes à clé des Blockhaus.
         public readonly List<ApartmentDoor> lockedDoors = new List<ApartmentDoor>();
         // V0.8.8 (17.6) : salles fermées des Blockhaus de la zone ("/close", "/tp close x"), avec la place de leur Peluche de Chat.
         public readonly List<ClosedRoom> closedRooms = new List<ClosedRoom>();
@@ -738,6 +735,8 @@ public static partial class WorldBuilder
         // ni sol, ni plafond, ni murs générés ici (leur environnement les construit), sauf le mur qui les sépare du reste, à la
         // hauteur de l'autre côté. 'voidCeil' : hauteur du dessus de ces cellules (plafond de la zone).
         public bool[,] voidCell;
+        // Ravins sans fin : cellules de ravin ouvertes au bord est ou ouest de la zone ; cellules du Château dont l'enceinte n'est pas dessinée.
+        public readonly HashSet<Vector2Int> openEdge = new HashSet<Vector2Int>(), bareEdge = new HashSet<Vector2Int>();
         // V0.8.9 : Tours et Donjon du Château (centre, rayon extérieur) : les câbles des glyphes en font le tour par l'extérieur.
         public readonly List<(Vector3 center, float radius)> cableObstacles = new List<(Vector3, float)>();
         // V0.8.9 : cellules des cimetières du Château (sol de gravier 1 m sous le Hub), connues avant que le Château soit bâti.
@@ -1316,7 +1315,7 @@ public static partial class WorldBuilder
             }
             else if (m.zone >= 2 && w >= 3 && h >= 3 && rnd.NextDouble() < TemplateChance)
             {
-                // Chapitre 10.3 (V0.6.3) : grande salle à plateformes, escaliers, passerelles et îlots.
+                // Chapitre 10.3 (V0.6.3) : grande salle à plateformes, escaliers et passerelles.
                 room.style = RoomStyle.Template;
                 room.floor = 0f;
                 room.ceil = Mathf.Min(style.maxHeight, Mathf.Max(TemplateMinCeil, Pick(rnd, style.ceilings)));
@@ -1753,6 +1752,8 @@ public static partial class WorldBuilder
         while (geometry.MoveNext()) yield return null;
         var glyphRnd = new System.Random(seed * 59 + zone * 613);
         BuildNeutralRoom(m, root, refs, glyphRnd);
+        ListRoomNeons(m);
+        chalkColumns.Clear();
         BuildPaintingRoom(m, root, refs);
         BuildHighRooms(m, root, refs);
         yield return null;
@@ -1763,6 +1764,13 @@ public static partial class WorldBuilder
         BuildRails(m, root, new System.Random(seed * 61 + zone * 557));
         BuildWindows(m, root, new System.Random(seed * 47 + zone * 691));
         yield return null;
+        // Traits de craie dans les angles de l'Échiquier (WorldBuilder.Chalk) : cherchés ici, avant la structure et le décor.
+        var chalk = new ChalkWork();
+        if (GameRules.ChalkLines)
+        {
+            var find = FindChalkLines(m, root, previous, chalk);
+            while (find.MoveNext()) yield return null;
+        }
 
         // V0.7.14 : la structure (après l'Échiquier, dont elle complète les murs).
         float structureTop = 0f, structureBottom = 0f;
@@ -1797,6 +1805,7 @@ public static partial class WorldBuilder
             CourtyardSpots(m, refs, halls, castle.rnd);
         }
         MarkIntangibleSpheres(root);
+        RegisterGhostSpheres(root);
         // V0.7.20 : éclairage lissé : les grandes pièces de la structure redécoupées en blocs de 10 m (WorldBuilder.Lighting).
         if (castle != null || block != null) SplitLargeMeshes(root, block != null ? StoreyHeight : 0f, block != null ? StoreyLevels[0] : 0f);
         // V0.7.23 (Note 08) : les lampes d'un étage du Blockhaus n'éclairent que cet étage (WorldBuilder.Lighting).
@@ -1838,6 +1847,11 @@ public static partial class WorldBuilder
         while (merged.MoveNext()) yield return null;
         // V0.8.8 (performances, point 5) : petit décor plus dessiné au-delà de 50 m de la caméra.
         WorldStreamer.RegisterFarDecor(root, refs.hubZero != null ? refs.hubZero.root : null);
+        // Traits de craie autour des cubes gris et des colonnes (WorldBuilder.ChalkDecor).
+        var around = FindDecorChalk(m, chalk);
+        while (around.MoveNext()) yield return null;
+        var drawn = BuildChalkLines(m, root, previous, chalk.segments);
+        while (drawn.MoveNext()) yield return null;
     }
 
     static IEnumerator BuildGeometry(Maze m, Transform root, GameObject colliders, System.Random archRnd)
@@ -2027,7 +2041,7 @@ public static partial class WorldBuilder
                 bool leftIn = i >= 0, rightIn = i + 1 < n;
                 bool boundary = !leftIn || !rightIn;
                 // V0.7.14 : rien au bord de la zone pour une cellule vide sans murs (étages du Blockhaus, hors de la structure).
-                if (boundary && m.Silent(leftIn ? i : i + 1, j)) continue;
+                if (boundary && (m.Silent(leftIn ? i : i + 1, j) || m.openEdge.Contains(new Vector2Int(leftIn ? i : i + 1, j)))) continue;
                 bool wall;
                 if (boundary) wall = true;
                 else if (m.Reserved(i, j) && m.Reserved(i + 1, j)) wall = false;
@@ -2468,7 +2482,7 @@ public static partial class WorldBuilder
             mb.Box(c, size, 0.5f, 0b0011_0111);
         }
 
-        AddRamp(colliders, topEdge + fwd * length + Vector3.up * s.bottom, topEdge + Vector3.up * s.top, width);
+        AddRamp(colliders, topEdge + fwd * length + Vector3.up * s.bottom, topEdge + Vector3.up * s.top, width, SunkRamp);
     }
 
     // Zones impaires (V0.6.5) : Neutral Room au nord, sa porte massive dans le mur du fond (à moitié dans chaque zone), et trois
@@ -2476,6 +2490,7 @@ public static partial class WorldBuilder
     // V0.7.9 : seuls certains sont sous boîtier de verre (1 en Zone 1, tous à partir de la Zone 3).
     static void BuildNeutralRoom(Maze m, Transform root, ZoneRefs refs, System.Random rnd)
     {
+        cableSpans.Clear();
         Vector3 edge = m.Center(m.doorCol, m.N - 1) + Vector3.forward * (Cell * 0.5f);
         refs.doorNumber = m.zone;
         // V0.7.11 : aux dimensions du passage du chapiteau suivant, sur lequel elle ouvre.
@@ -2550,7 +2565,7 @@ public static partial class WorldBuilder
 
     // ---------- Câbles entre les glyphes et la porte de la Neutral Room (V0.6.5) ----------
 
-    const float CableWidth = 0.05f, CableSpread = 0.14f, CableLift = 0.025f, CableStep = 1f, CableFrontOfDoor = 0.12f, CableProbeHeight = 3.2f;
+    const float CableWidth = 0.05f, CableSpread = 0.14f, CableFrontOfDoor = 0.12f, CableProbeHeight = 3.2f;
     // Devant la porte, le câble s'enfonce peu à peu dans le sol en s'affinant, et y disparaît au pied du seuil : sa dernière longueur,
     // tracée plus finement, finit sous le sol et la coupure ne se voit pas.
     const float CableSinkLength = 1.2f, CableSinkStep = 0.2f, CableSinkDepth = 0.015f, CableEndWidth = 0.1f;
@@ -2585,91 +2600,8 @@ public static partial class WorldBuilder
         int n = Physics.RaycastNonAlloc(new Vector3(p.x, CableProbeHeight, p.z), Vector3.down, cableHits, 80f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         float best = float.MinValue;
         for (int k = 0; k < n; k++)
-            if (cableHits[k].point.y > best && cableHits[k].transform.IsChildOf(structure)) best = cableHits[k].point.y;
+            if (cableHits[k].transform.IsChildOf(structure)) best = Mathf.Max(best, CableSurface(cableHits[k]));
         return best > float.MinValue ? best : fallback;
-    }
-
-    // Ruban plat posé à même le sol : il descend du glyphe le long du mur, suit les cellules jusqu'à la porte, 'lateral'
-    // mètres à côté de l'axe pour que les trois câbles ne se confondent pas là où ils se rejoignent.
-    static Renderer BuildCable(Maze m, Transform parent, Transform structure, Vector2Int cell, Vector3 glyphPos, Vector3 toWall, int[,] towardDoor, Vector3 doorEdge, float lateral)
-    {
-        var route = new List<Vector3> { new Vector3(glyphPos.x, 0f, glyphPos.z) - toWall * 0.03f };
-        Vector2Int c = cell;
-        for (int guard = 0; guard < m.N * m.N && towardDoor[c.x, c.y] >= 0 && towardDoor[c.x, c.y] < 4; guard++)
-        {
-            route.Add(m.Center(c.x, c.y));
-            int d = towardDoor[c.x, c.y];
-            c += new Vector2Int(DI[d], DJ[d]);
-        }
-        route.Add(m.Center(c.x, c.y));
-        route.Add(new Vector3(doorEdge.x + lateral * 3f, 0f, doorEdge.z - CableFrontOfDoor));
-
-        Vector3 Side(int i)
-        {
-            Vector3 d = route[Mathf.Min(i + 1, route.Count - 1)] - route[Mathf.Max(i - 1, 0)];
-            return d.sqrMagnitude > 0.001f ? Vector3.Cross(Vector3.up, d).normalized : Vector3.Cross(Vector3.up, toWall);
-        }
-
-        // Le tracé, décalé de 'lateral' ; V0.8.9 : il contourne les Tours et le Donjon (cimetières du Château).
-        var line = new List<Vector3>();
-        for (int i = 0; i < route.Count; i++) line.Add(route[i] + Side(i) * lateral);
-        foreach (var (center, radius) in m.cableObstacles) line = CableAround(m, line, center, radius + CableTowerClear + lateral);
-
-        var points = new List<Vector3> { glyphPos + Vector3.down * 0.8f - toWall * 0.03f };
-        for (int i = 0; i < line.Count - 1; i++)
-        {
-            Vector3 a = line[i], b = line[i + 1];
-            // V0.8.9 : pas fin dans un cimetière (les marches du petit escalier, l'arc autour d'une Tour).
-            bool fine = i == line.Count - 2 || InCemetery(m, a) || InCemetery(m, b);
-            int steps = Mathf.Max(1, Mathf.CeilToInt(Flat(b - a) / (fine ? CableSinkStep : CableStep)));
-            for (int s = 0; s < steps; s++)
-            {
-                Vector3 p = Vector3.Lerp(a, b, s / (float)steps);
-                p.y = CableGround(m, p, structure) + CableLift;
-                points.Add(p);
-            }
-        }
-        Vector3 last = line[line.Count - 1];
-        last.y = CableGround(m, last, structure) + CableLift;
-        points.Add(last);
-
-        // Enfoncement : 0 sur le sol, 1 au bout du câble.
-        var sink = new float[points.Count];
-        float run = 0f;
-        for (int i = points.Count - 1; i > 0 && run < CableSinkLength; i--)
-        {
-            sink[i] = 1f - run / CableSinkLength;
-            Vector3 p = points[i];
-            p.y -= (CableLift + CableSinkDepth) * sink[i] * sink[i];
-            points[i] = p;
-            run += Flat(points[i] - points[i - 1]);
-        }
-
-        var vertices = new Vector3[points.Count * 2];
-        var triangles = new int[(points.Count - 1) * 6];
-        Vector3 side = Vector3.Cross(Vector3.up, toWall).normalized;
-        for (int i = 0; i < points.Count; i++)
-        {
-            Vector3 d = points[Mathf.Min(i + 1, points.Count - 1)] - points[Mathf.Max(i - 1, 0)];
-            d.y = 0f;
-            if (d.sqrMagnitude > 0.0001f) side = Vector3.Cross(Vector3.up, d).normalized;
-            float halfWidth = CableWidth * 0.5f * Mathf.Lerp(1f, CableEndWidth, sink[i]);
-            vertices[i * 2] = points[i] - side * halfWidth;
-            vertices[i * 2 + 1] = points[i] + side * halfWidth;
-        }
-        for (int i = 0; i < points.Count - 1; i++)
-        {
-            int t = i * 6, v = i * 2;
-            triangles[t] = v; triangles[t + 1] = v + 2; triangles[t + 2] = v + 1;
-            triangles[t + 3] = v + 1; triangles[t + 4] = v + 2; triangles[t + 5] = v + 3;
-        }
-        var mesh = new Mesh { name = "Cable", vertices = vertices, triangles = triangles };
-        mesh.RecalculateBounds();
-        var go = GameArt.MeshObject("Cable", parent, mesh, Glyph.CableMaterial(false));
-        var renderer = go.GetComponent<MeshRenderer>();
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-        return renderer;
     }
 
     static bool InCemetery(Maze m, Vector3 p) => m.CellAt(p, out int i, out int j) && m.cemetery.Contains(new Vector2Int(i, j));
@@ -2691,8 +2623,8 @@ public static partial class WorldBuilder
             Vector3 n = new Vector3(DI[d], 0f, DJ[d]), side = new Vector3(DJ[d], 0f, DI[d]);
             float fromEdge = Cell * 0.5f - Vector3.Dot(p - center, n), across = Mathf.Abs(Vector3.Dot(p - center, side));
             if (fromEdge < 0f || fromEdge >= run || across > DoorWidth * 0.5f) continue;
-            int k = Mathf.FloorToInt((run - fromEdge) / KitStepRun) + 1;
-            y = Mathf.Max(y, ground + Mathf.Min(k, steps) * rise);
+            // (en pente, sur le nez des marches)
+            y = Mathf.Max(y, ground + Mathf.Min((run - fromEdge) / KitStepRun + 1f, steps) * rise);
         }
         return y;
     }
@@ -2952,7 +2884,7 @@ public static partial class WorldBuilder
         var vertices = new List<Vector3>(points);
         var triangles = new List<int>();
         for (int k = 1; k + 1 < vertices.Count; k++) triangles.AddRange(new[] { 0, k, k + 1 });
-        var mesh = new Mesh { name = "Rampe", vertices = vertices.ToArray(), triangles = triangles.ToArray() };
+        var mesh = new Mesh { name = SunkCellRamp, vertices = vertices.ToArray(), triangles = triangles.ToArray() };
         mesh.RecalculateBounds();
         var ramp = new GameObject("Rampe");
         ramp.transform.SetParent(colliders, false);
@@ -2963,7 +2895,7 @@ public static partial class WorldBuilder
 
     // Collision d'un escalier : coin plein (prisme convexe) du pied 'foot' (au sol du bas) au haut 'head' (au niveau du
     // haut), large de 'width'. Plein jusqu'au sol du bas : on ne peut ni passer sous les marches ni y entrer par le côté.
-    static void AddRamp(Transform colliders, Vector3 foot, Vector3 head, float width)
+    static void AddRamp(Transform colliders, Vector3 foot, Vector3 head, float width, string meshName = "Rampe")
     {
         Vector3 along = head - foot;
         along.y = 0f;
@@ -2974,7 +2906,7 @@ public static partial class WorldBuilder
             foot - side, foot + side, footTop - side, footTop + side,
             headBase - side, headBase + side, head - side, head + side,
         };
-        var mesh = new Mesh { name = "Rampe", vertices = vertices };
+        var mesh = new Mesh { name = meshName, vertices = vertices };
         mesh.triangles = new[]
         {
             0, 1, 3, 0, 3, 2,   // pied
@@ -3047,6 +2979,11 @@ public static partial class WorldBuilder
         var ceilingRooms = new List<(Room room, float minX, float maxX, float minZ, float maxZ, Vector3 center, float statueReach)>();
         var pieceSpots = new List<Vector3>();
         placedColumns.Clear();
+        greyBlocks.Clear();
+        giantPieces.Clear();
+        heldEyes = new List<(Transform, Vector3, Vector3, float)>();
+        // Néons de l'Échiquier choisis d'avance : le décor se tient à distance (WorldBuilder.Neon).
+        var corridorNeons = PlanNeons(m, new System.Random(rnd.Next()));
         // Faisceaux des Lasers posés : aucun monticule à leur portée de déclenchement (filtré à la fin).
         var lasers = new List<(Vector3 a, Vector3 b)>();
 
@@ -3110,7 +3047,9 @@ public static partial class WorldBuilder
                 }
 
                 // Éclairage : salles, et quelques néons dans les couloirs.
-                if (room == null && rnd.NextDouble() < 0.18) { if (m.TerrainAt(i, j) == TerrainKind.Chateau) AddChandelier(props, c + lampShift + Vector3.up * ceil, 6.5f, 1.1f, rnd, headroom: ceil - floor); else AddLamp(props, c + lampShift + Vector3.up * ceil, 6.5f, 1.1f, rnd); }
+                if (corridorNeons.Contains(new Vector2Int(i, j))) AddLamp(props, c + lampShift + Vector3.up * ceil, 6.5f, 1.1f, rnd);
+                else if (room == null && m.TerrainAt(i, j) == TerrainKind.Chateau && rnd.NextDouble() < CorridorLampChance)
+                    AddChandelier(props, c + lampShift + Vector3.up * ceil, 6.5f, 1.1f, rnd, headroom: ceil - floor);
 
                 // Yeux dans les murs, le sol et le plafond.
                 if (rnd.NextDouble() < 0.28)
@@ -3144,7 +3083,7 @@ public static partial class WorldBuilder
                         Vector3 along = new Vector3(DJ[dir], 0, DI[dir]);
                         Vector3 p = c - n * (Cell * 0.5f - Wall * 0.5f) + along * Rand(rnd, -1.2f, 1.2f)
                             + Vector3.up * Rand(rnd, floor + 1.2f, Mathf.Max(floor + 1.3f, Mathf.Min(ceil - 1f, floor + 3f)));
-                        DogHeads.Spawn(props, p, n, size, rnd, false);
+                        if (!NearNeon(p, p, size * 0.5f)) DogHeads.Spawn(props, p, n, size, rnd, false);
                     }
                     else
                     {
@@ -3161,27 +3100,12 @@ public static partial class WorldBuilder
             TerrainKind roomTerrain = m.TerrainAt(room.cells[0].x, room.cells[0].y);
             if (roomTerrain == TerrainKind.Blockhaus) continue;
             yield return null;
-            Vector3 center = Vector3.zero;
-            foreach (var c in room.cells) center += m.Center(c.x, c.y);
-            center /= room.cells.Count;
+            Vector3 center = RoomLampCenter(m, room);
             float height = Mathf.Min(16f, room.ceil - room.floor + room.pitDepth);
             if (room.unique >= 0)
             {
                 BuildUniqueRoom(m, room, props, rnd, pieceSpots);
                 continue;
-            }
-            // V0.7.18 : salle en L : le centre pris dans la cellule de la salle la plus proche.
-            if (room.cells.Count != room.rect.width * room.rect.height)
-            {
-                Vector3 best = center;
-                float bestD = float.MaxValue;
-                foreach (var c in room.cells)
-                {
-                    Vector3 p = m.Center(c.x, c.y);
-                    float d = Flat(p - center);
-                    if (d < bestD) { bestD = d; best = p; }
-                }
-                center = best;
             }
             // V0.7.11 (11.3) : au Château, des lustres à la place des néons. V0.7.18 : dans les grandes salles (salles sur schéma,
             // jusqu'à 30 m), un lustre toutes les trois cellules.
@@ -3223,28 +3147,37 @@ public static partial class WorldBuilder
                     // Les éléments de la Zone 1 restent présents, sur le pourtour libre.
                     for (int k = 0; k < 2 + room.cells.Count / 3; k++)
                     {
-                        Vector3 p = RandomInside(room.floor);
-                        if (InBlocks(m, p, 1.5f) || m.airLines.Exists(r => r.Contains(new Vector2(p.x, p.z)))) continue;
-                        if (rnd.NextDouble() < 0.5) AddColumn(props, p, Rand(rnd, 0.35f, 0.6f), room.ceil - room.floor, rnd);
-                        else AddBigSphere(props, p, Rand(rnd, 0.6f, 1.2f), room.floor, room.ceil, rnd);
+                        for (int attempt = 0; attempt < NeonAttempts; attempt++)
+                        {
+                            Vector3 p = RandomInside(room.floor);
+                            if (InBlocks(m, p, 1.5f) || m.airLines.Exists(r => r.Contains(new Vector2(p.x, p.z)))) break;
+                            if (rnd.NextDouble() < 0.5 ? AddColumn(props, p, Rand(rnd, 0.35f, 0.6f), room.ceil - room.floor, rnd)
+                                : AddBigSphere(props, p, Rand(rnd, 0.6f, 1.2f), room.floor, room.ceil, rnd)) break;
+                        }
                     }
                     break;
                 case RoomStyle.Columns:
                     for (int k = 0; k < room.cells.Count; k++)
                     {
-                        Vector3 p = RandomInside(room.floor);
-                        // Une colonne monte jusqu'au plafond : elle couperait un tube aérien.
-                        if (m.airLines.Exists(r => r.Contains(new Vector2(p.x, p.z))) || NearStatue(p)) continue;
-                        AddColumn(props, p, Rand(rnd, 0.35f, 0.6f), room.ceil - room.floor, rnd);
+                        for (int attempt = 0; attempt < NeonAttempts; attempt++)
+                        {
+                            Vector3 p = RandomInside(room.floor);
+                            // Une colonne monte jusqu'au plafond : elle couperait un tube aérien.
+                            if (m.airLines.Exists(r => r.Contains(new Vector2(p.x, p.z))) || NearStatue(p)) break;
+                            if (AddColumn(props, p, Rand(rnd, 0.35f, 0.6f), room.ceil - room.floor, rnd)) break;
+                        }
                     }
                     break;
                 case RoomStyle.Spheres:
                     for (int k = 0; k < 2 + room.cells.Count / 2; k++)
                     {
-                        Vector3 p = RandomInside(room.floor);
-                        float radius = Rand(rnd, 0.6f, Mathf.Min(1.8f, (room.ceil - room.floor) * 0.25f));
-                        if (m.airLines.Exists(r => r.Contains(new Vector2(p.x, p.z))) || NearStatue(p)) continue;
-                        AddBigSphere(props, p, radius, room.floor, room.ceil, rnd);
+                        for (int attempt = 0; attempt < NeonAttempts; attempt++)
+                        {
+                            Vector3 p = RandomInside(room.floor);
+                            float radius = Rand(rnd, 0.6f, Mathf.Min(1.8f, (room.ceil - room.floor) * 0.25f));
+                            if (m.airLines.Exists(r => r.Contains(new Vector2(p.x, p.z))) || NearStatue(p)) break;
+                            if (AddBigSphere(props, p, radius, room.floor, room.ceil, rnd)) break;
+                        }
                     }
                     break;
                 case RoomStyle.Chaotic:
@@ -3259,7 +3192,8 @@ public static partial class WorldBuilder
                         Vector3 p = m.Center(c.x, c.y) + new Vector3(Rand(rnd, -1.3f, 1.3f), room.floor, Rand(rnd, -1.3f, 1.3f));
                         if (OnSteps(p, room.ceil) || NearStatue(p)) continue;
                         if (rnd.NextDouble() >= 0.6) AddEye(props, p + Vector3.down * 0.2f, Vector3.up, Rand(rnd, 0.9f, 1.4f));
-                        else if (!m.airLines.Exists(r => r.Contains(new Vector2(p.x, p.z)))) AddBlock(props, p, room.floor, room.ceil, rnd);
+                        else if (!m.airLines.Exists(r => r.Contains(new Vector2(p.x, p.z))))
+                            for (int attempt = 0; attempt < NeonAttempts && !AddBlock(props, p, room.floor, room.ceil, rnd); attempt++) { }
                     }
                     break;
             }
@@ -3281,7 +3215,7 @@ public static partial class WorldBuilder
                     for (int k = 0; k < count; k++)
                     {
                         Vector3 p = RandomInside(room.floor);
-                        if (NearStatue(p)) continue;
+                        if (NearStatue(p) || NearNeon(p, p + Vector3.up * 1.8f, 0.7f)) continue;
                         AddChessPiece(props, Pick(rnd, ChessPieces), p, rnd);
                         pieceSpots.Add(p);
                     }
@@ -3315,6 +3249,9 @@ public static partial class WorldBuilder
             yield return null;
             Physics.SyncTransforms();
             int placed = 0;
+            // Tirage à part, refait après chaque pièce posée (hors Jetons Noirs).
+            var giantRnd = new System.Random(rnd.Next());
+            bool giant = IsGiant(m, giantRnd);
             int wanted = m.structure != null ? GameRules.ChessPiecesWithStructure : GameRules.ChessPiecesPerZone;
             for (int attempt = 0; attempt < wanted * 15 && placed < wanted; attempt++)
             {
@@ -3332,10 +3269,21 @@ public static partial class WorldBuilder
                     scale = rnd.NextDouble() < ChessBigChance ? Mathf.Pow(Rand(rnd, 1.5f, 2.5f), 1f / 3f) : 1f;
                     hanging = rnd.NextDouble() < ChessCeilingChance;
                 }
+                if (giant && !jeton)
+                {
+                    giant = false;
+                    if (TryGiantPiece(m, props, chessRooms, model, white, hanging, giantRnd, spots))
+                    {
+                        placed++;
+                        giant = IsGiant(m, giantRnd);
+                        continue;
+                    }
+                }
                 if (!ChessSpot(m, cr.room, p, scale, hanging, out Vector3 at)) continue;
                 var piece = AddChessPiece(props, model, at, rnd, scale, hanging, white);
                 if (piece == null) continue;
                 if (jeton) MakeJeton(m, piece, model);
+                else giant = IsGiant(m, giantRnd);
                 if (!hanging) pieceSpots.Add(at);
                 placed++;
                 Physics.SyncTransforms();
@@ -3348,8 +3296,12 @@ public static partial class WorldBuilder
             yield return null;
             Physics.SyncTransforms();
             var ceilRnd = new System.Random(rnd.Next());
+            // Pièces géantes à poser : un tirage par pièce ; une salle trop basse les laisse à la suivante.
+            var giantRnd = new System.Random(ceilRnd.Next());
+            int giants = 0;
             foreach (var cr in ceilingRooms)
             {
+                bool tried = false;
                 int wanted = Mathf.Clamp(cr.room.cells.Count / CeilingPieceCells, 1, CeilingPiecesMax), placed = 0;
                 for (int attempt = 0; attempt < wanted * 10 && placed < wanted; attempt++)
                 {
@@ -3357,13 +3309,29 @@ public static partial class WorldBuilder
                     if (cr.statueReach > 0f && Flat(p - cr.center) < cr.statueReach) continue;
                     string model = Pick(ceilRnd, ChessPieces);
                     float scale = ceilRnd.NextDouble() < ChessBigChance ? Mathf.Pow(Rand(ceilRnd, 1.5f, 2.5f), 1f / 3f) : 1f;
+                    if (giants > 0 && !tried)
+                    {
+                        tried = true;
+                        var here = new List<(Room, float, float, float, float, Vector3, float)> { cr };
+                        if (TryGiantPiece(m, props, here, model, ceilRnd.NextDouble() < 0.5, true, giantRnd, spots))
+                        {
+                            placed++;
+                            giants--;
+                            if (IsGiant(m, giantRnd)) giants++;
+                            continue;
+                        }
+                    }
                     if (!ChessSpot(m, cr.room, p, scale, true, out Vector3 at)) continue;
                     if (AddChessPiece(props, model, at, ceilRnd, scale, true) == null) continue;
                     placed++;
+                    if (IsGiant(m, giantRnd)) giants++;
                     Physics.SyncTransforms();
                 }
             }
         }
+
+        neonSpots.Clear();
+        ReleaseEyes();
 
         // Aucun monticule sous une pièce d'échecs.
         spots.RemoveAll(s => pieceSpots.Exists(q => Flat(s - q) < 1.1f && Mathf.Abs(s.y - q.y) < 1.5f));
@@ -3450,6 +3418,7 @@ public static partial class WorldBuilder
         Vector3 along = new Vector3(DJ[dir], 0f, DI[dir]);
         var size = new Vector3(Rand(rnd, 0.9f, 1.3f), Rand(rnd, 0.65f, 0.8f), Rand(rnd, 0.9f, 1.3f));
         Vector3 p = cellCenter + n * (Cell * 0.5f - Wall * 0.5f - 0.7f) + along * Rand(rnd, -1.4f, 1.4f) + Vector3.up * (size.y * 0.5f);
+        if (NearNeon(p, p + Vector3.up * (size.y * 0.5f), size.x * 0.7f)) return;
         var crate = GameArt.Prim(PrimitiveType.Cube, parent, p, size, GameArt.Lit("Crate", new Color(0.32f, 0.27f, 0.22f), GameArt.Noise("wood", 128, 0.7f, 0.25f, 3), 0.1f), true);
         crate.name = "Caisse";
         crate.transform.localRotation = Quaternion.Euler(0f, Rand(rnd, -12f, 12f), 0f);
@@ -3504,7 +3473,7 @@ public static partial class WorldBuilder
             {
                 Vector3 p = SubCenter(m, room, roomy[rnd.Next(roomy.Count)]);
                 double kind = rnd.NextDouble();
-                if (kind < 0.4) AddBlock(parent, p, level, room.ceil, rnd);
+                if (kind < 0.4) for (int attempt = 0; attempt < NeonAttempts && !AddBlock(parent, p, level, room.ceil, rnd); attempt++) { }
                 else if (kind < 0.7 && !m.airLines.Exists(r => r.Contains(new Vector2(p.x, p.z)))) AddColumn(parent, p, Rand(rnd, 0.3f, 0.5f), room.ceil - level, rnd);
                 else
                 {
@@ -3515,7 +3484,7 @@ public static partial class WorldBuilder
                     plat.name = "Plateforme";
                     plat.transform.localRotation = Quaternion.Euler(0f, Rand(rnd, -35f, 35f), 0f);
                     float hgt = top - size.y - level;
-                    GameArt.Prim(PrimitiveType.Cube, parent, new Vector3(p.x, level + hgt * 0.5f, p.z), new Vector3(0.35f, hgt, 0.35f), GameArt.Concrete, true).name = "Pilier";
+                    AddPillar(parent, new Vector3(p.x, level, p.z), hgt);
                     spots.Add(new Vector3(p.x, top, p.z));
                 }
             }
@@ -3641,13 +3610,47 @@ public static partial class WorldBuilder
         var go = new GameObject("Lampe");
         go.transform.SetParent(parent, false);
         go.transform.localPosition = ceilingPos + Vector3.down * 0.05f;
-        var bulb = GameArt.Prim(PrimitiveType.Cube, go.transform, Vector3.zero, new Vector3(0.9f, 0.05f, 0.25f), GameArt.Unlit("Neon", new Color(0.7f, 0.7f, 0.66f)));
+        var bulb = GameArt.Prim(PrimitiveType.Cube, go.transform, Vector3.zero, new Vector3(0.9f, 0.05f, 0.25f), GameArt.Unlit("Neon", new Color(1f, 1f, 0.97f)));
+        var glows = NeonGlows(go.transform, Quaternion.identity, 0.9f, 0.25f, 0.05f - CeilingDrop, true, GameArt.NeonGlow);
         var l = AddLight(go.transform, Vector3.down * 0.4f, new Color(0.85f, 0.87f, 0.9f), intensity, range);
-        go.AddComponent<FlickerLight>().Init(l, bulb.GetComponent<Renderer>(), rnd.NextDouble() < 0.45);
+        go.AddComponent<FlickerLight>().Init(l, bulb.GetComponent<Renderer>(), rnd.NextDouble() < 0.45, glows);
     }
 
     // Très nombreux et purement visuels : construits sur les images suivantes, pour ne pas figer le jeu à la création d'une zone.
     static void AddEye(Transform parent, Vector3 pos, Vector3 normal, float size)
+    {
+        if (NearNeon(pos, pos, size * EyeReach)) return;
+        if (heldEyes != null) heldEyes.Add((parent, pos, normal, size));
+        else QueueEye(parent, pos, normal, size);
+    }
+
+    // Aucun œil dans un cube de béton gris (Bloc) : les yeux d'une zone attendent que tous ses cubes soient posés (heldEyes, null en
+    // dehors de Decorate), et ceux qui en touchent un ne sont pas construits.
+    static List<(Transform parent, Vector3 pos, Vector3 normal, float size)> heldEyes;
+    static readonly List<Transform> greyBlocks = new List<Transform>();
+
+    static void ReleaseEyes()
+    {
+        var eyes = heldEyes;
+        heldEyes = null;
+        foreach (var e in eyes)
+            if (e.parent != null && !InGreyBlock(e.parent.TransformPoint(e.pos), e.size * EyeReach)) QueueEye(e.parent, e.pos, e.normal, e.size);
+    }
+
+    // Une sphère (monde) touche-t-elle un cube gris, même penché ?
+    static bool InGreyBlock(Vector3 center, float radius)
+    {
+        foreach (Transform b in greyBlocks)
+        {
+            if (b == null) continue;
+            Vector3 p = b.InverseTransformPoint(center);
+            var nearest = new Vector3(Mathf.Clamp(p.x, -0.5f, 0.5f), Mathf.Clamp(p.y, -0.5f, 0.5f), Mathf.Clamp(p.z, -0.5f, 0.5f));
+            if ((b.TransformPoint(nearest) - center).sqrMagnitude < radius * radius) return true;
+        }
+        return false;
+    }
+
+    static void QueueEye(Transform parent, Vector3 pos, Vector3 normal, float size)
     {
         if (floorEyes != null && normal.y > 0.5f && parent != null) floorEyes.Add(parent.TransformPoint(pos));
         WorldStreamer.Enqueue(() =>
@@ -3669,7 +3672,8 @@ public static partial class WorldBuilder
         go.transform.localRotation = Quaternion.LookRotation(normal, Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up);
         go.transform.localScale = Vector3.one * size;
 
-        Mesh sphere = GameArt.LowSphere;
+        // Un mur n'a que 30 cm d'épaisseur : rien ne s'enfonce de plus de 16 cm (œil de 1,1 m).
+        Mesh sphere = GameArt.EyeShell;
         // Orbite sombre et paupières veinées autour du globe.
         var socket = GameArt.MeshObject("Orbite", go.transform, sphere, GameArt.Lit("EyeSocket", new Color(0.12f, 0.12f, 0.12f), GameArt.Noise("concrete", 128, 0.75f, 0.2f, 11), 0.1f));
         socket.transform.localScale = new Vector3(1.35f, 1.15f, 0.55f);
@@ -3678,15 +3682,18 @@ public static partial class WorldBuilder
         var ball = new GameObject("Globe").transform;
         ball.SetParent(go.transform, false);
         ball.localPosition = Vector3.forward * 0.05f;
-        GameArt.MeshObject("Blanc", ball, sphere, GameArt.Lit("EyeWhite", Color.white, GameArt.EyeSclera(), 0.85f));
+        // Le blanc (uni) ne tourne pas avec le regard : son dos aplati reste dans le mur.
+        var white = GameArt.MeshObject("Blanc", go.transform, sphere, GameArt.Lit("EyeWhite", Color.white, GameArt.EyeSclera(), 0.85f));
+        white.transform.localPosition = ball.localPosition;
         var iris = GameArt.MeshObject("Iris", ball, GameArt.TinySphere, GameArt.Lit("EyeIris", new Color(0.45f, 0.47f, 0.45f), GameArt.Noise("iris", 64, 0.6f, 0.4f, 21), 0.9f));
-        iris.transform.localPosition = new Vector3(0f, 0f, 0.4f);
-        iris.transform.localScale = new Vector3(0.5f, 0.5f, 0.22f);
+        // (Un peu en avant : en glissant sur le blanc, qui ne tourne pas, ils n'en laissent percer aucun sommet.)
+        iris.transform.localPosition = new Vector3(0f, 0f, 0.435f);
+        iris.transform.localScale = new Vector3(0.46f, 0.46f, 0.22f);
         var pupil = GameArt.MeshObject("Pupille", ball, GameArt.TinySphere, GameArt.Lit("EyePupil", new Color(0.01f, 0.01f, 0.01f), null, 0.95f));
-        pupil.transform.localPosition = new Vector3(0f, 0f, 0.47f);
+        pupil.transform.localPosition = new Vector3(0f, 0f, 0.505f);
         pupil.transform.localScale = new Vector3(0.24f, 0.24f, 0.1f);
 
-        var lid = GameArt.MeshObject("Paupiere", go.transform, GameArt.LowSphere, GameArt.Lit("EyeLid", new Color(0.2f, 0.19f, 0.19f), null, 0.1f));
+        var lid = GameArt.MeshObject("Paupiere", go.transform, sphere, GameArt.Lit("EyeLid", new Color(0.2f, 0.19f, 0.19f), null, 0.1f));
         lid.transform.localPosition = ball.localPosition;
         lid.SetActive(false);
 
@@ -3746,6 +3753,8 @@ public static partial class WorldBuilder
             at = new Vector3(p.x, floorY, p.z);
             if (Physics.CheckCapsule(at + Vector3.up * (radius + 0.05f), at + Vector3.up * (height - radius), radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
         }
+        if (NearNeon(hanging ? at + Vector3.down * height : at, hanging ? at : at + Vector3.up * height, 0.7f * scale)) return false;
+        if (NearGiant(at, ChessRadius * scale, hanging ? at.y - height : at.y, hanging ? at.y : at.y + height)) return false;
         // Rien de ce qu'on doit laisser libre aux alentours (escaliers, ponts, toboggans, tunnels).
         foreach (var col in Physics.OverlapSphere(new Vector3(p.x, floorY + 1f, p.z), 2.5f + radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
             if (ChessForbidden(col)) return false;
@@ -3802,14 +3811,17 @@ public static partial class WorldBuilder
     static readonly List<(Vector3 pos, float radius, float height)> placedColumns = new List<(Vector3, float, float)>();
     const float ColumnRing = 1.3f, ColumnGap = 0.15f;
 
-    static void AddColumn(Transform parent, Vector3 pos, float radius, float height, System.Random rnd)
+    // Faux : refusée, trop près d'un néon ou d'un câble.
+    static bool AddColumn(Transform parent, Vector3 pos, float radius, float height, System.Random rnd)
     {
+        if (NearNeon(pos, pos + Vector3.up * height, radius * ColumnRing) || NearCable(pos, radius * ColumnRing, pos.y, pos.y + height)) return false;
         foreach (var (p, r, h) in placedColumns)
-            if (p.y < pos.y + height && pos.y < p.y + h && Flat(p - pos) < (r + radius) * ColumnRing + ColumnGap) return;
+            if (p.y < pos.y + height && pos.y < p.y + h && Flat(p - pos) < (r + radius) * ColumnRing + ColumnGap) return true;
         placedColumns.Add((pos, radius, height));
         var go = new GameObject("Colonne");
         go.transform.SetParent(parent, false);
         go.transform.localPosition = pos;
+        chalkColumns.Add((go.transform, radius, height));
         bool dark = rnd.NextDouble() < 0.5;
         Material shaft = dark ? GameArt.Lit("ColumnBlack", new Color(0.05f, 0.05f, 0.05f), null, 0.85f) : GameArt.Lit("ColumnWhite", new Color(0.88f, 0.88f, 0.86f), null, 0.8f);
         Material ring = dark ? GameArt.Lit("ColumnWhite", new Color(0.88f, 0.88f, 0.86f), null, 0.8f) : GameArt.Lit("ColumnBlack", new Color(0.05f, 0.05f, 0.05f), null, 0.85f);
@@ -3818,6 +3830,7 @@ public static partial class WorldBuilder
         GameArt.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0f, height * 0.5f, 0f), new Vector3(radius * 2f, height * 0.5f - 0.01f, radius * 2f), shaft, true);
         GameArt.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0f, 0.15f, 0f), new Vector3(radius * 2.6f, 0.15f, radius * 2.6f), ring);
         GameArt.Prim(PrimitiveType.Cylinder, go.transform, new Vector3(0f, height - 0.15f, 0f), new Vector3(radius * 2.6f, 0.15f, radius * 2.6f), ring);
+        return true;
     }
 
     // Note 05 de la Direction Artistique (V0.4.7) : une sphère du terrain sans collision reçoit une matière fantomatique,
@@ -3838,20 +3851,39 @@ public static partial class WorldBuilder
         }
     }
 
+    // Les sphères fantomatiques de la zone, reconnues à leur matière : les traverser en arrache une volute de fumée (GhostSpheres).
+    // Avant la fusion du décor, qui coupe leur affichage.
+    static void RegisterGhostSpheres(Transform root)
+    {
+        Material black = GameArt.Translucent(true), white = GameArt.Translucent(false);
+        GhostSpheres ghosts = null;
+        foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            Material mat = r.sharedMaterial;
+            if (mat != black && mat != white) continue;
+            if (ghosts == null) ghosts = root.gameObject.AddComponent<GhostSpheres>();
+            ghosts.Add(r.transform, mat);
+        }
+    }
+
     // Grande sphère posée (à moitié enfoncée dans le sol) ou suspendue au plafond : fantomatique, noire ou blanche, sans
     // collision (on la traverse, et les Balises se voient à travers).
-    static void AddBigSphere(Transform parent, Vector3 pos, float radius, float floor, float ceil, System.Random rnd)
+    // Faux : refusée, trop près d'un néon.
+    static bool AddBigSphere(Transform parent, Vector3 pos, float radius, float floor, float ceil, System.Random rnd)
     {
         Material mat = GameArt.Translucent(rnd.NextDouble() < 0.5);
         bool hanging = ceil - floor > 5f && rnd.NextDouble() < 0.5;
         float y = hanging ? Rand(rnd, floor + 2.6f + radius, ceil - radius - 0.3f) : floor + radius * Rand(rnd, 0.3f, 0.9f);
-        var sphere = GameArt.Prim(PrimitiveType.Sphere, parent, new Vector3(pos.x, y, pos.z), Vector3.one * radius * 2f, mat);
+        var middle = new Vector3(pos.x, y, pos.z);
+        if (NearNeon(middle, middle, radius) || hanging && NearNeon(middle, new Vector3(pos.x, ceil, pos.z), 0.02f)) return false;
+        var sphere = GameArt.Prim(PrimitiveType.Sphere, parent, middle, Vector3.one * radius * 2f, mat);
         sphere.name = "Sphere";
         if (hanging)
         {
             float cable = ceil - (y + radius);
             GameArt.Prim(PrimitiveType.Cylinder, parent, new Vector3(pos.x, y + radius + cable * 0.5f, pos.z), new Vector3(0.04f, cable * 0.5f, 0.04f), GameArt.Metal);
         }
+        return true;
     }
 
     // Plus haut terrain atteignable par un escalier : sommets des plateformes des architectures évolutives et planchers des
@@ -3918,7 +3950,7 @@ public static partial class WorldBuilder
             if (rnd.NextDouble() < 0.5)
             {
                 float hgt = top - size.y - room.floor;
-                if (hgt > 0.1f) GameArt.Prim(PrimitiveType.Cube, parent, new Vector3(p.x, room.floor + hgt * 0.5f, p.z), new Vector3(0.35f, hgt, 0.35f), pillar, true).name = "Pilier";
+                if (hgt > 0.1f) AddPillar(parent, new Vector3(p.x, room.floor, p.z), hgt);
             }
 
             // Prochaine plateforme : un saut plus loin, en restant dans la salle.
@@ -3936,26 +3968,31 @@ public static partial class WorldBuilder
         // V0.7.11 (17.3) : le sommet, atteint en sautant, compte parmi les endroits où peut gésir le cadavre de la Zone 3.
         m.perches.Add((new Vector3(p.x, top, p.z), lastYaw, lastSize));
         // Quelques blocs renversés au sol.
-        for (int k = 0; k < 2; k++)
+        for (int k = 0, attempt = 0; k < 2 && attempt < 2 * NeonAttempts; attempt++)
         {
             var size = new Vector3(Rand(rnd, 0.8f, 1.6f), Rand(rnd, 0.6f, 1.4f), Rand(rnd, 0.8f, 1.6f));
-            var block = GameArt.Prim(PrimitiveType.Cube, parent, new Vector3(Rand(rnd, minX, maxX), room.floor + size.y * 0.4f, Rand(rnd, minZ, maxZ)), size, pillar, true);
+            var at = new Vector3(Rand(rnd, minX, maxX), room.floor + size.y * 0.4f, Rand(rnd, minZ, maxZ));
+            float around = size.magnitude * 0.5f;
+            if (NearNeon(at, at, around) || NearCable(at, around, at.y - around, at.y + around)) continue;
+            k++;
+            var block = GameArt.Prim(PrimitiveType.Cube, parent, at, size, pillar, true);
             block.name = "Bloc";
             block.transform.localRotation = Quaternion.Euler(Rand(rnd, -25f, 25f), Rand(rnd, 0f, 360f), Rand(rnd, -25f, 25f));
+            greyBlocks.Add(block.transform);
         }
     }
 
     // ================= Architectures évolutives (chapitre 10.3, V0.6.3) =================
     // Interprétation des quatre schémas du GDD. Plateformes pleines jusqu'au sol, chacune avec son escalier : elles font partie
-    // du bâti, les créatures y montent (la grille des entités ne connaît qu'un sol par point). Passerelles et îlots, qui
+    // du bâti, les créatures y montent (la grille des entités ne connaît qu'un sol par point). Les passerelles, qui
     // passent au-dessus du sol, restent du décor solide, réservés aux joueurs. Un pourtour de 3 m reste libre : aucune entrée
     // de la salle n'est jamais bouchée.
 
     const float TemplateChance = 0.5f, TemplateMinCeil = 6f, TemplateMargin = 3f, LevelLow = 1.6f, LevelHigh = 3f;
-    const float StairWidth = 2.4f, StarRadius = 3.2f, IslandRadius = 0.9f, IslandSpacing = 2.1f, IslandDepth = 0.5f;
+    const float StairWidth = 2.4f, StarRadius = 3.2f;
     const float BridgeWidth = 1.6f, BridgeDepth = 0.6f;
     const int PrismSides = 24;
-    const float StatueChance = 0.5f, StatueMinHeight = 4f, StatueMaxHeight = 16f, StatueHeadroom = 2f, StatueFootprint = 0.36f, StatueAisle = 5f;
+    const float StatueChance = 0.5f, StatueMinHeight = 4f, StatueMaxHeight = 16f, StatueHeadroom = 2.1f, StatueFootprint = 0.36f, StatueAisle = 5f;
 
     internal class Star { public Vector3 pos; public Room room; public bool used; }
 
@@ -3972,13 +4009,13 @@ public static partial class WorldBuilder
         new[] { P(0.28f, 0.28f, 0.16f, 0.16f, LevelLow), P(0.72f, 0.28f, 0.16f, 0.16f, LevelHigh, true), P(0.28f, 0.72f, 0.16f, 0.16f, LevelHigh), P(0.72f, 0.72f, 0.16f, 0.16f, LevelLow, true, true) },
     };
 
-    // Plateformes reliées : passerelle, ou suite d'îlots à franchir en sautant (les pointillés bleus du GDD).
-    static readonly (int a, int b, bool jump)[][] TemplateLinks =
+    // Plateformes reliées par une passerelle (plus d'îlots ronds flottants : chaque plateforme a son escalier).
+    static readonly (int a, int b)[][] TemplateLinks =
     {
-        new[] { (0, 1, true) },
-        new[] { (0, 1, false), (1, 2, false) },
-        new[] { (1, 2, false), (0, 1, true) },
-        new[] { (1, 2, false) },
+        new (int a, int b)[0],
+        new[] { (0, 1), (1, 2) },
+        new[] { (1, 2) },
+        new[] { (1, 2) },
     };
 
     class BuiltPlatform { public Vector3 center; public float reach, level; }
@@ -4054,9 +4091,11 @@ public static partial class WorldBuilder
             {
                 Rect area = InnerRect(m, room);
                 pos = new Vector3(area.center.x, room.floor + BellAbovePlatform + 0.6f, area.center.y);
+                // Le néon de la salle est au milieu de son plafond : la chaîne pend à plus de 2 m de lui.
+                if (!BellBesideNeon(m, room, area, ref pos)) continue;
             }
             float chain = room.ceil - CeilingDrop - (pos.y + GameRules.BellHeight);
-            if (chain < BellMinChain) continue;
+            if (chain < BellMinChain || NearGiant(pos, 0.5f, pos.y, room.ceil)) continue;
             refs.bellSpots.Add((pos, chain));
         }
     }
@@ -4315,15 +4354,14 @@ public static partial class WorldBuilder
             if (star) m.stars.Add(new Star { pos = new Vector3(cx, p.level, cz), room = room });
         }
 
-        foreach (var (ia, ib, jump) in TemplateLinks[index])
+        foreach (var (ia, ib) in TemplateLinks[index])
         {
             BuiltPlatform a = built[ia], c = built[ib];
             if (a == null || c == null || !Mathf.Approximately(a.level, c.level)) continue;
             Vector3 along = c.center - a.center;
             float distance = along.magnitude;
             along /= distance;
-            if (jump) AddIslands(mb, props, a, c, along, distance);
-            else AddBridge(props, a, c, along, distance);
+            AddBridge(props, a, c, along, distance);
         }
 
         if (!mb.IsEmpty) GameArt.MeshObject("Architecture", props, mb.Build("Architecture"), GameArt.CheckerFloor);
@@ -4339,20 +4377,6 @@ public static partial class WorldBuilder
         bridge.transform.localRotation = Quaternion.LookRotation(along);
     }
 
-    // Îlots ronds entre deux plateformes, à franchir en sautant.
-    static void AddIslands(MeshBuilder mb, Transform props, BuiltPlatform a, BuiltPlatform c, Vector3 along, float distance)
-    {
-        float gap = distance - a.reach - c.reach;
-        // Entre deux îlots, au moins 2,1 m de centre à centre : ils ne se chevauchent jamais (diamètre 1,8 m).
-        int count = Mathf.Max(1, Mathf.FloorToInt(gap / IslandSpacing) - 1);
-        for (int k = 1; k <= count; k++)
-        {
-            Vector3 p = a.center + along * (a.reach + gap * k / (count + 1f));
-            AddPrism(mb, p, IslandRadius, a.level, a.level - IslandDepth);
-            AddPrismCollider(props, p, IslandRadius, a.level, a.level - IslandDepth);
-        }
-    }
-
     static void AddPrism(MeshBuilder mb, Vector3 center, float radius, float top, float bottom)
     {
         const float texScale = 0.5f;
@@ -4365,12 +4389,6 @@ public static partial class WorldBuilder
             Vector3 t0 = b0 + Vector3.up * (top - bottom), t1 = b1 + Vector3.up * (top - bottom);
             float u0 = a0 * radius * texScale, u1 = a1 * radius * texScale;
             mb.Quad(b0, b1, t1, t0, (d0 + d1).normalized, new Vector2(u0, bottom * texScale), new Vector2(u1, bottom * texScale), new Vector2(u1, top * texScale), new Vector2(u0, top * texScale));
-            // Dessous fermé pour les îlots, qu'on voit depuis le sol.
-            if (bottom > 0f)
-            {
-                Vector3 below = new Vector3(center.x, bottom, center.z);
-                mb.WorldQuad(below, b0, b1, b1, Vector3.down, texScale);
-            }
         }
     }
 
@@ -4432,7 +4450,7 @@ public static partial class WorldBuilder
     // ================= Très hautes salles (Note 01 du chapitre 10.3, V0.6.4) =================
     // Galerie qui monte le long des murs : plateformes fines de 1 m d'épaisseur calées dans les coins (rectangulaires, arrondies
     // ou polygonales), reliées par un escalier suspendu suivi d'un pont. Le premier escalier part du sol, contre un mur plein.
-    // On passe dessous partout. Comme les passerelles et les îlots, elle reste réservée aux joueurs.
+    // On passe dessous partout. Comme les passerelles, elle reste réservée aux joueurs.
 
     const float TallRoom = 11f, VeryTallRoom = 21f, ThinPlatformLevel = 5f, ThinPlatformDepth = 1f;
     const float GalleryRise = 0.25f, GalleryWidth = 1.6f, GalleryTopRoom = 5f, GalleryTopVeryTall = 10f;
@@ -5454,11 +5472,27 @@ public static partial class WorldBuilder
         go.GetComponent<MeshRenderer>().reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
     }
 
-    static void AddBlock(Transform parent, Vector3 pos, float floor, float ceil, System.Random rnd)
+    // Pilier de béton gris sous une plateforme (sur un câble : pas de pilier, la plateforme flotte).
+    static void AddPillar(Transform parent, Vector3 foot, float height)
+    {
+        if (NearCable(foot, 0.25f, foot.y, foot.y + height)) return;
+        var go = GameArt.Prim(PrimitiveType.Cube, parent, foot + Vector3.up * (height * 0.5f), new Vector3(0.35f, height, 0.35f), GameArt.Concrete, true);
+        go.name = "Pilier";
+        greyBlocks.Add(go.transform);
+    }
+
+    // Faux : refusé, trop près d'un néon ou d'un câble.
+    static bool AddBlock(Transform parent, Vector3 pos, float floor, float ceil, System.Random rnd)
     {
         var size = new Vector3(Rand(rnd, 0.8f, 1.8f), Rand(rnd, 0.5f, 1.6f), Rand(rnd, 0.8f, 1.8f));
         bool hanging = rnd.NextDouble() < 0.4;
         Vector3 p = new Vector3(pos.x, hanging ? ceil - size.y * 0.5f : floor + size.y * 0.5f, pos.z);
-        GameArt.Prim(PrimitiveType.Cube, parent, p, size, GameArt.Concrete, true).name = "Bloc";
+        Vector3 tall = Vector3.up * (size.y * 0.5f);
+        float around = new Vector2(size.x, size.z).magnitude * 0.5f;
+        if (NearNeon(p - tall, p + tall, around) || NearCable(p, around, p.y - tall.y, p.y + tall.y)) return false;
+        var block = GameArt.Prim(PrimitiveType.Cube, parent, p, size, GameArt.Concrete, true);
+        block.name = "Bloc";
+        greyBlocks.Add(block.transform);
+        return true;
     }
 }

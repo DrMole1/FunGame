@@ -40,6 +40,9 @@ public static partial class WorldBuilder
                 m.structure[i, j] = Terrains.InTemplate(template, Terrains.ParcelCol(i), Terrains.ParcelRow(j)) && !m.Reserved(i, j)
                     && Mathf.Abs(i - m.start.x) + Mathf.Abs(j - m.start.y) > 2;
 
+        // Ravins sans fin : ceux qui buteraient au nord tournent vers l'est ou l'ouest.
+        var around = TurnRavines(m, kind == TerrainKind.Blockhaus ? RavineCells : MoatCells);
+
         // Parties de l'Échiquier séparées par la structure (le Hub compte avec l'entrée).
         site.groupOf = new int[n, n];
         for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) site.groupOf[i, j] = -1;
@@ -83,6 +86,10 @@ public static partial class WorldBuilder
                     front.Enqueue(new Vector2Int(ni, nj));
                 }
         }
+        // Structure dans un angle nord : le bord nord compte comme l'Échiquier, le ravin la contourne.
+        foreach (int i in around)
+            for (int j = 0; j < n; j++)
+                if (m.structure[i, j]) site.dist[i, j] = Mathf.Min(site.dist[i, j], n - j);
         return site;
     }
 
@@ -226,6 +233,7 @@ public static partial class WorldBuilder
                 {
                     int ni = i + DI[d], nj = j + DJ[d];
                     if (m.InStructure(ni, nj)) continue;
+                    if (d < 2 && !m.InGrid(ni, nj) && m.openEdge.Contains(new Vector2Int(i, j))) continue;
                     // Au bord de la zone, une cellule vide a déjà son mur jusqu'en haut (BuildGeometry), si ses cellules vides montent
                     // jusqu'au plafond de la structure (sinon, on complète au-dessus : Château, V0.7.15).
                     if (!m.InGrid(ni, nj) && m.Void(i, j) && m.voidCeil >= height - 0.01f) continue;
@@ -239,7 +247,9 @@ public static partial class WorldBuilder
                     // briques qu'elle double (bande de 30 cm x 3 m qui scintillait au bord de la zone). Deux pans qui se suivent se
                     // recouvrent de 4 mm (même texture, calée sur le monde).
                     const float thin = Wall - 0.02f, length = Cell + Wall + 0.004f;
-                    kit.Box(c, d < 2 ? new Vector3(thin, height - from, length) : new Vector3(length, height - from, thin));
+                    Vector3 size = d < 2 ? new Vector3(thin, height - from, length) : new Vector3(length, height - from, thin);
+                    if (d < 2 && !m.InGrid(ni, nj) && m.bareEdge.Contains(new Vector2Int(i, j))) kit.Collider(c, size);
+                    else kit.Box(c, size);
                 }
             }
     }

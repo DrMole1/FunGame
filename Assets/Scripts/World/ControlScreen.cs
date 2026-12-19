@@ -31,7 +31,7 @@ public class ControlScreen : MonoBehaviour
     readonly Camera[] feedCams = new Camera[FeedCount];
     readonly RenderTexture[] feedTextures = new RenderTexture[FeedCount];
     readonly bool[] feedLive = new bool[FeedCount];
-    readonly List<Renderer> cable = new List<Renderer>();
+    Renderer cable;
     readonly List<ControlButton> glyphButtons = new List<ControlButton>(), arrowButtons = new List<ControlButton>();
 
     // V0.8.5 (14, Simple_Bouton) : position d'une flèche du tableau de bord (gauche ou droite), d'où part son son.
@@ -147,9 +147,11 @@ public class ControlScreen : MonoBehaviour
 
         // Câble : du bas de l'écran (côté est), le long du mur puis au sol jusqu'au promontoire.
         float cableX = ScreenSize.x * 0.5f - 0.3f, wallZ = south + 0.05f, pz = south + 2.5f, px = hw - 2.5f;
-        CableSegment(new Vector3(cableX, 0f, wallZ), new Vector3(cableX, ScreenY - ScreenSize.y * 0.5f, wallZ));
-        CableSegment(new Vector3(cableX, 0.02f, wallZ), new Vector3(px, 0.02f, wallZ));
-        CableSegment(new Vector3(px, 0.02f, wallZ), new Vector3(px, 0.02f, pz - pedestalRadius));
+        cable = WorldBuilder.RoundCable(transform, new List<Vector3>
+        {
+            new Vector3(cableX, ScreenY - ScreenSize.y * 0.5f, wallZ), new Vector3(cableX, 0.025f, wallZ),
+            new Vector3(px, 0.025f, wallZ), new Vector3(px, 0.025f, pz - pedestalRadius),
+        });
 
         // Tableau de bord devant l'écran : pupitre incliné, flèches aux extrémités, glyphes au milieu.
         var desk = new GameObject("TableauDeBord").transform;
@@ -193,19 +195,6 @@ public class ControlScreen : MonoBehaviour
         Apply(false, 0, false, 1);
     }
 
-    void CableSegment(Vector3 a, Vector3 b)
-    {
-        Vector3 d = b - a;
-        if (d.magnitude < 0.01f) return;
-        var seg = GameArt.Prim(PrimitiveType.Cube, transform, (a + b) * 0.5f, Vector3.one, Glyph.CableMaterial(false));
-        seg.name = "Cable";
-        seg.transform.localRotation = Quaternion.LookRotation(d.normalized, Mathf.Abs(d.normalized.y) > 0.9f ? Vector3.forward : Vector3.up);
-        seg.transform.localScale = new Vector3(0.04f, 0.04f, d.magnitude + 0.04f);
-        var r = seg.GetComponent<Renderer>();
-        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        cable.Add(r);
-    }
-
     // État affiché : allumé (Cloche sur le promontoire), caractères saisis, mot de passe juste, zone des caméras.
     public void Apply(bool on, int entered, bool open, int shownZone)
     {
@@ -218,7 +207,7 @@ public class ControlScreen : MonoBehaviour
         if (!changed && applied && feedsShown == (powered && unlocked)) return;
         applied = true;
 
-        foreach (var r in cable) if (r != null) r.sharedMaterial = Glyph.CableMaterial(powered);
+        if (cable != null) cable.sharedMaterial = Glyph.RoundCableMaterial(powered);
         if (bellIcon.mainTexture != null) bellIcon.color = powered ? IconLit : IconDim;
         bellGlow.intensity = powered ? GlowLit : GlowDim;
         foreach (var b in glyphButtons) b.SetLit(powered);

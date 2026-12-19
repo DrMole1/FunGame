@@ -115,14 +115,17 @@ public static partial class WorldBuilder
         float inset = Wall * 0.5f + 0.35f;
         // Néons : un par mur, collé au plafond tout le long du mur (une seule lampe chacun : à huit, les murs voisins recevaient plus de
         // lampes que le rendu n'en calcule au pixel, et l'éclairage se coupait net d'un bloc à l'autre).
+        // Les quatre tubes forment un carré fermé : 'span' va d'un angle à l'autre (axe des tubes).
         float span = (maxX - minX) - 2f * inset;
+        var strips = new FlickerLight[4];
         for (int side = 0; side < 4; side++)
         {
             bool alongX = side < 2;
             Vector3 p = alongX ? new Vector3((minX + maxX) * 0.5f, room.ceil, side == 0 ? minZ + inset : maxZ - inset)
                                : new Vector3(side == 2 ? minX + inset : maxX - inset, room.ceil, (minZ + maxZ) * 0.5f);
-            AddNeonStrip(props, p, span - 0.6f, alongX, rnd);
+            strips[side] = AddNeonStrip(props, p, span, alongX, side % 2 == 0 ? 1 : -1);
         }
+        FlickerLight.Link(strips);
 
         // Le damier de 12 x 12 cases dans la salle de 15 m : les cases du sol (1 m) sont bordées par les mètres entiers du monde ; la salle
         // en a 14 entières (un demi-mètre de part et d'autre, l'origine de la zone tombant sur un demi-mètre). Le schéma est décalé de 1
@@ -157,16 +160,25 @@ public static partial class WorldBuilder
         }
     }
 
-    // Néon en long, collé au plafond, sans grésillement (il ne clignote qu'à l'approche d'un Roi).
-    static void AddNeonStrip(Transform parent, Vector3 ceilingPos, float length, bool alongX, System.Random rnd)
+    // Un côté du carré de néons, collé au plafond, sans grésillement (il ne clignote qu'à l'approche d'un Roi, avec
+    // les trois autres). 'span' : d'un angle du
+    // carré à l'autre ; 'inward' : côté de la pièce (1 : vers +Z ou +X). Aux angles, les tubes se touchent sans se chevaucher : ceux le
+    // long de X occupent l'angle, les autres s'arrêtent contre eux.
+    const float StripWidth = 0.2f;
+
+    static FlickerLight AddNeonStrip(Transform parent, Vector3 ceilingPos, float span, bool alongX, int inward)
     {
+        float length = alongX ? span + StripWidth : span - StripWidth;
         var go = new GameObject("NeonSalleUnique");
         go.transform.SetParent(parent, false);
         go.transform.localPosition = ceilingPos + Vector3.down * 0.05f;
-        var bulb = GameArt.Prim(PrimitiveType.Cube, go.transform, Vector3.zero, alongX ? new Vector3(length, 0.05f, 0.2f) : new Vector3(0.2f, 0.05f, length),
-            GameArt.Unlit("Neon", new Color(0.7f, 0.7f, 0.66f)));
+        var bulb = GameArt.Prim(PrimitiveType.Cube, go.transform, Vector3.zero, alongX ? new Vector3(length, 0.05f, StripWidth) : new Vector3(StripWidth, 0.05f, length),
+            GameArt.Unlit("Neon", new Color(1f, 1f, 0.97f)));
+        var glows = NeonGlows(go.transform, alongX ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f), span + StripWidth, StripWidth, 0.05f - CeilingDrop, true, GameArt.NeonGlowStrip, inward);
         var l = AddLight(go.transform, Vector3.down * 0.4f, new Color(0.85f, 0.87f, 0.9f), 1.25f * LampDim, 11f * LampReach);
-        go.AddComponent<FlickerLight>().Init(l, bulb.GetComponent<Renderer>(), false);
+        var lamp = go.AddComponent<FlickerLight>();
+        lamp.Init(l, bulb.GetComponent<Renderer>(), false, glows);
+        return lamp;
     }
 
     // Tours, fous et dames : les pièces noires de ces modèles sont des Jetons Noirs (Zone 2 et suivantes).

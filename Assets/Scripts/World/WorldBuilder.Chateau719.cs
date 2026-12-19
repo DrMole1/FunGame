@@ -447,6 +447,7 @@ public static partial class WorldBuilder
     {
         var kit = new Kit(root, root, "Z" + m.zone + "_ToursKremlin");
         foreach (var t in plan.kremlin) Tower(t.p, KremlinBase(m, plan, t), t.radius, t.body, t.roofRadius, t.roofGrow);
+        foreach (var (t, baseY) in RavineEndTowers(m, plan)) Tower(t.p, baseY, t.radius, t.body, t.roofRadius, t.roofGrow);
         kit.Flush(RampartBrick);
 
         // Corps rond en briques (rayon 'radius', 'body' de haut) posé à 'baseY', toit de Kremlin de la largeur du corps ; 'roofRadius' :

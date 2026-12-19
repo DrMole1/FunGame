@@ -188,6 +188,7 @@ public partial class GameSession
         ClearRejoin();
         brokenCases.Clear();
         activatedGlyphs.Clear();
+        doorLogs.Clear();
         openedHubs.Clear();
         brokenBridges.Clear();
         itemZones = 2;
@@ -207,6 +208,29 @@ public partial class GameSession
         return true;
     }
 
+    // La porte attend aussi l'arrivée de la dernière impulsion (CablePulse).
+    bool DoorReady(WorldBuilder.ZoneRefs z)
+    {
+        if (!DoorOpen(z.doorNumber)) return false;
+        foreach (var g in z.neutralGlyphs) if (Time.time < g.PulseArrival) return false;
+        return true;
+    }
+
+    // Hôte : portes dont l'ouverture est à annoncer sur l'Écran des Logs.
+    readonly HashSet<int> doorLogs = new HashSet<int>();
+
+    // À chaque image, chez tous : portes dont la dernière impulsion vient d'arriver.
+    void OpenReadyDoors()
+    {
+        foreach (var z in zones)
+        {
+            if (z.door == null || z.door.IsOpen && !doorLogs.Contains(z.doorNumber) || !DoorReady(z)) continue;
+            if (!z.door.IsOpen) z.door.SetOpen(true, false);
+            if (doorLogs.Remove(z.doorNumber) && net.IsHost)
+                Log("Tous les glyphes de la Zone {0} sont actionnés : la porte du chapiteau s'ouvre !", z.doorNumber.ToString());
+        }
+    }
+
     // Zone accessible (V0.7.11) : la Zone 1, une zone dont le Hub (au sud) a ouvert sa porte.
     bool ZoneUnlocked(int zone) => zone == 1 || openedHubs.Contains(zone);
 
@@ -223,7 +247,10 @@ public partial class GameSession
     {
         foreach (var z in zones)
         {
-            foreach (var g in z.neutralGlyphs) g.SetState(brokenCases.Contains(g.Id), activatedGlyphs.Contains(g.Id), animate);
+            // Plusieurs glyphes d'un coup : commande (/open, /tp), pas d'impulsion, la porte s'ouvre tout de suite.
+            int fresh = 0;
+            foreach (var g in z.neutralGlyphs) if (!g.Activated && activatedGlyphs.Contains(g.Id)) fresh++;
+            foreach (var g in z.neutralGlyphs) g.SetState(brokenCases.Contains(g.Id), activatedGlyphs.Contains(g.Id), animate, fresh == 1);
             foreach (var b in z.bridges)
             {
                 bool wasBroken = b.Broken;
@@ -231,10 +258,10 @@ public partial class GameSession
                 // V0.7.14 (Note 08) : les entités passent sur les ponts ; plus sur un pont cassé.
                 if (b.Broken && !wasBroken && z.nav != null) z.nav.Cut(b.Covers);
             }
-            UpdateCastleDoors(z, animate);
+            UpdateLockedDoors(z, animate);
             if (z.door != null)
             {
-                bool open = DoorOpen(z.doorNumber);
+                bool open = DoorReady(z);
                 if (open != z.door.IsOpen || !animate) z.door.SetOpen(open, !animate);
             }
         }
@@ -611,7 +638,7 @@ public partial class GameSession
         // Le son du glyphe se joue alors en boucle chez tous les joueurs (hors manche : une fois, pour la zone).
         if (phase == Phase.Running) net.ToAll("GX|" + g.Type + "|" + g.Id + "|0");
         else net.ToAll("NP|" + g.Zone + "|" + g.Type);
-        if (DoorOpen(g.Zone)) Log("Tous les glyphes de la Zone {0} sont actionnés : la porte du chapiteau s'ouvre !", g.Zone.ToString());
+        if (DoorOpen(g.Zone)) doorLogs.Add(g.Zone);
 
         UpdateDoors(true);
         BroadcastState();

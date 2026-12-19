@@ -273,7 +273,7 @@ public static partial class WorldBuilder
         {
             Vector2 p = Pick(open);
             taken.Add(p);
-            AddBigSphere(props, PaintPoint(p.x, p.y, 0f), Rand(rnd, 0.9f, 1.4f), 0f, hr.ceil, rnd);
+            for (int attempt = 0; attempt < NeonAttempts && !AddBigSphere(props, PaintPoint(p.x, p.y, 0f), Rand(rnd, 0.9f, 1.4f), 0f, hr.ceil, rnd); attempt++) { }
         }
         var floorPieces = open.FindAll(p => taken.TrueForAll(q => Vector2.Distance(p, q) > 3f));
         if (floorPieces.Count > 0)

@@ -483,8 +483,6 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             builtSeed = seed;
             itemsRound = -1;
             rebuilt = true;
-            // EE2 (chapitre 15.1) : nouvelle partie, nouveau tirage (2 %), propre à ce joueur.
-            EasterEggs.RollNewGame();
         }
         // Nouvelle graine : écran de chargement le temps de générer les premières zones (chapitre 9.2) ; AdvanceZoneBuild s'en charge.
         if (rebuilt)
@@ -735,6 +733,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             UpdateHostGlyphs();
             SimulateEntities();
         }
+        if (inGame) OpenReadyDoors();
 
         UpdateEntities();
         UpdateAtmosphere();
@@ -840,9 +839,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     float outdoorBlend;
     const float OutdoorAmbientGain = 5f, OutdoorFogScale = 0.45f;
     // V0.7.23 (Note 08) : distance de vue (45 m, jusqu'à 80 m) ; brouillard (exponentiel au carré) à 99,5 % au bout de la vue.
-    // V0.8.8 (performances) : jusqu'à 60 m seulement (ravins, cours du Château) : au-delà, la caméra dessinait 2 à 3 fois plus d'objets
-    // pour presque rien de visible ; le brouillard s'épaissit juste assez pour rester opaque à 60 m.
-    const float BaseFar = 45f, MaxFar = 60f, FogOpaque = 2.3f;
+    // V0.8.8 (performances) : jusqu'à 50 m seulement (d'abord 60 m ; ravins, cours du Château) : au-delà, la caméra dessinait 2 à 3 fois plus d'objets
+    // pour presque rien de visible ; le brouillard s'épaissit juste assez pour rester opaque au bout de la vue.
+    const float BaseFar = 45f, MaxFar = 50f, FogOpaque = 2.3f;
 
     bool IsOutdoors(Vector3 p)
     {
@@ -884,7 +883,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, inHub ? HubFog : MazeFog * Mathf.Lerp(1f, OutdoorFogScale, outdoorBlend) / bright, k);
         // V0.7.23 (Note 08) : le brouillard doit être opaque au bout de la vue. Dehors (ravins, cours) ou avec une forte luminosité, il
         // laissait voir jusqu'à un quart des murs lumineux à 45 m : la vue s'arrêtait net sur une ligne droite. La caméra voit plus loin
-        // quand le brouillard est léger (jusqu'à 60 m depuis la V0.8.8), et au-delà le brouillard s'épaissit juste assez.
+        // quand le brouillard est léger (jusqu'à MaxFar), et au-delà le brouillard s'épaissit juste assez.
         if (cam != null)
         {
             float far = inHub ? BaseFar : Mathf.Clamp(FogOpaque / Mathf.Max(0.0001f, RenderSettings.fogDensity), BaseFar, MaxFar);
@@ -896,6 +895,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         playerLight.enabled = net.InGame && (!status.Dead || dying) && !WorldBuilder.IsInHub(player.transform.position) && !WorldBuilder.InHubZero(player.transform.position);
         float lamp = PlayerLightIntensity * bright * (WearingGlasses ? 1.35f : 1f);
         playerLight.intensity = dying ? lamp * (1f - Mathf.Clamp01(OrbitCamera.DeathView / OrbitCamera.DeathViewDuration)) : lamp;
+        ChalkLight.SetPlayer(playerLight);
 
         farFogAmount = Mathf.Lerp(farFogAmount, inHub ? 0f : 1f, k);
         RenderSettings.fogColor = FarFog * farFogAmount;

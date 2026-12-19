@@ -35,9 +35,12 @@ public static partial class WorldBuilder
     {
         mf = null;
         if (mr == null || mr.transform.childCount > 0) return false;
-        // V0.7.24 (Note 05) : jamais les câbles des glyphes et des leviers (non éclairés) : redécoupé, l'original était détruit, et
-        // le glyphe (ou le levier) qui le tenait ne pouvait plus le rendre blanc lumineux une fois actionné.
+        // V0.7.24 (Note 05) : jamais les câbles des glyphes (non éclairés) : redécoupé, l'original était détruit, et
+        // le glyphe qui le tenait ne pouvait plus le rendre blanc lumineux une fois actionné.
         if (mr.name == "Cable") return false;
+        // Ni les lueurs des néons (WorldBuilder.Neon) : non éclairées, et leurs morceaux perdraient les dimensions du tube (la lueur d'un
+        // long néon ne restait qu'en son milieu).
+        if (mr.name == "Lueur" || mr.name == "LueurMur") return false;
         mf = mr.GetComponent<MeshFilter>();
         // Maillages construits pendant la partie seulement (identifiant négatif), pas les modèles importés.
         if (mf == null || mf.sharedMesh == null || mf.sharedMesh.GetInstanceID() >= 0 || !mf.sharedMesh.isReadable || mf.sharedMesh.subMeshCount != 1) return false;
@@ -114,6 +117,8 @@ public static partial class WorldBuilder
         {
             // Étage : un sol (à la hauteur de son étage) compte avec lui, pas avec l'étage du dessous (5 cm de marge).
             int level = storey > 0f ? Mathf.FloorToInt((g.y - floor0 + 0.05f) / storey) : 0;
+            // Ravins sans fin : loin au-delà du bord de la zone, aucune lampe : un seul morceau sur toute la hauteur.
+            if (g.x < OriginX - LightChunk * 2f || g.x > OriginX + ZoneCells * Cell + LightChunk * 2f) level = int.MinValue;
             var key = (Mathf.FloorToInt(g.x / LightChunk), Mathf.FloorToInt(g.z / LightChunk), level);
             if (!parts.TryGetValue(key, out var part)) parts[key] = part = new Part();
             return part;

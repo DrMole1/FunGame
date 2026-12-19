@@ -80,14 +80,13 @@ public partial class GameSession
     Transform chainsRoot;
     bool hubTwoItemsPlaced, hubFourBagPlaced;
 
-    // V0.7.11 (11.3, 11.4) : leviers des remparts actionnés, portes à clé ouvertes (Blockhaus).
-    readonly HashSet<int> pulledLevers = new HashSet<int>(), unlockedDoors = new HashSet<int>();
+    // V0.7.11 (11.4) : portes à clé ouvertes (Blockhaus).
+    readonly HashSet<int> unlockedDoors = new HashSet<int>();
     // V0.7.19 (11.4) : pommeaux de douche ouverts (Blockhaus).
     readonly HashSet<int> showersOn = new HashSet<int>();
 
     void ClearNewItems()
     {
-        pulledLevers.Clear();
         unlockedDoors.Clear();
         showersOn.Clear();
         foreach (var sh in ShowerHead.All) if (sh != null) sh.SetOn(false);
@@ -123,7 +122,6 @@ public partial class GameSession
     void SendNewItemsSnapshot(string to)
     {
         foreach (var kv in collars) net.ToPeer(to, "CC|" + kv.Key + "|" + kv.Value);
-        foreach (int id in pulledLevers) net.ToPeer(to, "LO|" + id);
         foreach (int id in unlockedDoors) net.ToPeer(to, "DO|" + id);
         foreach (int id in showersOn) net.ToPeer(to, "SH|" + id + "|1");
         SendV725Snapshot(to);
@@ -767,13 +765,6 @@ public partial class GameSession
                 if (f[2] == "1") showersOn.Add(NetworkGame.I(f[1]));
                 else showersOn.Remove(NetworkGame.I(f[1]));
                 return true;
-            case "LV" when host && f.Length >= 2:
-                if (pulledLevers.Add(NetworkGame.I(f[1]))) net.ToAll("LO|" + f[1]);
-                return true;
-            case "LO" when f.Length >= 2:
-                pulledLevers.Add(NetworkGame.I(f[1]));
-                UpdateDoors(true);
-                return true;
             case "DU" when host && f.Length >= 2:
                 if (unlockedDoors.Add(NetworkGame.I(f[1]))) net.ToAll("DO|" + f[1]);
                 return true;
@@ -813,14 +804,7 @@ public partial class GameSession
         return false;
     }
 
-    // ---------- Leviers du Château, portes à clé des Blockhaus ----------
-
-    public void PullLever(CastleLever lever)
-    {
-        if (lever == null || lever.Pulled || status.Dead) return;
-        Gesture(PlayerGesture.Use);
-        net.ToHost("LV|" + lever.Id);
-    }
+    // ---------- Portes à clé des Blockhaus ----------
 
     // La Clé en main ouvre le cadenas et disparaît ; en godmod (hôte), un clic suffit, sans Clé.
     public void UnlockDoor(ApartmentDoor door)
@@ -834,17 +818,9 @@ public partial class GameSession
         net.ToHost("DU|" + door.Id);
     }
 
-    // Herses et portes selon les leviers actionnés et les cadenas ouverts (UpdateDoors).
-    void UpdateCastleDoors(WorldBuilder.ZoneRefs z, bool animate)
+    // Portes selon les cadenas ouverts (UpdateDoors).
+    void UpdateLockedDoors(WorldBuilder.ZoneRefs z, bool animate)
     {
-        foreach (var lever in z.levers)
-        {
-            if (lever == null) continue;
-            bool on = pulledLevers.Contains(lever.Id);
-            if (on != lever.Pulled) lever.SetPulled(on, animate);
-            if (z.leverGates.TryGetValue(lever.Id, out var gates))
-                foreach (var g in gates) if (g != null && g.IsOpen != on) g.SetOpen(on, !animate);
-        }
         foreach (var door in z.lockedDoors)
             if (door != null && door.Locked && unlockedDoors.Contains(door.Id)) door.Unlock(animate);
     }

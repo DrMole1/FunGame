@@ -86,6 +86,11 @@ public static class GameRules
     public const int ChessPiecesPerZone = 40;
     // V0.7.23 (11.2) : dans une zone qui contient une structure (Château ou Blockhaus), seulement 25.
     public const int ChessPiecesWithStructure = 25;
+    // Dans l'Échiquier, à partir de la Zone 3 : 5 % des pièces d'échecs décoratives (ni Jetons Noirs, ni salles uniques) ont un volume
+    // augmenté de 250 à 500 % (WorldBuilder.GiantChess).
+    public const double GiantChessChance = 0.05;
+    public const int GiantChessFirstZone = 3;
+    public const float GiantChessMinVolume = 2.5f, GiantChessMaxVolume = 5f;
     public const int UniqueRoomsWithStructure = 3, UniqueRoomsWithoutStructure = 6;
     public const float UniqueRoomHeight = 8f;
 
@@ -406,7 +411,7 @@ public static class GameRules
     // 4. Reflets : chaque capture est étalée sur plusieurs images (une face par image), une seule à la fois ; pas de capture dans
     //    une zone masquée.
     public static bool PerfMergeDecor = true, PerfPauseHiddenZones = true, PerfHiddenZoneLights = true, PerfProbeSlicing = true;
-    // V0.8.8 (performances : ravins, cours du Château et Blockhaus, où la vue passait de 45 à 80 m, désormais 60 m) :
+    // V0.8.8 (performances : ravins, cours du Château et Blockhaus, où la vue passait de 45 à 80 m, puis 60 m, désormais 50 m) :
     // 5. Petit décor (5 m au plus, décor fusionné compris) à plus de FarDecorRange de la caméra : plus dessiné (le brouillard le
     //    cachait déjà presque entièrement). Sa collision reste. WorldStreamer.
     // 6. Lampe allumée seulement si elle peut éclairer ce que voit la caméra : distance de vue + portée de la lampe (au lieu de 90 m
@@ -417,6 +422,9 @@ public static class GameRules
     // V0.8.10 (performances) : 8. Part des lampes du décor encore allumées après WorldBuilder.ThinLights qui perdent leur lumière
     // (l'ampoule reste allumée), les mieux relayées par une voisine d'abord (WorldBuilder.ThinLightShare). 0 : comme avant.
     public static float PerfThinLightShare = 0.15f;
+
+    // Traits de craie grise animés dans les angles de l'Échiquier (WorldBuilder.Chalk). false : comme avant.
+    public static bool ChalkLines = true;
 
     // ---------- Terrain (chapitre 9, V0.6.5) ----------
 
@@ -455,14 +463,16 @@ public static class GameRules
     public const int BothStructuresZones = 5;   // V0.8.3 : au moins 1 Château et 1 Blockhaus dans les 5 premières zones (avant : 6, puis 8)
     public const int StructureCrossings = 3;
     public const float CrossingSpacing = 30f;
+    // Ravins prolongés à l'est et à l'ouest de la zone, jusque dans le brouillard (WorldBuilder.EndlessRavines) ; false : comme avant,
+    // arrêtés par le mur du bord. Longueur en cellules de 5 m (65 m : plus loin que la vue, 50 m).
+    public static bool EndlessRavines = true;
+    public const int EndlessRavineCells = 13;
     // Chapitre 10.3 (V0.6.8) : renfoncements en biseau des couloirs, rambardes des très hautes salles, fenêtres brutalistes, statue.
     public const float BevelChance = 0.15f;
     public const float RailRoomHeight = 20f, RailStairMaxWidth = 6f, RailPlatformLevel = 10f, RailChance = 0.25f;
     public const float WindowRoomHeight = 30f, WindowMinLevel = 20f, LitWindowChance = 0.1f;
 
     // ---------- Scénarisation (chapitre 15, V0.6.14) ----------
-    // EE2 : à chaque nouvelle partie, 2 % de chance que le premier œil vu par le joueur se change en caméra (1,5 s).
-    public const float EyeCameraChance = 0.02f, EyeCameraDuration = 1.5f;
     // V0.7.32 (17.7) : zone du chien (Perso 9) et de la Carte Magnétique 2 ; caméra brouillée 2 secondes ; texte six fois plus grand que
     // "L.I.V." sur sa porte (trois fois dans le GDD, doublé ensuite).
     public const int SecretDogZone = 4;

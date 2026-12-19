@@ -62,6 +62,9 @@ public static class GameSetup
         CreateMaterial("EnergyBeam", "FunGame/EnergyBeam", null);
         CreateMaterial("Glow", "FunGame/Glow", null);
         CreateMaterial("Translucent", "FunGame/Translucent", null);
+        CreateMaterial("ChalkLine", "FunGame/ChalkLine", null);
+        CreateMaterial("Cable", "FunGame/Cable", null);
+        CreateMaterial("NeonGlow", "FunGame/NeonGlow", m => m.enableInstancing = true);
         CreateMaterial("Explosion", "FunGame/Explosion", null);
         CreateMaterial("FilmGrain", "FunGame/FilmGrain", null);
 

@@ -187,6 +187,37 @@ public static class GameArt
         return cache[name] = m;
     }
 
+    // Traits de craie animés dans les angles de l'Échiquier (WorldBuilder.Chalk) ; sans le shader, pas de traits.
+    public static Material ChalkLine => FromTemplate("ChalkLine", () =>
+    {
+        var shader = Shader.Find("FunGame/ChalkLine");
+        return shader != null ? new Material(shader) { name = "ChalkLine" } : null;
+    });
+
+    // Câbles ronds des glyphes (WorldBuilder.Cable).
+    public static Material Cable => FromTemplate("Cable", () =>
+    {
+        var shader = Shader.Find("FunGame/Cable");
+        return shader != null ? new Material(shader) { name = "Cable" } : null;
+    });
+
+    // Forte lumière au ras des néons du labyrinthe (WorldBuilder.Neon) ; sans le shader, pas de lueur.
+    public static Material NeonGlow => FromTemplate("NeonGlow", () => null);
+    // Longs néons des salles uniques : quatre par salle, en carré fermé ; leur lueur est plus faible que celle d'un néon court.
+    const float StripGlowShare = 0.3f;
+    public static Material NeonGlowStrip
+    {
+        get
+        {
+            if (cache.TryGetValue("NeonGlowLong", out var m) && m != null) return m;
+            Material glow = NeonGlow;
+            if (glow == null) return null;
+            m = new Material(glow) { name = "NeonGlowLong" };
+            m.SetFloat("_Boost", glow.GetFloat("_Boost") * StripGlowShare);
+            return cache["NeonGlowLong"] = m;
+        }
+    }
+
     // Lueur qui se voit dans le noir (ni lumière ni brouillard) : yeux de La Tour.
     public static Material Glow(string key, Color color, float intensity)
     {
@@ -612,6 +643,10 @@ public static class GameArt
 
     static Mesh lowSphere;
     public static Mesh LowSphere => lowSphere != null ? lowSphere : (lowSphere = MeshBuilder.UvSphere(12, 7));
+
+    // Globe, orbite et paupière d'un œil : l'arrière, caché dans la paroi, est aplati : il ne ressort pas de l'autre côté d'un mur.
+    static Mesh eyeShell;
+    public static Mesh EyeShell => eyeShell != null ? eyeShell : (eyeShell = MeshBuilder.UvSphere(16, 10, 0.3f));
 
     // Petites parties d'un œil (iris, pupille, paupière) : répétées par centaines dans chaque zone.
     static Mesh tinySphere;

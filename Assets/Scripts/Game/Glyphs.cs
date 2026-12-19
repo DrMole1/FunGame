@@ -30,6 +30,11 @@ public class Glyph : Interactable
 
     Renderer face, frame;
     Renderer cable;
+    CablePulse pulse;
+    bool stateKnown;
+
+    // Instant où l'impulsion de ce glyphe atteint la porte (0 : pas d'impulsion), même si sa zone est éteinte (joueur loin).
+    public float PulseArrival { get; private set; }
     GameObject glassCase;
 
     // Sons propres à chaque glyphe (alertes terrifiantes de moins de 2 secondes).
@@ -282,7 +287,28 @@ public class Glyph : Interactable
         return lit ? cableLit : cableDark;
     }
 
-    public void SetCable(Renderer renderer) => cable = renderer;
+    // Les mêmes, pour les câbles ronds des glyphes (le volume est dans le shader).
+    static Material roundDark, roundLit;
+
+    public static Material RoundCableMaterial(bool lit)
+    {
+        if (roundDark == null)
+        {
+            Material template = GameArt.Cable;
+            if (template == null) return CableMaterial(lit);
+            roundDark = new Material(template) { name = "CableRondNoir" };
+            roundLit = new Material(template) { name = "CableRondBlanc" };
+            roundDark.SetFloat("_Head", -10f);
+            roundLit.SetFloat("_Head", 1e6f);
+        }
+        return lit ? roundLit : roundDark;
+    }
+
+    public void SetCable(Renderer renderer)
+    {
+        cable = renderer;
+        pulse = renderer != null ? renderer.GetComponent<CablePulse>() : null;
+    }
 
     void AddFrame(float size)
     {
@@ -298,16 +324,31 @@ public class Glyph : Interactable
     protected override bool HasOutline(Renderer r) => r != frame && (glassCase == null || CaseBroken || r.transform.IsChildOf(glassCase.transform));
 
     // État du boîtier et du glyphe (identique chez tous les joueurs).
-    public void SetState(bool broken, bool activated, bool animate)
+    // 'withPulse' : s'il vient d'être actionné, une impulsion court jusqu'à la porte. Jamais au premier appel (zone à peine générée, joueur
+    // qui arrive en cours de partie) : il l'était déjà.
+    public void SetState(bool broken, bool activated, bool animate, bool withPulse = true)
     {
         broken |= !Boxed;
         if (broken && !CaseBroken && animate) ShatterCase();
         bool caseChanged = broken != CaseBroken;
         if (Boxed) caseBroken = broken;
+        bool justActivated = activated && !Activated;
         Activated = activated;
         if (glassCase != null) glassCase.SetActive(!broken);
         frame.sharedMaterial = FrameMaterial(activated);
-        if (cable != null) cable.sharedMaterial = CableMaterial(activated);
+        if (cable != null) cable.sharedMaterial = RoundCableMaterial(activated);
+        // Actionné sous nos yeux : le câble s'allume derrière une impulsion qui court jusqu'à la porte.
+        if (pulse != null && justActivated && animate && withPulse && stateKnown)
+        {
+            PulseArrival = Time.time + pulse.Duration;
+            pulse.Play();
+        }
+        else if (!activated)
+        {
+            PulseArrival = 0f;
+            if (pulse != null) pulse.Stop();
+        }
+        stateKnown = true;
         if (activated) pawsLit = paws.Count;
         RefreshPaws();
         if (caseChanged) RefreshOutline();

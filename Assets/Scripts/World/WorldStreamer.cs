@@ -22,7 +22,7 @@ public class WorldStreamer : MonoBehaviour
     bool hasEye;
     float fastUntil;
 
-    // La caméra voit à 45 m (V0.7.23 : jusqu'à 80 m quand le brouillard est léger, 60 m depuis la V0.8.8, GameSession.UpdateAtmosphere) et une lampe porte à
+    // La caméra voit à 45 m (V0.7.23 : jusqu'à 80 m quand le brouillard est léger, 50 m désormais, GameSession.UpdateAtmosphere) et une lampe porte à
     // moins de 10 m : au-delà, elle n'éclaire rien de visible.
     const float LampRange = 90f;
     const int LampsPerFrame = 64;
@@ -121,6 +121,9 @@ public class WorldStreamer : MonoBehaviour
         // La capture se fait plus tard dans l'image : ses lampes doivent rester allumées jusque-là.
         if (!captured) CullLamps();
     }
+
+    // Après la mise à jour des lampes : leurs niveaux, pour les traits de craie.
+    void LateUpdate() => ChalkLight.Flush();
 
     // Un saut de caméra isolé (changement de joueur regardé, sortie de téléportation) compte aussi comme rapide : la zone
     // d'arrivée attend son demi-seconde avant ses captures.
@@ -233,7 +236,7 @@ public class WorldStreamer : MonoBehaviour
     }
 
     // ================= V0.8.8 (performances, point 5) : petit décor lointain =================
-    // Dans un ravin ou une cour, la vue passait de 45 à 80 m (GameSession.UpdateAtmosphere ; 60 m depuis) : la caméra dessinait alors 2 à 3 fois plus
+    // Dans un ravin ou une cour, la vue passait de 45 à 80 m (GameSession.UpdateAtmosphere ; 50 m désormais) : la caméra dessinait alors 2 à 3 fois plus
     // d'objets, surtout du petit décor (chaises, flammes, yeux, blocs...) que le brouillard cachait déjà presque entièrement. Au-delà
     // de FarDecorRange (de la caméra, ou des caméras de la Control Room), il n'est plus dessiné (forceRenderingOff : sa collision
     // reste, et l'affichage des zones masquées, qui passe par enabled, n'est pas touché). Revu par morceaux à chaque image, en entier

@@ -185,13 +185,6 @@ public class Eye : MonoBehaviour
         float cameraDistance = cam != null ? (cam.transform.position - transform.position).sqrMagnitude : 0f;
         if (cameraDistance > FollowRange * FollowRange) return;
 
-        // EE2 (chapitre 15.1, V0.6.14) : le premier œil que voit le joueur, s'il a tiré les 2 %, se change en caméra.
-        if (EasterEggs.EyeCameraArmed && cam != null && EasterEggs.Seen(cam, transform.position + transform.forward * (0.3f * transform.lossyScale.x), 25f))
-        {
-            EasterEggs.EyeCameraArmed = false;
-            StartCoroutine(EasterEggs.EyeToCamera(transform));
-        }
-
         PlayerPresence target = null;
         float best = WatchRange * WatchRange;
         foreach (var p in PlayerPresence.All)
@@ -256,6 +249,21 @@ public class FlickerLight : MonoBehaviour
 
     Light lightSource;
     Renderer bulb;
+    // Néon : forte lumière au ras du tube (WorldBuilder.Neon), allumée, éteinte et teintée avec lui.
+    Renderer[] glows = System.Array.Empty<Renderer>();
+
+    void ShowBulb(bool on)
+    {
+        if (bulb == null || bulb.enabled == on) return;
+        bulb.enabled = on;
+        foreach (var g in glows) if (g != null) g.enabled = on;
+    }
+
+    void TintBulb(MaterialPropertyBlock block)
+    {
+        bulb.SetPropertyBlock(block);
+        foreach (var g in glows) if (g != null) g.SetPropertyBlock(block);
+    }
     float baseIntensity, timer, level = 1f;
     bool off, flickers;
     // V0.7.20 : lumière de bougie (Château : torches et lustres) : elle vacille sans cesse, doucement et de manière irrégulière,
@@ -293,8 +301,9 @@ public class FlickerLight : MonoBehaviour
         if (lightSource != null) lightSource.enabled = false;
     }
 
-    public void Init(Light l, Renderer bulbRenderer, bool flicker)
+    public void Init(Light l, Renderer bulbRenderer, bool flicker, Renderer[] nearGlows = null)
     {
+        if (nearGlows != null) glows = nearGlows;
         lightSource = l;
         bulb = bulbRenderer;
         baseIntensity = l.intensity;
@@ -305,6 +314,14 @@ public class FlickerLight : MonoBehaviour
 
     // V0.8.8 (performances, point 6) : portée de sa lumière (0 : lampe sans lumière, gardée pour son ampoule).
     public float Range => lightSource != null && !lightless ? lightSource.range : 0f;
+
+    // Traits de craie (ChalkLight) : éclat et position de sa lumière, et sa case dans la texture des niveaux (prise à la demande).
+    int chalkSlot = -1;
+    public float BaseBrightness => baseIntensity * baseColor.linear.grayscale;
+    public Vector3 LightPosition => lightSource.transform.position;
+    public int ChalkSlot => chalkSlot >= 0 ? chalkSlot : chalkSlot = ChalkLight.Take();
+
+    void OnDestroy() => ChalkLight.Release(chalkSlot);
 
     // V0.8.8 (performances, point 7) : lampe qui n'éclaire rien à moins de FarDecorRange de la caméra (seulement du décor lointain,
     // presque caché par le brouillard) : calculée par sommet, sans passe de rendu en plus pour chaque objet qu'elle touche.
@@ -337,7 +354,16 @@ public class FlickerLight : MonoBehaviour
         lightSource.enabled = lit && !lightless;
     }
 
-    bool Frantic
+    // Néons qui clignotent ensemble (les quatre d'une salle unique de l'Échiquier) : dès que le Roi est assez près de l'un d'eux, le
+    // premier allumé tire les coupures et les donne aux autres dans la même image.
+    FlickerLight[] group;
+
+    public static void Link(FlickerLight[] lamps)
+    {
+        foreach (var lamp in lamps) lamp.group = lamps;
+    }
+
+    bool NearFrenzy
     {
         get
         {
@@ -345,6 +371,46 @@ public class FlickerLight : MonoBehaviour
                 if ((p - transform.position).sqrMagnitude < GameRules.RoiLightRange * GameRules.RoiLightRange) return true;
             return false;
         }
+    }
+
+    bool Frantic
+    {
+        get
+        {
+            if (group == null) return NearFrenzy;
+            foreach (var lamp in group) if (lamp != null && lamp.NearFrenzy) return true;
+            return false;
+        }
+    }
+
+    bool LeadsGroup
+    {
+        get
+        {
+            foreach (var lamp in group) if (lamp != null && lamp.isActiveAndEnabled) return lamp == this;
+            return true;
+        }
+    }
+
+    void ShareFlicker(float power)
+    {
+        foreach (var lamp in group)
+        {
+            if (lamp == null || !lamp.isActiveAndEnabled) continue;
+            lamp.level = level;
+            lamp.off = off;
+            lamp.timer = timer;
+            lamp.burstLeft = burstLeft;
+            lamp.ShowLevel(power);
+            lamp.ShowBulb(level > 0.2f);
+        }
+    }
+
+    void ShowLevel(float power)
+    {
+        float shown = level * Brightness.Factor * power;
+        lightSource.intensity = baseIntensity * shown;
+        ChalkLight.Set(chalkSlot, shown);
     }
 
     bool frantic, blackout;
@@ -388,13 +454,13 @@ public class FlickerLight : MonoBehaviour
                 timer = Random.Range(BuzzCalmMin, BuzzCalmMax);
                 off = false;
                 level = 1f;
-                if (bulb != null) bulb.enabled = true;
+                ShowBulb(true);
                 return true;
             }
             float e = Mathf.Lerp(env[i], env[Mathf.Min(i + 1, env.Length - 1)], t - i);
             off = e >= BuzzCut;
             level = off ? 0.06f : Mathf.Lerp(1f, 0.55f, e / BuzzCut);
-            if (bulb != null) bulb.enabled = !off;
+            ShowBulb(!off);
             return true;
         }
         timer -= Time.deltaTime;
@@ -417,7 +483,7 @@ public class FlickerLight : MonoBehaviour
         if (bulb == null) return;
         if (!red)
         {
-            bulb.SetPropertyBlock(null);
+            TintBulb(null);
             return;
         }
         if (redBlock == null)
@@ -427,7 +493,7 @@ public class FlickerLight : MonoBehaviour
             redBlock.SetColor(ColorId, GameRules.RedLightColor);
             redBlock.SetColor(BaseColorId, GameRules.RedLightColor);
         }
-        bulb.SetPropertyBlock(redBlock);
+        TintBulb(redBlock);
     }
 
     // Près du Roi : des rafales imprévisibles de 1 à 5 coupures (extinctions franches ou simples baisses, de durées
@@ -453,7 +519,7 @@ public class FlickerLight : MonoBehaviour
             timer = Random.Range(0.03f, 0.15f);
             if (Random.value < 0.1f) GameAudio.Play3D("neon", transform.position, 0.25f, 14f, 0.2f);
         }
-        if (bulb != null) bulb.enabled = level > 0.2f;
+        ShowBulb(level > 0.2f);
     }
 
     void Update()
@@ -462,8 +528,9 @@ public class FlickerLight : MonoBehaviour
         if (power <= 0f || Gate != null && !Gate())
         {
             lightSource.enabled = false;
-            if (bulb != null) bulb.enabled = false;
+            ShowBulb(false);
             blackout = true;
+            ChalkLight.Set(chalkSlot, 0f);
             return;
         }
         if (blackout)
@@ -472,9 +539,9 @@ public class FlickerLight : MonoBehaviour
             lightSource.enabled = !lightless;
             off = false;
             level = 1f;
-            if (bulb != null) bulb.enabled = true;
+            ShowBulb(true);
         }
-        lightSource.intensity = baseIntensity * level * Brightness.Factor * power;
+        ShowLevel(power);
         UpdateRed();
         bool wasFrantic = frantic;
         frantic = CurfewWarning || Frenzy.Count > 0 && Frantic;
@@ -482,7 +549,12 @@ public class FlickerLight : MonoBehaviour
         if (CurfewWarning && !wasFrantic) timer = 0f;
         if (frantic)
         {
-            FranticFlicker();
+            if (group == null) FranticFlicker();
+            else if (LeadsGroup)
+            {
+                FranticFlicker();
+                ShareFlicker(power);
+            }
             return;
         }
         if (wasFrantic)
@@ -491,7 +563,7 @@ public class FlickerLight : MonoBehaviour
             burstLeft = 0;
             level = 1f;
             timer = 0f;
-            if (bulb != null) bulb.enabled = true;
+            ShowBulb(true);
         }
         if (candle)
         {
@@ -507,7 +579,7 @@ public class FlickerLight : MonoBehaviour
         off = !off && Random.value < 0.35f;
         timer = off ? Random.Range(0.03f, 0.18f) : Random.Range(0.05f, 2.5f);
         level = off ? 0.08f : Random.Range(0.75f, 1.05f);
-        if (bulb != null) bulb.enabled = !off;
+        ShowBulb(!off);
         if (off) GameAudio.Play3D("neon", transform.position, 0.3f, 14f, 0.15f);
     }
 }

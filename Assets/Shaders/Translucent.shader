@@ -1,6 +1,7 @@
 // Matière fantomatique (Note 05 de la Direction Artistique) : sphères du décor sans collision, noires ou blanches, qu'on
 // devine pouvoir traverser. Presque invisible en son cœur, plus dense sur le contour (effet de Fresnel), parcourue de
 // volutes qui montent lentement, et qui « respire » doucement. L'alpha de la couleur règle la transparence générale.
+// _Volute à 1 : fumée arrachée à une sphère traversée (GhostVolute), aux bords fondus, qui se déforme et se désagrège avec _Age (0 à 1).
 Shader "FunGame/Translucent"
 {
     Properties
@@ -9,6 +10,9 @@ Shader "FunGame/Translucent"
         _RimPower ("Finesse du contour", Float) = 2.2
         _Wisps ("Échelle des volutes", Float) = 1.6
         _Breath ("Respiration", Float) = 0.025
+        [HideInInspector] _Volute ("Volute", Float) = 0
+        [HideInInspector] _Age ("Âge de la volute", Float) = 0
+        [HideInInspector] _Seed ("Hasard de la volute", Float) = 0
     }
     SubShader
     {
@@ -26,12 +30,13 @@ Shader "FunGame/Translucent"
             #include "UnityCG.cginc"
 
             fixed4 _Color;
-            float _RimPower, _Wisps, _Breath;
+            float _RimPower, _Wisps, _Breath, _Volute, _Age, _Seed;
 
             struct appdata
             {
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
+                float2 uv : TEXCOORD0;
             };
 
             struct v2f
@@ -40,6 +45,7 @@ Shader "FunGame/Translucent"
                 float3 world : TEXCOORD0;
                 float3 normal : TEXCOORD1;
                 UNITY_FOG_COORDS(2)
+                float along : TEXCOORD3;
             };
 
             float hash(float3 p)
@@ -62,6 +68,14 @@ Shader "FunGame/Translucent"
             v2f vert(appdata v)
             {
                 v2f o;
+                o.along = v.uv.x;
+                if (_Volute > 0.5)
+                {
+                    // La fumée gonfle et se tord de plus en plus.
+                    float3 s = v.vertex.xyz * 2.5 + _Seed;
+                    float3 drift = float3(noise(s + _Age * 2.0), noise(s + 17.3 + _Age * 2.0), noise(s + 41.7 - _Age * 2.0)) - 0.5;
+                    v.vertex.xyz += drift * (0.15 + 0.75 * _Age) + v.normal * 0.07 * _Age;
+                }
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 // Respiration lente, décalée d'une sphère à l'autre (selon sa position).
                 float3 center = mul(unity_ObjectToWorld, float4(0, 0, 0, 1)).xyz;
@@ -97,6 +111,14 @@ Shader "FunGame/Translucent"
                 // En espace linéaire, un voile sombre semi-transparent paraît gris clair sur un fond blanc : les sphères
                 // noires gagnent en densité pour rester une fumée noire.
                 alpha = pow(saturate(alpha), lerp(0.4, 1.0, saturate(Luminance(_Color.rgb) * 1.5)));
+                if (_Volute > 0.5)
+                {
+                    // Bords fondus, puis la matière se troue et s'effiloche, le bout des filets d'abord.
+                    float soft = 1.0 - edgeness;
+                    float grain = 0.65 * w + 0.35 * noise(i.world * _Wisps * 1.75 + _Seed);
+                    float gone = _Age * 0.95 + (i.along - 0.5) * 0.3 * _Age - 0.3;
+                    alpha *= soft * soft * smoothstep(gone, gone + 0.38, grain) * smoothstep(0.0, 0.05, _Age) * (1.0 - _Age * _Age);
+                }
                 fixed4 o = fixed4(col, alpha);
                 UNITY_APPLY_FOG(i.fogCoord, o);
                 return o;

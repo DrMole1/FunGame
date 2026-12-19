@@ -247,7 +247,8 @@ public class MeshBuilder
     }
 
     // Sphère de rayon 0,5 à facettes ; l'avant (+Z) est en u = 0,75.
-    public static Mesh UvSphere(int segments, int rings)
+    // 'back' : profondeur de la moitié arrière (z < 0), en part de celle de la moitié avant.
+    public static Mesh UvSphere(int segments, int rings, float back = 1f)
     {
         var mb = new MeshBuilder();
         for (int r = 0; r <= rings; r++)
@@ -257,7 +258,7 @@ public class MeshBuilder
             {
                 float phi = Mathf.PI * 2f * s / segments;
                 var n = new Vector3(Mathf.Sin(theta) * Mathf.Cos(phi), Mathf.Cos(theta), -Mathf.Sin(theta) * Mathf.Sin(phi));
-                mb.Vert(n * 0.5f, n, new Vector2((float)s / segments, 1f - (float)r / rings));
+                mb.Vert(new Vector3(n.x, n.y, n.z < 0f ? n.z * back : n.z) * 0.5f, n, new Vector2((float)s / segments, 1f - (float)r / rings));
             }
         }
         int row = segments + 1;

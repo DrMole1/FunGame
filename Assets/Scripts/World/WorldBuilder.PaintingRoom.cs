@@ -255,7 +255,7 @@ public static partial class WorldBuilder
         }
         // Sphères fantomatiques (sans collision) et pièces d'échecs décoratives.
         foreach (var (x, y, r) in new[] { (10f, 11.5f, 1.4f), (8.5f, 6.5f, 0.9f), (11.5f, 13.5f, 1f) })
-            AddBigSphere(props, PaintPoint(x, y, 0f), r, 0f, GameRules.PaintingRoomHeight, rnd);
+            for (int attempt = 0; attempt < NeonAttempts && !AddBigSphere(props, PaintPoint(x, y, 0f), r, 0f, GameRules.PaintingRoomHeight, rnd); attempt++) { }
         foreach (var (x, y, level, scale) in new[] { (12.8f, 11.5f, 0f, 1.6f), (8.2f, 18.5f, 0f, 1.3f), (2.2f, 3f, F, 1.2f), (16.5f, 6f, S, 1.2f) })
             AddChessPiece(props, ChessPieces[rnd.Next(ChessPieces.Length)], PaintPoint(x, y, level), rnd, scale);
 
