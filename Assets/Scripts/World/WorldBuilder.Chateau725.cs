@@ -362,7 +362,8 @@ public static partial class WorldBuilder
         {
             float thick = GameArt.LocalBounds(lid.transform).size.z;
             lid.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
-            lid.transform.localPosition = new Vector3(0f, boxH + thick * 0.5f, 0f);
+            // Couché, le modèle part de son origine vers l'arrière : avancé d'une demi-largeur, il ferme la boîte.
+            lid.transform.localPosition = new Vector3(0f, boxH + thick * 0.5f, width * 1.04f * 0.5f);
             Grey(lid, "RasputCouvercleGris", "Art/Decor/RasputCouvercleGris");
         }
         // Le morceau de papier, à plat à côté de la boîte.

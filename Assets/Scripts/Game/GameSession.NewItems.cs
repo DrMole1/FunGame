@@ -20,6 +20,7 @@ using UnityEngine;
 //            (V0.7.29 : maître "#<entité>" : le Pion Dominateur ; retiré, la chaîne se brise et ses maillons tombent)
 //            SB|joueur -> SG|donneur                                     Os glissé dans le Sac à Os d'un autre joueur
 //            UB|balle|x|y|z|vx|vz -> UZ|joueur|balle|x|y|z|vx|vz           Super Balle poussée
+//            UP|balle -> UQ|joueur|balle                                 Super Balle qui blesse un joueur (son JetonNoir_Degat)
 //            OR                                                          joueur libéré d'une cloche (Note 01)
 public partial class GameSession
 {
@@ -412,8 +413,17 @@ public partial class GameSession
     {
         if (status.Dead || Invincible || WorldBuilder.IsInHub(player.transform.position)) return;
         player.Knockback(velocity, SuperBallKnockback);
+        // Son du choc (JetonNoir_Degat), seulement si la balle blesse (mêmes conditions que DamageLocal) : tout de suite chez le joueur
+        // touché, puis chez les autres. Avant les dégâts : la mort coupe les sons.
+        if (phase != Phase.GameOver && net.InGame && !Teleporting)
+        {
+            PlaySuperBallHit(player.transform.position);
+            net.ToHost("UP|" + ball.Id);
+        }
         DamageLocal(SuperBallDamage, "la Super Balle");
     }
+
+    static void PlaySuperBallHit(Vector3 at) => GameAudio.Play3D("jeton_hit", at, 1f, 25f, 0.05f);
 
     // Hôte : une balle lancée vite repousse violemment les entités de type "normale" qu'elle percute.
     readonly Dictionary<int, float> ballHits = new Dictionary<int, float>();
@@ -446,6 +456,8 @@ public partial class GameSession
     // ou plus, un second Sac à Os au Hub IV, près du Bouton Rouge (posé dès que le Hub IV existe et que la partie compte 2 joueurs).
     void PlaceHubTwoItems()
     {
+        // 18 : aucun objet à ramasser dans le Hub du Tutoriel.
+        if (InTutorial) return;
         if (!hubFourBagPlaced && !worldLoading && net.Roster.Count >= 2 && hubs.Count >= 4 && hubs[3] != null && hubs[3].buttonAnchor != null)
         {
             hubFourBagPlaced = true;
@@ -793,6 +805,15 @@ public partial class GameSession
             // Super Balle poussée par un joueur : chacun rejoue la même trajectoire.
             case "UB" when host && f.Length >= 7:
                 net.ToAll("UZ|" + from + "|" + string.Join("|", f, 1, 6));   // V0.7.27 : UZ (UL était intercepté par les Super Monticules)
+                return true;
+            // Super Balle qui vient de blesser un joueur : le son du choc, à l'endroit de la balle.
+            case "UP" when host && f.Length >= 2:
+                net.ToAll("UQ|" + from + "|" + f[1]);
+                return true;
+            case "UQ" when f.Length >= 3:
+                if (f[1] == net.MyId) return true;
+                foreach (var ball in SuperBall.All)
+                    if (ball != null && ball.Id == NetworkGame.I(f[2])) PlaySuperBallHit(ball.transform.position);
                 return true;
             case "UZ" when f.Length >= 8:
                 if (f[1] == net.MyId) return true;

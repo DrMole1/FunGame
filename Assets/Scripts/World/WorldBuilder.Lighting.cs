@@ -17,16 +17,27 @@ public static partial class WorldBuilder
     // V0.7.23 (Note 08) : 'storey' > 0 (Blockhaus) : les pans sont aussi découpés par étage (tranches de 'storey' mètres à partir de
     // 'floor0'). Les finitions, moquettes et façades d'un seul tenant couvraient les trois étages : elles comptaient les lampes de tous
     // les étages (jusqu'à 24), bien au-delà des lampes calculées au pixel, d'où des coupures nettes de lumière.
-    static void SplitLargeMeshes(Transform root, float storey = 0f, float floor0 = 0f)
+    // Étalée sur plusieurs images (comme ThinLights et ThinLightShare), au plus ce temps par étape : l'écran de chargement ne se fige
+    // plus. Même résultat.
+    const long LightSliceMs = 12;
+
+    static IEnumerator SplitLargeMeshes(Transform root, float storey = 0f, float floor0 = 0f)
     {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         var renderers = new List<MeshRenderer>(root.GetComponentsInChildren<MeshRenderer>(true));
         foreach (var mr in renderers)
         {
+            if (watch.ElapsedMilliseconds >= LightSliceMs)
+            {
+                yield return null;
+                watch.Restart();
+            }
             if (!Splittable(mr, out var mf)) continue;
             Bounds b = mr.bounds;
             bool tall = storey > 0f && b.size.y > storey * 1.2f;
             if (Mathf.Max(b.size.x, b.size.z) <= LightChunk * 1.5f && !tall) continue;
-            SplitMesh(mr, mf, storey, floor0);
+            var split = SplitMesh(mr, mf, storey, floor0, watch);
+            while (split.MoveNext()) yield return null;
         }
     }
 
@@ -92,15 +103,11 @@ public static partial class WorldBuilder
         return r;
     }
 
-    static void SplitMesh(MeshRenderer mr, MeshFilter mf, float storey, float floor0)
+    static IEnumerator SplitMesh(MeshRenderer mr, MeshFilter mf, float storey, float floor0, System.Diagnostics.Stopwatch watch)
     {
         Mesh mesh = mf.sharedMesh;
-        Transform tr = mr.transform;
-        var srcV = mesh.vertices;
-        var srcN = mesh.normals;
-        var srcU = mesh.uv;
-        bool hasN = srcN != null && srcN.Length == srcV.Length, hasU = srcU != null && srcU.Length == srcV.Length;
-        int[] srcT = mesh.triangles;
+        ReadSource(mesh, mr.transform.localToWorldMatrix, out bool hasN, out bool hasU);
+        var world = srcW;
         var parts = new Dictionary<(int, int, int), Part>();
 
         // V0.7.26 (Note 12) : chaque triangle est découpé le long des plans des blocs (x et z tous les 10 m, et les étages), puis
@@ -110,9 +117,7 @@ public static partial class WorldBuilder
         // murs du labyrinthe) ; un point de coupe est calculé de la même façon pour les deux triangles qui partagent une arête.
         var pieces = new List<List<W>>();
         var next = new List<List<W>>();
-        var world = new Vector3[srcV.Length];
-        for (int i = 0; i < srcV.Length; i++) world[i] = tr.TransformPoint(srcV[i]);
-        V Vert(int i) => new V { p = srcV[i], n = hasN ? srcN[i] : Vector3.up, u = hasU ? srcU[i] : Vector2.zero };
+        V Vert(int i) => SourceVertex(i, hasN, hasU);
         Part PartAt(Vector3 g)
         {
             // Étage : un sol (à la hauteur de son étage) compte avec lui, pas avec l'étage du dessous (5 cm de marge).
@@ -120,7 +125,7 @@ public static partial class WorldBuilder
             // Ravins sans fin : loin au-delà du bord de la zone, aucune lampe : un seul morceau sur toute la hauteur.
             if (g.x < OriginX - LightChunk * 2f || g.x > OriginX + ZoneCells * Cell + LightChunk * 2f) level = int.MinValue;
             var key = (Mathf.FloorToInt(g.x / LightChunk), Mathf.FloorToInt(g.z / LightChunk), level);
-            if (!parts.TryGetValue(key, out var part)) parts[key] = part = new Part();
+            if (!parts.TryGetValue(key, out var part)) parts[key] = part = RentPart();
             return part;
         }
         // Même bloc pour les trois sommets (cas le plus courant) : rien à découper.
@@ -129,8 +134,13 @@ public static partial class WorldBuilder
             if (Mathf.FloorToInt(a.x / LightChunk) != Mathf.FloorToInt(b.x / LightChunk) || Mathf.FloorToInt(a.z / LightChunk) != Mathf.FloorToInt(b.z / LightChunk)) return false;
             return storey <= 0f || Mathf.FloorToInt((a.y - floor0 + 0.05f) / storey) == Mathf.FloorToInt((b.y - floor0 + 0.05f) / storey);
         }
-        for (int k = 0; k + 2 < srcT.Length; k += 3)
+        for (int k = 0; k + 2 < srcT.Count; k += 3)
         {
+            if (watch.ElapsedMilliseconds >= LightSliceMs)
+            {
+                yield return null;
+                watch.Restart();
+            }
             int i0 = srcT[k], i1 = srcT[k + 1], i2 = srcT[k + 2];
             Vector3 g0 = (world[i0] + world[i1] + world[i2]) / 3f;
             // (Un sommet pile sur un plan de bloc : le centre décide, comme avant.)
@@ -141,22 +151,33 @@ public static partial class WorldBuilder
                 continue;
             }
             pieces.Clear();
-            pieces.Add(new List<W> { new W { w = world[i0], v = Vert(i0) }, new W { w = world[i1], v = Vert(i1) }, new W { w = world[i2], v = Vert(i2) } });
+            var triangle = RentPoly();
+            triangle.Add(new W { w = world[i0], v = Vert(i0) });
+            triangle.Add(new W { w = world[i1], v = Vert(i1) });
+            triangle.Add(new W { w = world[i2], v = Vert(i2) });
+            pieces.Add(triangle);
             CutAlong(pieces, next, 0, LightChunk, 0f);
             CutAlong(pieces, next, 2, LightChunk, 0f);
             if (storey > 0f) CutAlong(pieces, next, 1, storey, floor0 - 0.05f);
             foreach (var piece in pieces)
             {
-                if (piece.Count < 3) continue;
                 Vector3 g = Vector3.zero;
                 foreach (var q in piece) g += q.w;
-                var part = PartAt(g / piece.Count);
-                for (int f = 1; f + 1 < piece.Count; f++) { part.Add(piece[0].v); part.Add(piece[f].v); part.Add(piece[f + 1].v); }
+                PartAt(g / piece.Count).AddFan(piece);
+                ReturnPoly(piece);
             }
         }
-        if (parts.Count <= 1) return;
+        if (parts.Count <= 1) yield break;
         foreach (var kv in parts)
+        {
+            if (watch.ElapsedMilliseconds >= LightSliceMs)
+            {
+                yield return null;
+                watch.Restart();
+            }
             MakePiece(mr, mesh, kv.Value, kv.Key.Item1 + "_" + kv.Key.Item2 + "_" + kv.Key.Item3, hasN, hasU);
+            ReturnPart(kv.Value);
+        }
         RetireSplit(mr, mesh);
     }
 
@@ -260,7 +281,7 @@ public static partial class WorldBuilder
             if (r.enabled && StructureSurface(r.name) && area.Intersects(r.bounds)
                 && Terrains.StructureOf(seed, ZoneAt(r.bounds.center)) != TerrainKind.Echiquier)
                 queue.Enqueue(r);
-        for (int guard = 0; queue.Count > 0 && guard < 50000; guard++)
+        while (queue.Count > 0)
         {
             if (watch.ElapsedMilliseconds >= CrowdedSliceMs)
             {
@@ -271,48 +292,135 @@ public static partial class WorldBuilder
             if (mr == null || !mr.enabled || !StructureSurface(mr.name) || mr.GetComponentInParent<FlickerLight>() != null) continue;
             if (!Splittable(mr, out var mf)) continue;
             Bounds b = mr.bounds;
-            int axis = b.size.x >= b.size.y && b.size.x >= b.size.z ? 0 : b.size.z >= b.size.y ? 2 : 1;
-            if (b.size[axis] < CrowdedMinPiece * 2f || !grid.Exceeds(b, mr.gameObject.layer, MaxLightsPerSurface)) continue;
-            foreach (var piece in SplitInTwo(mr, mf, axis, b.center[axis])) queue.Enqueue(piece);
+            if (b.size[LongestAxis(b)] < CrowdedMinPiece * 2f || !grid.Exceeds(b, mr.gameObject.layer, MaxLightsPerSurface)) continue;
+            var split = SplitUntilLit(mr, mf, grid, watch);
+            while (split.MoveNext()) yield return null;
         }
     }
 
-    // Coupe le maillage en deux par le plan axe = 'plane' (repère du monde) : deux nouveaux objets à la place de l'original.
-    static List<MeshRenderer> SplitInTwo(MeshRenderer mr, MeshFilter mf, int axis, float plane)
+    // Coupe le maillage en deux dans sa plus grande dimension, puis chaque moitié à son tour tant qu'elle est touchée par trop de lampes.
+    // Tout se fait en mémoire : seuls les morceaux définitifs deviennent des objets (avant : un objet et un maillage créés puis détruits à
+    // chaque coupe, l'un des plus gros coûts du chargement).
+    static IEnumerator SplitUntilLit(MeshRenderer mr, MeshFilter mf, LightGrid grid, System.Diagnostics.Stopwatch watch)
     {
-        var result = new List<MeshRenderer>();
         Mesh mesh = mf.sharedMesh;
-        Transform tr = mr.transform;
-        var srcV = mesh.vertices;
-        var srcN = mesh.normals;
-        var srcU = mesh.uv;
-        bool hasN = srcN != null && srcN.Length == srcV.Length, hasU = srcU != null && srcU.Length == srcV.Length;
-        int[] srcT = mesh.triangles;
-        var world = new Vector3[srcV.Length];
-        for (int i = 0; i < srcV.Length; i++) world[i] = tr.TransformPoint(srcV[i]);
-        V Vert(int i) => new V { p = srcV[i], n = hasN ? srcN[i] : Vector3.up, u = hasU ? srcU[i] : Vector2.zero };
-        var low = new Part();
-        var high = new Part();
-        for (int k = 0; k + 2 < srcT.Length; k += 3)
+        Matrix4x4 matrix = mr.transform.localToWorldMatrix;
+        int layer = mr.gameObject.layer;
+        ReadSource(mesh, matrix, out bool hasN, out bool hasU);
+        var first = RentPart();
+        foreach (int k in srcT) first.Add(SourceVertex(k, hasN, hasU));
+        var pending = new Stack<(Part part, string suffix)>();
+        pending.Push((first, ""));
+        while (pending.Count > 0)
         {
-            int i0 = srcT[k], i1 = srcT[k + 1], i2 = srcT[k + 2];
-            float a = world[i0][axis], b = world[i1][axis], c = world[i2][axis];
+            if (watch.ElapsedMilliseconds >= CrowdedSliceMs)
+            {
+                yield return null;
+                watch.Restart();
+            }
+            var (part, suffix) = pending.Pop();
+            Bounds b = WorldBounds(part.verts, matrix);
+            int axis = LongestAxis(b);
+            if (b.size[axis] >= CrowdedMinPiece * 2f && grid.Exceeds(b, layer, MaxLightsPerSurface))
+            {
+                Part low = RentPart(), high = RentPart();
+                Halve(part, matrix, axis, b.center[axis], low, high);
+                if (low.tris.Count > 0 && high.tris.Count > 0)
+                {
+                    pending.Push((high, suffix + "_b"));
+                    pending.Push((low, suffix + "_a"));
+                    ReturnPart(part);
+                    continue;
+                }
+                ReturnPart(low);
+                ReturnPart(high);
+            }
+            // (Rien à couper : l'original reste tel quel.)
+            if (suffix.Length > 0) MakePiece(mr, mesh, part, suffix.Substring(1), hasN, hasU);
+            ReturnPart(part);
+            if (suffix.Length == 0) yield break;
+        }
+        RetireSplit(mr, mesh);
+    }
+
+    static int LongestAxis(Bounds b) => b.size.x >= b.size.y && b.size.x >= b.size.z ? 0 : b.size.z >= b.size.y ? 2 : 1;
+
+    // Comme Renderer.bounds : la boîte du maillage, placée dans le monde.
+    static Bounds WorldBounds(List<Vector3> verts, Matrix4x4 matrix)
+    {
+        Vector3 min = verts[0], max = verts[0];
+        for (int k = 1; k < verts.Count; k++)
+        {
+            Vector3 v = verts[k];
+            if (v.x < min.x) min.x = v.x; else if (v.x > max.x) max.x = v.x;
+            if (v.y < min.y) min.y = v.y; else if (v.y > max.y) max.y = v.y;
+            if (v.z < min.z) min.z = v.z; else if (v.z > max.z) max.z = v.z;
+        }
+        Vector3 e = (max - min) * 0.5f;
+        var size = new Vector3(
+            Mathf.Abs(matrix.m00) * e.x + Mathf.Abs(matrix.m01) * e.y + Mathf.Abs(matrix.m02) * e.z,
+            Mathf.Abs(matrix.m10) * e.x + Mathf.Abs(matrix.m11) * e.y + Mathf.Abs(matrix.m12) * e.z,
+            Mathf.Abs(matrix.m20) * e.x + Mathf.Abs(matrix.m21) * e.y + Mathf.Abs(matrix.m22) * e.z) * 2f;
+        return new Bounds(matrix.MultiplyPoint3x4((min + max) * 0.5f), size);
+    }
+
+    // Les triangles de 'part' de part et d'autre du plan axe = 'plane' (repère du monde) ; ceux qui le traversent sont coupés.
+    static void Halve(Part part, Matrix4x4 matrix, int axis, float plane, Part low, Part high)
+    {
+        for (int k = 0; k + 2 < part.verts.Count; k += 3)
+        {
+            W w0 = part.World(k, matrix), w1 = part.World(k + 1, matrix), w2 = part.World(k + 2, matrix);
+            float a = w0.w[axis], b = w1.w[axis], c = w2.w[axis];
             if (Mathf.Max(a, Mathf.Max(b, c)) <= plane + 1e-4f || Mathf.Min(a, Mathf.Min(b, c)) >= plane - 1e-4f)
             {
                 var whole = (a + b + c) / 3f < plane ? low : high;
-                whole.Add(Vert(i0)); whole.Add(Vert(i1)); whole.Add(Vert(i2));
+                whole.Add(w0.v); whole.Add(w1.v); whole.Add(w2.v);
                 continue;
             }
-            var poly = new List<W> { new W { w = world[i0], v = Vert(i0) }, new W { w = world[i1], v = Vert(i1) }, new W { w = world[i2], v = Vert(i2) } };
-            Split(poly, axis, plane, out var below, out var above);
-            foreach (var (piece, part) in new[] { (below, low), (above, high) })
-                for (int f = 1; f + 1 < piece.Count; f++) { part.Add(piece[0].v); part.Add(piece[f].v); part.Add(piece[f + 1].v); }
+            List<W> poly = RentPoly(), below = RentPoly(), above = RentPoly();
+            poly.Add(w0); poly.Add(w1); poly.Add(w2);
+            Split(poly, axis, plane, below, above);
+            low.AddFan(below);
+            high.AddFan(above);
+            ReturnPoly(poly); ReturnPoly(below); ReturnPoly(above);
         }
-        if (low.tris.Count == 0 || high.tris.Count == 0) return result;
-        result.Add(MakePiece(mr, mesh, low, "a", hasN, hasU));
-        result.Add(MakePiece(mr, mesh, high, "b", hasN, hasU));
-        RetireSplit(mr, mesh);
-        return result;
+    }
+
+    // Listes réutilisées d'un maillage à l'autre (une seule zone est construite à la fois) : moins de mémoire à libérer.
+    static readonly List<Vector3> srcV = new List<Vector3>(), srcN = new List<Vector3>(), srcW = new List<Vector3>();
+    static readonly List<Vector2> srcU = new List<Vector2>();
+    static readonly List<int> srcT = new List<int>();
+    static readonly Stack<Part> freeParts = new Stack<Part>();
+    static readonly Stack<List<W>> freePolys = new Stack<List<W>>();
+
+    static void ReadSource(Mesh mesh, Matrix4x4 matrix, out bool hasN, out bool hasU)
+    {
+        mesh.GetVertices(srcV);
+        mesh.GetNormals(srcN);
+        mesh.GetUVs(0, srcU);
+        mesh.GetTriangles(srcT, 0);
+        hasN = srcN.Count == srcV.Count;
+        hasU = srcU.Count == srcV.Count;
+        srcW.Clear();
+        foreach (Vector3 v in srcV) srcW.Add(matrix.MultiplyPoint3x4(v));
+    }
+
+    static V SourceVertex(int i, bool hasN, bool hasU) => new V { p = srcV[i], n = hasN ? srcN[i] : Vector3.up, u = hasU ? srcU[i] : Vector2.zero };
+
+    static Part RentPart() => freeParts.Count > 0 ? freeParts.Pop() : new Part();
+
+    static void ReturnPart(Part part)
+    {
+        part.Clear();
+        if (freeParts.Count < 64) freeParts.Push(part);
+    }
+
+    static List<W> RentPoly() => freePolys.Count > 0 ? freePolys.Pop() : new List<W>(8);
+
+    static void ReturnPoly(List<W> poly)
+    {
+        poly.Clear();
+        freePolys.Push(poly);
     }
 
     // V0.7.22 : nombre de lampes calculées au pixel par objet au réglage "Haut" (LightQuality). Au-delà, le rendu éclaire les lampes en
@@ -326,32 +434,50 @@ public static partial class WorldBuilder
     // Distance (en part de sa portée) sous laquelle une autre lampe gardée doit se trouver pour qu'une lampe soit retirée.
     const float ThinCoverage = 0.6f;
 
-    static void ThinLights(Transform root)
+    static IEnumerator ThinLights(Transform root)
     {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         Physics.SyncTransforms();
         var lights = new List<Light>();
         foreach (var l in root.GetComponentsInChildren<Light>(true))
             if (l.type == LightType.Point && l.renderMode != LightRenderMode.ForcePixel && l.intensity > 0.01f && l.range > 0.01f) lights.Add(l);
-        if (lights.Count <= MaxLightsPerSurface) return;
+        if (lights.Count <= MaxLightsPerSurface) yield break;
         // Ordre fixe (le même chez tous les joueurs) : par position.
         lights.Sort((a, b) =>
         {
             Vector3 pa = a.transform.position, pb = b.transform.position;
             return pa.x != pb.x ? pa.x.CompareTo(pb.x) : pa.z != pb.z ? pa.z.CompareTo(pb.z) : pa.y.CompareTo(pb.y);
         });
+        // Lues une seule fois : des millions d'accès ensuite, et la même valeur d'une étape à l'autre (les lampes clignotent).
+        var at = new Vector3[lights.Count];
+        var ranges = new float[lights.Count];
+        var strengths = new float[lights.Count];
+        var masks = new int[lights.Count];
+        for (int k = 0; k < lights.Count; k++)
+        {
+            at[k] = lights[k].transform.position;
+            ranges[k] = lights[k].range;
+            strengths[k] = lights[k].intensity * ranges[k];
+            masks[k] = lights[k].cullingMask;
+        }
         var touching = new List<List<int>>();   // par surface : lampes qui l'atteignent
         foreach (var mr in root.GetComponentsInChildren<MeshRenderer>(true))
         {
-            if (!mr.enabled || mr.GetComponentInParent<FlickerLight>() != null) continue;
+            if (watch.ElapsedMilliseconds >= LightSliceMs)
+            {
+                yield return null;
+                watch.Restart();
+            }
+            if (mr == null || !mr.enabled || mr.GetComponentInParent<FlickerLight>() != null) continue;
             Bounds b = mr.bounds;
             if (Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z)) < ThinSurfaceSize) continue;
             List<int> list = null;
+            int layer = 1 << mr.gameObject.layer;
             for (int k = 0; k < lights.Count; k++)
             {
-                Light l = lights[k];
-                if (b.SqrDistance(l.transform.position) >= l.range * l.range) continue;
+                if (b.SqrDistance(at[k]) >= ranges[k] * ranges[k]) continue;
                 // V0.7.23 : une lampe qui ignore le calque de la surface (autre étage du Blockhaus) ne compte pas.
-                if ((l.cullingMask & (1 << mr.gameObject.layer)) == 0) continue;
+                if ((masks[k] & layer) == 0) continue;
                 (list ??= new List<int>()).Add(k);
             }
             if (list != null && list.Count > MaxLightsPerSurface) touching.Add(list);
@@ -373,12 +499,12 @@ public static partial class WorldBuilder
         var keep = new bool[lights.Count];
         int Cover(int k)
         {
-            Vector3 p = lights[k].transform.position;
-            float reach = lights[k].range * ThinCoverage;
+            Vector3 p = at[k];
+            float reach = ranges[k] * ThinCoverage;
             for (int j = 0; j < lights.Count; j++)
             {
                 if (j == k || removed[j]) continue;
-                Vector3 q = lights[j].transform.position;
+                Vector3 q = at[j];
                 if ((q - p).sqrMagnitude >= reach * reach) continue;
                 if (!Physics.Linecast(p, q, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return j;
             }
@@ -399,7 +525,12 @@ public static partial class WorldBuilder
             for (int k = 0; k < lights.Count; k++)
             {
                 if (removed[k] || keep[k] || score[k] == 0 || owners[k] == null) continue;
-                if (best >= 0 && !(score[k] > score[best] || score[k] == score[best] && Strength(lights[k]) < Strength(lights[best]))) continue;
+                if (best >= 0 && !(score[k] > score[best] || score[k] == score[best] && strengths[k] < strengths[best])) continue;
+                if (watch.ElapsedMilliseconds >= LightSliceMs)
+                {
+                    yield return null;
+                    watch.Restart();
+                }
                 if (Cover(k) < 0) continue;
                 best = k;
             }
@@ -411,8 +542,6 @@ public static partial class WorldBuilder
         }
     }
 
-    static float Strength(Light l) => l.intensity * l.range;
-
     // V0.8.10 (performances) : après ThinLights, 15 % des lampes du décor qui éclairent encore perdent leur lumière (leur ampoule,
     // néon ou flamme reste allumée : MakeLightless). Chaque objet est redessiné une fois par lampe qui le touche : les lampes faisaient
     // les trois quarts des appels de dessin (ravins, cours du Château). D'abord les lampes les mieux relayées : une autre lampe gardée,
@@ -420,9 +549,10 @@ public static partial class WorldBuilder
     // ThinLights, pour qu'aucun coin ne se retrouve dans le noir. Coupé par GameRules.PerfThinLightShare.
     const float ThinShareCoverage = 1f;
 
-    static void ThinLightShare(Transform root)
+    static IEnumerator ThinLightShare(Transform root)
     {
-        if (GameRules.PerfThinLightShare <= 0f) return;
+        if (GameRules.PerfThinLightShare <= 0f) yield break;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         Physics.SyncTransforms();
         var lights = new List<Light>();
         var owners = new List<FlickerLight>();
@@ -435,13 +565,15 @@ public static partial class WorldBuilder
             owners.Add(owner);
         }
         int target = Mathf.RoundToInt(lights.Count * GameRules.PerfThinLightShare);
-        if (target <= 0) return;
+        if (target <= 0) yield break;
+        var at = lights.ConvertAll(l => l.transform.position);
+        var ranges = lights.ConvertAll(l => l.range);
         // Ordre fixe (le même chez tous les joueurs) : par position.
         var order = new List<int>();
         for (int k = 0; k < lights.Count; k++) order.Add(k);
         order.Sort((a, b) =>
         {
-            Vector3 pa = lights[a].transform.position, pb = lights[b].transform.position;
+            Vector3 pa = at[a], pb = at[b];
             return pa.x != pb.x ? pa.x.CompareTo(pb.x) : pa.z != pb.z ? pa.z.CompareTo(pb.z) : pa.y.CompareTo(pb.y);
         });
         // Voisines de chaque lampe à portée de relais, en vue directe, de la plus proche à la plus lointaine.
@@ -449,20 +581,25 @@ public static partial class WorldBuilder
         var gap = new float[lights.Count];
         foreach (int k in order)
         {
-            Vector3 p = lights[k].transform.position;
-            float reach = lights[k].range * ThinShareCoverage;
+            if (watch.ElapsedMilliseconds >= LightSliceMs)
+            {
+                yield return null;
+                watch.Restart();
+            }
+            Vector3 p = at[k];
+            float reach = ranges[k] * ThinShareCoverage;
             var list = new List<(float, int)>();
             foreach (int j in order)
             {
                 if (j == k) continue;
-                float d = (lights[j].transform.position - p).sqrMagnitude;
+                float d = (at[j] - p).sqrMagnitude;
                 if (d >= reach * reach) continue;
-                if (Physics.Linecast(p, lights[j].transform.position, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                if (Physics.Linecast(p, at[j], Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
                 list.Add((d, j));
             }
             list.Sort((a, b) => a.Item1.CompareTo(b.Item1));
             near[k] = list.ConvertAll(e => e.Item2);
-            gap[k] = list.Count > 0 ? Mathf.Sqrt(list[0].Item1) / lights[k].range : float.MaxValue;
+            gap[k] = list.Count > 0 ? Mathf.Sqrt(list[0].Item1) / ranges[k] : float.MaxValue;
         }
         var candidates = new List<int>(order);
         candidates.RemoveAll(k => near[k].Count == 0);
@@ -558,21 +695,23 @@ public static partial class WorldBuilder
             {
                 float plane = offset + n * step;
                 if (plane <= lo + 1e-4f || plane >= hi - 1e-4f) continue;
-                Split(rest, axis, plane, out var below, out var above);
+                List<W> below = RentPoly(), above = RentPoly();
+                Split(rest, axis, plane, below, above);
+                ReturnPoly(rest);
                 if (below.Count >= 3) scratch.Add(below);
+                else ReturnPoly(below);
                 rest = above;
                 if (rest.Count < 3) break;
             }
             if (rest.Count >= 3) scratch.Add(rest);
+            else ReturnPoly(rest);
         }
         pieces.Clear();
         pieces.AddRange(scratch);
     }
 
-    static void Split(List<W> poly, int axis, float plane, out List<W> below, out List<W> above)
+    static void Split(List<W> poly, int axis, float plane, List<W> below, List<W> above)
     {
-        below = new List<W>();
-        above = new List<W>();
         for (int i = 0; i < poly.Count; i++)
         {
             W a = poly[i], b = poly[(i + 1) % poly.Count];
@@ -617,6 +756,22 @@ public static partial class WorldBuilder
             verts.Add(v.p);
             normals.Add(v.n);
             uvs.Add(v.u);
+        }
+
+        // Polygone convexe, en éventail.
+        public void AddFan(List<W> poly)
+        {
+            for (int f = 1; f + 1 < poly.Count; f++) { Add(poly[0].v); Add(poly[f].v); Add(poly[f + 1].v); }
+        }
+
+        public W World(int k, Matrix4x4 matrix) => new W { w = matrix.MultiplyPoint3x4(verts[k]), v = new V { p = verts[k], n = normals[k], u = uvs[k] } };
+
+        public void Clear()
+        {
+            verts.Clear();
+            normals.Clear();
+            uvs.Clear();
+            tris.Clear();
         }
     }
 }

@@ -340,3 +340,6 @@ MonoBehaviour:
   - key: cannon_charge
     clip: {fileID: 8300000, guid: d7abc7199fe81274c849a95f745a09b5, type: 3}
     envelope: []
+  - key: zone_door
+    clip: {fileID: 8300000, guid: 86e53f7e29fee2e4697b4e0bca766e53, type: 3}
+    envelope: []

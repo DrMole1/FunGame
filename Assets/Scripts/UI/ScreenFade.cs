@@ -9,6 +9,9 @@ public class ScreenFade : MonoBehaviour
 
     Image black;
     float alpha, from, to, duration, elapsed;
+    // Arrivée au lobby : le noir reste opaque tant que le logo Unity est affiché, et une image longue ne fait pas sauter le fondu.
+    bool sceneStart;
+    const float SceneStartMaxFrame = 0.05f;
 
     public static float Alpha => instance != null ? instance.alpha : 0f;
 
@@ -34,8 +37,18 @@ public class ScreenFade : MonoBehaviour
         instance.to = Mathf.Clamp01(target);
         instance.duration = Mathf.Max(0.0001f, seconds);
         instance.elapsed = 0f;
+        instance.sceneStart = false;
         instance.enabled = true;
         instance.Apply();
+    }
+
+    // Arrivée au lobby : noir opaque aussitôt, puis retour à l'écran normal en 'seconds'.
+    public static void FromBlack(float seconds)
+    {
+        To(1f, 0f);
+        instance.alpha = 1f;
+        To(0f, seconds);
+        instance.sceneStart = true;
     }
 
     // Retour immédiat à l'écran normal (nouvelle partie, retour au lobby).
@@ -50,7 +63,8 @@ public class ScreenFade : MonoBehaviour
     void Update()
     {
         if (elapsed >= duration) return;
-        elapsed += Time.unscaledDeltaTime;
+        if (sceneStart && !UnityEngine.Rendering.SplashScreen.isFinished) return;
+        elapsed += sceneStart ? Mathf.Min(Time.unscaledDeltaTime, SceneStartMaxFrame) : Time.unscaledDeltaTime;
         alpha = Mathf.Lerp(from, to, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / duration)));
         Apply();
     }

@@ -273,6 +273,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
 
     public void StartAsHost()
     {
+        BeginTutorialMode();
         seed = Random.Range(1, int.MaxValue);
         round = 1;
         quota = GameRules.QuotaForRound(1);
@@ -293,6 +294,11 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         ResetHubFixtures();
         valueBoost = GameRules.ValueBoost(net.Roster.Count);
         ApplyWorld();
+        if (InTutorial)
+        {
+            StartTutorial();
+            return;
+        }
         PlaceUniquesWhenReady();
     }
 
@@ -379,6 +385,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         pendingPickups = 0;
         ResetHunger();
         ReviveLocal(SpawnPoint(), GameRules.MaxHp);
+        if (InTutorial) FaceTutorialDoor();
         if (phase == Phase.GameOver) OnGameOver();
         OnRosterChanged();
         RefreshHud();
@@ -387,7 +394,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     // Note 04 du chapitre 7 (V0.5) : l'hôte commence la partie avec une Balise dans la case 1.
     void GiveStartingItems()
     {
-        if (net.IsHost) status.Add(ItemType.Balise);
+        if (net.IsHost && !InTutorial) status.Add(ItemType.Balise);
     }
 
     // Le Bouton Rouge du Hub de départ a été enclenché : plus personne ne peut rejoindre (chapitre 9.2, V0.6.6).
@@ -395,6 +402,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
 
     public void ResetSession()
     {
+        EndTutorial();
         if (Sliding) LeaveToboggan(false);
         worldLoading = uniquesPending = WorldStreamer.Loading = false;
         zipperEnd = -1f;
@@ -489,6 +497,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         {
             worldLoading = WorldStreamer.Loading = true;
             loadingShown = 0;
+            // Tout de suite, sans attendre UpdateWorldLoading : aucune image du Hub entre les deux.
+            LoadingScreen.Show(0);
         }
         if (itemsRound != round || itemsBoost != valueBoost) SpawnItems();
         else foreach (var z in zones) SpawnZoneItems(z);
@@ -728,7 +738,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             if (syncTimer >= 1f) BroadcastState();
             UpdateHostCurfew();
             UpdateHostWipeOut();
-            UpdateHostZones();
+            if (!InTutorial) UpdateHostZones();
             UpdateHostBridges();
             UpdateHostGlyphs();
             SimulateEntities();
@@ -833,6 +843,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         string prompt = target != null ? target.Prompt : "";
         if (CanSkipTeleport) hud.SetPrompt("[" + Controls.Label(GameAction.Jump) + "] " + Loc.T("Passer"));
         else hud.SetPrompt(string.IsNullOrEmpty(prompt) ? "" : target.InfoOnly ? prompt : "[" + Controls.Label(GameAction.Interact) + "] " + prompt);
+        // En dernier : la fin du Tutoriel quitte la partie.
+        UpdateTutorial();
     }
 
     float farFogAmount;
@@ -1130,10 +1142,10 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         HubBowl.Amount = cash;
         foreach (var h in hubs)
         {
-            h.timerText.text = time;
+            if (h.timerText != null) h.timerText.text = time;
             h.quotaText.text = quotaLine;
             h.cashText.text = cashLine;
-            h.roundBoardText.text = board;
+            if (h.roundBoardText != null) h.roundBoardText.text = board;
             if (h.logText != null) h.logText.text = logsText;
         }
         foreach (var z in zones)
@@ -1281,13 +1293,14 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     // Autour du centre du Hub I (V0.7.30 : plus aucun Hub n'est fermé).
     Vector3 SpawnPoint()
     {
+        if (InTutorial) return tutorial.spawn;
         Vector2 c = Random.insideUnitCircle.normalized * Random.Range(2.5f, 5f);
         return WorldBuilder.HubCenter(1) + new Vector3(c.x, 0.95f, c.y);
     }
 
     public void RespawnInHub()
     {
-        player.Teleport(SpawnPoint(), Random.Range(0f, 360f));
+        player.Teleport(SpawnPoint(), InTutorial ? 0f : Random.Range(0f, 360f));
     }
 
     // Non précisé dans le GDD : un personnage réanimé retrouve toute sa sérénité.
@@ -1363,7 +1376,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     // aucun dégât.
     public void DamageLocal(int amount, string cause, Entity by = null, bool inHub = false)
     {
-        if (status.Dead || phase == Phase.GameOver || !net.InGame) return;
+        // 18 : aucun dégât dans le Tutoriel.
+        if (InTutorial || status.Dead || phase == Phase.GameOver || !net.InGame) return;
         if (WorldBuilder.IsInHub(player.transform.position) && !inHub || Invincible || Teleporting) return;
         status.SetHp(status.Hp - amount);
         hud.FlashDamage();
@@ -1405,7 +1419,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     // un ravin).
     void KillLocal(string cause, float fxDelay = 0f, bool itemsLost = false)
     {
-        if (status.Dead) return;
+        if (status.Dead || InTutorial) return;
         OrbitCamera.FallWatchEye = null;
         status.SetDead(true);
         zeroHpAt = Time.time;
@@ -1693,7 +1707,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     void UpdateHostRasput()
     {
         if (rasputMood == Rasput.Mood.Closed) return;
-        if (phase != Phase.Running || Time.time - rasputActiveAt > GameRules.RasputIdleClose) SetRasput(Rasput.Mood.Closed);
+        if (phase != Phase.Running && !InTutorial || Time.time - rasputActiveAt > GameRules.RasputIdleClose) SetRasput(Rasput.Mood.Closed);
     }
 
     public void InteractRasput()
@@ -1705,6 +1719,13 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         }
         int slot = status.Selected;
         ItemType type = slot >= 0 ? status[slot] : ItemType.None;
+        // 18 : le Rasput du Tutoriel n'achète que les Os (une Balise vendue ne pourrait plus tracer le chemin) et une case vide ne l'énerve pas.
+        if (InTutorial && type != ItemType.Os)
+        {
+            if (type != ItemType.None) hud.Toast(Loc.T("Rasput n'en veut pas."));
+            else GameAudio.Play2D("error", 0.35f);
+            return;
+        }
         if (type == ItemType.None)
         {
             net.ToHost("JE");
@@ -2239,7 +2260,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                     status.SetSerenity(status.Serenity - GameRules.CorpseScareSerenity);
             }
         }
-        OrbitCamera.Dread = dread;
+        OrbitCamera.Dread = Mathf.Max(dread, TutorialDread());
         // V0.6.13 (FX5) : les couleurs se séparent à l'approche d'un Cauchemar (à moins de 15 m).
         float nearest = float.MaxValue;
         if (!status.Dead)
@@ -2775,6 +2796,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     {
         barkTimes.Enqueue(Time.time);
         lastBarkAt = Time.time;
+        tutorialBarks++;
         float pitch = Mathf.Pow(2f, Random.Range(-1f, 1f) / 12f);
         // V0.7.11 (7.11) : avec le Mégaphone devant la bouche, l'aboiement porte plus loin et projette une onde de choc.
         bool megaphone = HoldingMegaphone;
@@ -3456,6 +3478,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 bool ok = f[1] == "1";
                 ItemDef def = Items.Get(NetworkGame.I(f[2]));
                 if (ok && def != null && def.inventory) status.Add(def.type);
+                if (ok && def != null && def.type == ItemType.Balise) tutorialBought++;
                 // V0.7.11 (7.9) : le Parfum Odorant parfume l'acheteur pendant 8 minutes (rien dans l'inventaire).
                 if (ok && def != null && def.type == ItemType.ParfumOdorant) StartPerfume();
 
@@ -3635,7 +3658,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             // ---------- Rasput ----------
             case "JO" when host:
                 if (rasputMood != Rasput.Mood.Closed) break;
-                if (phase != Phase.Running) net.ToPeer(from, "JN|0");
+                if (phase != Phase.Running && !InTutorial) net.ToPeer(from, "JN|0");
                 else if (Time.time < rasputCooldownUntil) net.ToPeer(from, "JN|1");
                 else
                 {
@@ -3654,6 +3677,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 int value = Items.SellValue(sold, quota);
                 progress += value;
                 cash += value;
+                if (sold == ItemType.Os) tutorialSold++;
                 StatsOf(from).golds += value;
                 net.ToAll(StatsMsg());
                 if (Items.IsBoneBag(sold))

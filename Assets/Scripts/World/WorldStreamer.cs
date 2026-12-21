@@ -64,7 +64,22 @@ public class WorldStreamer : MonoBehaviour
     public static bool Busy => instance != null && instance.work.Count > 0;
     // Pendant l'écran de chargement, le décor se pose beaucoup plus vite.
     public static bool Loading;
-    const long LoadingBudgetMs = 30;
+    // Temps de génération par image derrière l'écran de chargement, commun aux trois tâches (zone, navigation, décor) : le chien
+    // au galop (LoadingDog) reste fluide. Avant : environ 30 ms pour chacune, soit 10 images par seconde.
+    // 'share' : part de ce temps où la tâche doit avoir fini, pour en laisser aux suivantes.
+    const double LoadingFrameMs = 28.0;
+    static readonly Stopwatch loadingWatch = new Stopwatch();
+    static int loadingFrame = -1;
+
+    public static bool LoadingTimeLeft(double share)
+    {
+        if (loadingFrame != Time.frameCount)
+        {
+            loadingFrame = Time.frameCount;
+            loadingWatch.Restart();
+        }
+        return loadingWatch.Elapsed.TotalMilliseconds < LoadingFrameMs * share;
+    }
 
     // Hors du jeu (outils de l'éditeur), le travail est fait tout de suite.
     public static void Enqueue(Action action)
@@ -109,7 +124,13 @@ public class WorldStreamer : MonoBehaviour
         TrackCameraSpeed();
         CullFarDecor();
         watch.Restart();
-        while (work.Count > 0 && watch.ElapsedMilliseconds < (Loading ? LoadingBudgetMs : BudgetMs)) work.Dequeue()();
+        // (Au moins un élément par image : le décor avance même quand les autres tâches ont pris tout le temps.)
+        bool first = Loading;
+        while (work.Count > 0 && (first || (Loading ? LoadingTimeLeft(1.0) : watch.ElapsedMilliseconds < BudgetMs)))
+        {
+            first = false;
+            work.Dequeue()();
+        }
         // Les reflets montrent le décor et les lampes : ils attendent que tout soit en place.
         // (Pas pendant le Couvre Feu : le reflet garderait des lampes éteintes une fois le courant revenu.)
         if (capturing != null && (!capturing.isActiveAndEnabled || capturing.IsFinishedRendering(captureId) || Time.unscaledTime - captureStart > CaptureTimeout))

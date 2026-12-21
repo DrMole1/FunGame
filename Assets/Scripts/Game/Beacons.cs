@@ -76,7 +76,8 @@ public class Beacon : Interactable
     public const int NoBeaconHub = 6;
     public static int ColorIndex(int hub)
     {
-        hub = Mathf.Max(1, hub);
+        // 18 : la Balise du Hub du Tutoriel (à la place du Hub 2) et son flux sont bleus.
+        hub = GameSession.InTutorial ? 1 : Mathf.Max(1, hub);
         return (hub < NoBeaconHub ? hub - 1 : Mathf.Max(0, hub - NoBeaconHub - 1)) % HubColors.Length;
     }
     public static Color HubColor(int hub) => HubColors[ColorIndex(hub)];

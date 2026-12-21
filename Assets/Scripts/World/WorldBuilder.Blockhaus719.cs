@@ -325,18 +325,34 @@ public static partial class WorldBuilder
         }
     }
 
+    // Tapis des Blockhaus : chaque modèle a son ID, de 1 à RugCount (Resources/Art/Tapis<ID>) ; l'objet posé s'appelle "Tapis_ID<n>".
+    public const int RugCount = 4;
+    // Largeur du tapis 1 (part de sa longueur) : un peu plus large que le format 2 x 3 ; épaisseur du tapis 4 aplati (m).
+    const float Rug1Width = 0.75f, FlatRugThickness = 0.03f;
+
+    // Tapis d'ID donné, couché face dessinée vers le haut, sa base à l'origine ('size' : plus grande dimension du modèle).
+    public static GameObject SpawnRug(int id, Transform parent, float size)
+    {
+        var go = GameArt.SpawnModelFloor("Tapis" + id, parent, size);
+        if (go == null) return null;
+        go.name = "Tapis_ID" + id;
+        LayFlat(go);
+        RugFaceUp(go);
+        if (id == 2) RetextureRug2(go);
+        // Tapis carrés : ramenés au format 2 x 3 des tapis de référence (ils paraissaient élargis).
+        if (id == 1 || id == 3) go.transform.localScale = new Vector3(id == 1 ? Rug1Width : 2f / 3f, 1f, 1f);
+        // Tapis 4 : ses coins remontaient (32 cm pour 3 m de long) ; aplati, toute sa surface repose au sol.
+        if (id == 4) go.transform.localScale = new Vector3(1f, FlatRugThickness / Mathf.Max(FlatRugThickness, GameArt.LocalBounds(go.transform).size.y), 1f);
+        return go;
+    }
+
     // Tapis (un des 4 modèles) couché au sol, au milieu de la pièce ; d'autres objets peuvent être posés dessus. V0.7.20 : posé sur la
     // moquette.
     static void LayRug(StoreyFurnish f, Room room, System.Random rnd)
     {
-        int kind = 1 + rnd.Next(4);
-        var go = GameArt.SpawnModelFloor("Tapis" + kind, f.props, Rand(rnd, 2.4f, 3.2f));
+        int id = 1 + rnd.Next(RugCount);
+        var go = SpawnRug(id, f.props, Rand(rnd, 2.4f, 3.2f));
         if (go == null) return;
-        LayFlat(go);
-        RugFaceUp(go);
-        if (kind == 2) RetextureRug2(go);
-        // Tapis carrés : ramenés au format 2 x 3 des tapis de référence (ils paraissaient élargis).
-        if (kind == 1 || kind == 3) go.transform.localScale = new Vector3(2f / 3f, 1f, 1f);
         Vector3 c = RoomFloorCenter(f.m, room, f.y);
         for (int attempt = 0; attempt < 4; attempt++)
         {

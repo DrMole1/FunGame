@@ -32,7 +32,7 @@ public partial class GameSession
         var all = AllClosedRooms();
         if (all.Count == 0) return Loc.T("Aucune salle fermée de Blockhaus dans les zones générées.");
         var sb = new System.Text.StringBuilder(Loc.F("Salles fermées de Blockhaus : {0}.", all.Count.ToString()));
-        for (int i = 0; i < all.Count; i++) sb.Append('\n').Append(Loc.F("  ID {0} : zone {1}", (i + 1).ToString(), all[i].zone.ToString()));
+        for (int i = 0; i < all.Count; i++) sb.Append('\n').Append(Loc.F("  {0} : zone {1}", (i + 1).ToString(), all[i].zone.ToString()));
         return sb.ToString();
     }
 

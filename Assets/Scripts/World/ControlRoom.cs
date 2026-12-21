@@ -74,11 +74,9 @@ public static partial class ControlWing
         float halfSeg = (2f * Mathf.PI * (WallInner + 0.15f) / 32f + 0.08f) * 0.5f;
         var mouth = new Mesh2();
         mouth.UvOf = p => new Vector2((halfSeg - p.x) / (halfSeg * 2f), (p.y + Elevation) / HubWallHeight);
-        System.Func<float, float, bool> mouthHole = (x, y) => x * x + (y - TunnelAxis) * (y - TunnelAxis) < TunnelRadius * TunnelRadius && y > 0f;
         // V0.7.5 (Note 03) : seule la face côté chapiteau est en toile ; la face arrière (vue depuis le tunnel) est construite
         // plus bas, dans la couleur du tunnel.
-        mouth.PlateWithHole(new Vector3(0f, 0f, -WallInner), Vector3.right, Vector3.up, -halfSeg, halfSeg, -Elevation, HubWallHeight - Elevation,
-            mouthHole, 0.025f, 0f);
+        mouth.PlateWithTunnel(-WallInner, -halfSeg, halfSeg, -Elevation, HubWallHeight - Elevation);
         GameArt.MeshObject("BoucheTunnel", root, mouth.Build("BoucheTunnel"), GameArt.Lit("HubRed", new Color(0.72f, 0.08f, 0.1f), GameArt.Canvas(), 0.85f));
         Box(new Vector3(0f, (TunnelTop + HubWallHeight - Elevation) * 0.5f, -WallInner - 0.15f), new Vector3(halfSeg * 2f, HubWallHeight - Elevation - TunnelTop, 0.3f));
         // Sous l'ouverture, le mur reste plein jusqu'au sol du Hub.
@@ -86,7 +84,8 @@ public static partial class ControlWing
 
         // Tube, sol plat et collisions jusqu'à la Control Room.
         float z0 = -WallInner - 0.02f, z1 = RoomNorth - 0.05f;
-        if (!BuildSegments(root, z0, z1))
+        // Le béton s'arrête au ras du mur de la Control Room, derrière le joint.
+        if (!BuildSegments(root, z0, RoomNorth + 0.02f))
         {
             var tube = new Mesh2();
             tube.Tube(TunnelAxis, TunnelRadius, z0, z1, 32);
@@ -99,8 +98,7 @@ public static partial class ControlWing
         // tunnel, sur les côtés. Elles sont maintenant dans la couleur du tunnel.
         Material junction = tunnelMat != null ? tunnelMat : tunnel;
         var back = new Mesh2();
-        back.PlateWithHole(new Vector3(0f, 0f, -WallInner - 0.3f), Vector3.right, Vector3.up, -halfSeg, halfSeg, -Elevation, HubWallHeight - Elevation,
-            mouthHole, 0.025f, 0f);
+        back.PlateWithTunnel(-WallInner - 0.3f, -halfSeg, halfSeg, -Elevation, HubWallHeight - Elevation);
         GameArt.MeshObject("BoucheTunnelArriere", root, back.Build("BoucheTunnelArriere"), junction);
         var rim = new Mesh2();
         rim.Tube(TunnelAxis, TunnelRadius - 0.01f, -WallInner - 0.005f, -WallInner - 0.31f, 48);
@@ -135,9 +133,12 @@ public static partial class ControlWing
 
         // Cloison de la porte (disque percé d'une ouverture rectangulaire) et sa porte.
         var plate = new Mesh2();
-        plate.PlateWithHole(new Vector3(0f, 0f, DoorZ), Vector3.right, Vector3.up, -TunnelRadius, TunnelRadius, 0f, TunnelTop,
-            (x, y) => x * x + (y - TunnelAxis) * (y - TunnelAxis) > TunnelRadius * TunnelRadius || (Mathf.Abs(x) < DoorWidth * 0.5f && y < DoorHeight), 0.025f, PlateThickness);
+        // Contour en arc de cercle, un peu plus grand que le tube : il se perd dans le béton (avant : découpé en carrés de 2,5 cm, en
+        // marches d'escalier). Un joint arrondi couvre la jonction, des deux côtés.
+        foreach (float z in new[] { DoorZ, DoorZ - PlateThickness }) plate.DiscWithDoor(z, TunnelRadius + 0.08f, DoorWidth * 0.5f, DoorHeight);
         GameArt.MeshObject("CloisonPorte", root, plate.Build("CloisonPorte"), GameArt.Metal);
+        TunnelSeal(root, DoorZ);
+        TunnelSeal(root, DoorZ - PlateThickness);
         float side = (FloorHalf * 2f - DoorWidth) * 0.5f;
         foreach (float s in new[] { -1f, 1f })
             Box(new Vector3(s * (DoorWidth * 0.5f + side * 0.5f), TunnelTop * 0.5f, DoorZ), new Vector3(side, TunnelTop, PlateThickness));
@@ -158,9 +159,9 @@ public static partial class ControlWing
             (x, y) => Mathf.Abs(x) < DoorWidth * 0.5f && y < DoorHeight, 0.05f, 0f, 1.2f, 2.5f);
         room.Quad(new Vector3(-hw, 0f, n), new Vector3(-hw, h, n), new Vector3(-hw, h, s0), new Vector3(-hw, 0f, s0), 0.25f);   // ouest
         // Nord : percé là où arrive le tunnel.
-        room.PlateWithHole(new Vector3(0f, 0f, n), Vector3.right, Vector3.up, -hw, hw, 0f, h,
-            (x, y) => x * x + (y - TunnelAxis) * (y - TunnelAxis) < TunnelRadius * TunnelRadius && y > 0f, 0.04f, 0f, 2.2f, 3f);
+        room.PlateWithTunnel(n, -hw, hw, 0f, h);
         GameArt.MeshObject("ControlRoom", root, room.Build("ControlRoom"), black);
+        TunnelSeal(root, n - 0.03f);
         float cz = (n + s0) * 0.5f, L = n - s0;
         Box(new Vector3(0f, -0.5f, cz), new Vector3(hw * 2f + 1f, 1f, L + 1f));
         Box(new Vector3(0f, h + 0.5f, cz), new Vector3(hw * 2f + 1f, 1f, L + 1f));
@@ -490,6 +491,42 @@ public static partial class ControlWing
         light.shadows = LightShadows.None;
     }
 
+    // Joint arrondi en métal sombre, tout autour du tube (jusque sous le sol), centré sur le plan 'z' : il couvre la jonction entre le
+    // béton, dont le rayon intérieur varie de 1,33 à 1,54 m, et une cloison ou un mur.
+    const float SealInner = 1.335f, SealOuter = 1.6f, SealHalfDepth = 0.06f;
+
+    static void TunnelSeal(Transform root, float z)
+    {
+        const int Steps = 96, Sides = 14;
+        float major = (SealInner + SealOuter) * 0.5f, half = (SealOuter - SealInner) * 0.5f;
+        // De part et d'autre du sol plat : l'arc s'arrête un peu dessous.
+        float start = -Mathf.Asin((TunnelAxis + 0.05f) / SealInner), end = Mathf.PI - start;
+        var v = new List<Vector3>();
+        var uv = new List<Vector2>();
+        var t = new List<int>();
+        for (int i = 0; i <= Steps; i++)
+        {
+            float a = Mathf.Lerp(start, end, (float)i / Steps);
+            for (int k = 0; k < Sides; k++)
+            {
+                float b = k * Mathf.PI * 2f / Sides, r = major + Mathf.Cos(b) * half;
+                v.Add(new Vector3(Mathf.Cos(a) * r, TunnelAxis + Mathf.Sin(a) * r, z + Mathf.Sin(b) * SealHalfDepth));
+                uv.Add(new Vector2(a * major, (float)k / Sides));
+                if (i == Steps) continue;
+                int p = i * Sides + k, q = i * Sides + (k + 1) % Sides;
+                t.AddRange(new[] { p, p + Sides, q, q, p + Sides, q + Sides });
+            }
+        }
+        var mesh = new Mesh { name = "JointTunnel" };
+        mesh.SetVertices(v);
+        mesh.SetUVs(0, uv);
+        mesh.SetTriangles(t, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        var go = GameArt.MeshObject("JointTunnel", root, mesh, GameArt.Lit("JointTunnel", new Color(0.07f, 0.07f, 0.075f), null, 0.35f));
+        go.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
     // Petit constructeur de maillage (faces visibles des deux côtés : tube, cloisons et salle se voient de partout).
     class Mesh2
     {
@@ -567,6 +604,56 @@ public static partial class ControlWing
                     while (i < nx && !hole(x0 + (i + 0.5f) * cell, cy)) i++;
                     Panel(x0 + start * cell, Mathf.Min(x1, x0 + i * cell), y0 + j * cell, Mathf.Min(y1, y0 + (j + 1) * cell));
                 }
+            }
+        }
+
+        // Découpe en arc de cercle du tube : abscisses des colonnes (serrées vers les bords), avec celles de 'extra' en plus.
+        const int ArcSteps = 96;
+        static List<float> ArcColumns(float radius, params float[] extra)
+        {
+            var xs = new List<float>(extra);
+            for (int k = 0; k <= ArcSteps; k++) xs.Add(-Mathf.Cos(k * Mathf.PI / ArcSteps) * radius);
+            xs.Sort();
+            return xs;
+        }
+
+        static float ArcHalf(float x, float radius) => Mathf.Sqrt(Mathf.Max(0f, radius * radius - x * x));
+
+        // Pan vertical (plan z) entre deux abscisses, de hauteurs différentes de chaque côté.
+        void Column(float z, float xa, float xb, float lowA, float lowB, float highA, float highB)
+        {
+            if (xb - xa < 1e-5f || highA - lowA < 1e-4f && highB - lowB < 1e-4f) return;
+            var q = new[] { new Vector3(xa, lowA, z), new Vector3(xb, lowB, z), new Vector3(xb, highB, z), new Vector3(xa, highA, z) };
+            var quv = new Vector2[4];
+            for (int k = 0; k < 4; k++) quv[k] = UvOf != null ? UvOf(q[k]) : new Vector2(q[k].x, q[k].y) * 0.25f;
+            TwoSided(q, quv);
+        }
+
+        // Plaque (plan z) sur [x0, x1] x [y0, y1], percée de la section du tunnel (cercle coupé par le sol plat, y = 0).
+        public void PlateWithTunnel(float z, float x0, float x1, float y0, float y1)
+        {
+            const float R = TunnelRadius;
+            Column(z, x0, -R, y0, y0, y1, y1);
+            Column(z, R, x1, y0, y0, y1, y1);
+            var xs = ArcColumns(R, -FloorHalf, FloorHalf);
+            for (int i = 0; i + 1 < xs.Count; i++)
+            {
+                float a = xs[i], b = xs[i + 1], ha = ArcHalf(a, R), hb = ArcHalf(b, R);
+                Column(z, a, b, TunnelAxis + ha, TunnelAxis + hb, y1, y1);
+                Column(z, a, b, y0, y0, Mathf.Max(0f, TunnelAxis - ha), Mathf.Max(0f, TunnelAxis - hb));
+            }
+        }
+
+        // Disque (plan z) posé sur le sol, percé d'une porte.
+        public void DiscWithDoor(float z, float radius, float doorHalf, float doorHeight)
+        {
+            float foot = ArcHalf(TunnelAxis, radius);
+            var xs = ArcColumns(radius, -foot, foot, -doorHalf, doorHalf);
+            for (int i = 0; i + 1 < xs.Count; i++)
+            {
+                float a = xs[i], b = xs[i + 1], ha = ArcHalf(a, radius), hb = ArcHalf(b, radius);
+                bool door = Mathf.Abs((a + b) * 0.5f) < doorHalf;
+                Column(z, a, b, door ? doorHeight : Mathf.Max(0f, TunnelAxis - ha), door ? doorHeight : Mathf.Max(0f, TunnelAxis - hb), TunnelAxis + ha, TunnelAxis + hb);
             }
         }
 

@@ -27,6 +27,8 @@ public partial class GameSession
     // Proposé au Terminal : le Téléporteur Inversé tant que ce Hub n'en a pas.
     public bool ForSale(ItemDef def)
     {
+        // 18 : le Terminal du Tutoriel ne vend que des Balises.
+        if (InTutorial) return def.type == ItemType.Balise;
         if (def.type
  == ItemType.TeleporteurInverse) return !reversePads.ContainsKey(CurrentHub());
         return true;

@@ -194,6 +194,20 @@ public static class GameArt
         return shader != null ? new Material(shader) { name = "ChalkLine" } : null;
     });
 
+    // Contour à la craie des boutons de menu survolés (ChalkOutline).
+    public static Material ChalkUI => FromTemplate("ChalkUI", () =>
+    {
+        var shader = Shader.Find("FunGame/ChalkUI");
+        return shader != null ? new Material(shader) { name = "ChalkUI" } : null;
+    });
+
+    // Effet de télévision de l'écran de chargement (LoadingTv) ; sans le shader, pas d'effet.
+    public static Material LoadingTv => FromTemplate("LoadingTv", () =>
+    {
+        var shader = Shader.Find("FunGame/LoadingTv");
+        return shader != null ? new Material(shader) { name = "LoadingTv" } : null;
+    });
+
     // Câbles ronds des glyphes (WorldBuilder.Cable).
     public static Material Cable => FromTemplate("Cable", () =>
     {

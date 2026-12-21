@@ -4,7 +4,7 @@
 public static class GameRules
 {
     // Version du jeu, affichée en bas à droite du lobby.
-    public const string Version = "V0.9.0";
+    public const string Version = "V0.9.1";
 
     // V0.7.11 (9.1) : les Hubs sont numérotés en chiffres romains (Hub I, Hub II...).
     public static string Roman(int n)
@@ -509,6 +509,8 @@ public static class GameRules
     // ---------- Glyphes (chapitre 9, V0.6) ----------
 
     public const int GlyphTypes = 3;
+    // 18 (Tutoriel) : numéro de zone fictif de ses glyphes.
+    public const int TutorialGlyphZone = 90;
     // V0.7.9 (9.3) : 3 glyphes différents par zone (un de chaque type), à au moins 40 m les uns des autres.
     public const float GlyphSpacing = 40f;
     public static int NeutralGlyphId(int zone, int type) => zone * 100 + 50 + type;

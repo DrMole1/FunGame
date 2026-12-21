@@ -715,9 +715,20 @@ public class Bobbing : MonoBehaviour
 // glyphes neutres de sa zone sont actionnés (V0.6.5).
 public class ZoneDoor : MonoBehaviour
 {
-    const float OpenDuration = 4f;
+    const float CloseDuration = 4f;
+    // GDD 20, Note 02 : l'ouverture dure autant que son son (Porte_Blindee).
+    static float OpenDuration
+    {
+        get
+        {
+            var clip = SoundBank.Get("zone_door");
+            return clip != null && clip.length > 0.1f ? clip.length : CloseDuration;
+        }
+    }
     // Profondeur de la porte (le modèle Meshy, très épais, est aplati pour tenir dans le mur).
     const float Depth = 0.7f;
+    // Ouverture du cadre dans le modèle (part de sa hauteur, seuil compris, et de sa largeur), et son léger débord sur celle du mur.
+    const float ModelOpeningHeight = 0.919f, ModelOpeningWidth = 0.782f, FrameLap = 0.02f;
 
     GameObject frame;
     BoxCollider blocker;
@@ -740,13 +751,12 @@ public class ZoneDoor : MonoBehaviour
 
         // L'avant du modèle Meshy (+Z) regarde la zone impaire. V0.4.6 : la porte est prise dans le mur qui délimite la
         // zone, à moitié dans chaque zone.
-        door.frame = GameArt.SpawnModel("PorteBlindee", go.transform, height + 0.6f);
+        // L'ouverture du cadre tombe sur celle du mur (avant, plus haute et plus large : le mur coupait le haut du battant).
+        door.frame = GameArt.SpawnModel("PorteBlindee", go.transform, (height - FrameLap) / ModelOpeningHeight);
         if (door.frame != null)
         {
             Bounds b = GameArt.LocalBounds(door.frame.transform);
-            float scale = Mathf.Min(1f, (width + 1.2f) / Mathf.Max(0.01f, b.size.x));
-            Vector3 s = door.frame.transform.localScale * scale;
-            door.frame.transform.localScale = new Vector3(s.x, s.y, s.z * Depth / Mathf.Max(0.01f, b.size.z * scale));
+            door.frame.transform.localScale = new Vector3((width - FrameLap * 2f) / ModelOpeningWidth / Mathf.Max(0.01f, b.size.x), 1f, Depth / Mathf.Max(0.01f, b.size.z));
             b = GameArt.LocalBounds(door.frame.transform);
             door.frame.transform.localPosition += new Vector3(0f, 0f, -b.center.z);
         }
@@ -788,22 +798,42 @@ public class ZoneDoor : MonoBehaviour
         if (value && !open && !instant) GameAudio.Play3D("zone_door", transform.position + Vector3.up * 2f, 1f, 60f, 0f);
         if (value != open) BeaconNetwork.SightChanged();
         open = value;
-        blocker.enabled = !open;
         if (instant) Apply(open ? 1f : 0f);
+        else FitBlocker(Sink(openAmount));
     }
 
     void Update()
     {
         float goal = open ? 1f : 0f;
         if (Mathf.Approximately(openAmount, goal)) return;
-        Apply(Mathf.MoveTowards(openAmount, goal, Time.deltaTime / OpenDuration));
+        Apply(Mathf.MoveTowards(openAmount, goal, Time.deltaTime / (open ? OpenDuration : CloseDuration)));
+    }
+
+    static float Sink(float amount) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((amount - 0.15f) / 0.85f));
+
+    // La collision suit la porte qui s'enfonce : on ne la traverse pas, le passage se libère quand elle a disparu dans le sol.
+    // Dès qu'elle se referme, en revanche, tout le passage est bloqué (personne ne se retrouve pris dans la porte qui remonte).
+    void FitBlocker(float sink)
+    {
+        float top = open ? Mathf.Min(height, (height - FrameLap) / ModelOpeningHeight - sink * (height + 1.2f)) : height;
+        bool blocks = top > 0.05f;
+        if (blocks)
+        {
+            blocker.center = new Vector3(0f, top * 0.5f, 0f);
+            blocker.size = new Vector3(blocker.size.x, top, blocker.size.z);
+        }
+        if (blocker.enabled == blocks) return;
+        blocker.enabled = blocks;
+        // Les Balises se voient à travers le passage enfin libre.
+        BeaconNetwork.SightChanged();
     }
 
     void Apply(float amount)
     {
         openAmount = amount;
         // Les verrous sautent, puis la porte s'enfonce lourdement dans le sol.
-        float sink = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((amount - 0.15f) / 0.85f));
+        float sink = Sink(amount);
+        FitBlocker(sink);
         frame.transform.localPosition = new Vector3(frame.transform.localPosition.x, -sink * (height + 1.2f), frame.transform.localPosition.z);
         frame.SetActive(amount < 0.999f);
         warning.enabled = amount > 0.001f && amount < 0.999f;

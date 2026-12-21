@@ -3,7 +3,7 @@ using UnityEngine;
 
 // Super Monticule (V0.7.2, chapitre 10.2) : un tas de terre 40 % plus gros qu'un monticule, sur lequel on peut monter. Des
 // traces de pattes de chien y sont incrustées (autant que d'icônes sur un glyphe neutre : chapitre 16.1, Calcul des Icônes),
-// d'une faible lueur blanche. Un joueur qui maintient le clic dessus allume une trace (son bras droit se tend vers l'avant) ;
+// dessinées à la craie, en gribouillis sans cesse retracés (ChalkPaw). Un joueur qui maintient le clic dessus allume une trace (son bras droit se tend vers l'avant) ;
 // toutes allumées en même temps, les joueurs creusent ensemble et déterrent un objet (Trampoline, Boule de Disco,
 // Télévision ou peluche). Modèles Meshy : Resources/Art/SuperMonticule1 à SuperMonticule4 (une à quatre traces).
 public class SuperMound : Interactable
@@ -22,20 +22,21 @@ public class SuperMound : Interactable
         new[] { new Vector2(0f, 0.45f), new Vector2(-0.42f, -0.28f), new Vector2(0.42f, -0.28f) },
         new[] { new Vector2(0f, 0.48f), new Vector2(-0.48f, 0f), new Vector2(0.48f, 0f), new Vector2(0f, -0.48f) },
     };
+    // Creux des modèles à deux et trois traces, relevés sur leur relief : centre (fractions de la demi-largeur) et taille (m). La
+    // détection y prenait des bosses du terrain pour des empreintes.
+    static readonly Dictionary<int, (Vector2 at, float size)[]> Pits = new Dictionary<int, (Vector2, float)[]>
+    {
+        [2] = new[] { (new Vector2(-0.178f, 0.555f), 0.46f), (new Vector2(0.108f, -0.05f), 0.36f) },
+        [3] = new[] { (new Vector2(0.23f, 0.42f), 0.38f), (new Vector2(0.4f, -0.1f), 0.4f), (new Vector2(-0.05f, 0f), 0.32f) },
+    };
     const float PawSize = 0.3f, SinglePawSize = 0.5f;
-    // Faible lueur blanche (éteinte) ; bien plus lumineuse quand un joueur maintient le clic.
-    static readonly Color PawDim = new Color(0.8f, 0.8f, 0.8f, 0.3f), PawLit = new Color(1.6f, 1.6f, 1.6f, 1f);
     // Empreintes repérées dans chaque modèle (repère du tas, sans sa rotation) : centre et taille.
     static readonly Dictionary<int, List<(Vector2 at, float size)>> prints = new Dictionary<int, List<(Vector2, float)>>();
-    static Material pawDim, pawLit;
 
     readonly List<Renderer> paws = new List<Renderer>();
-    // Pose de repos de chaque trace (repère du modèle), autour de laquelle elle flotte.
-    readonly List<(Vector3 pos, Quaternion rot, Vector3 scale)> pawRest = new List<(Vector3, Quaternion, Vector3)>();
-    // V0.7.3 (Note 05) : traces fantomatiques. Elles ondulent doucement (léger glissement, rotation et respiration) et leur
-    // lueur vacille ; seulement près de la caméra.
-    const float GhostRange = 30f, GhostDrift = 0.018f, GhostTurn = 7f, GhostBreath = 0.07f;
-    static int ghostFrame = -1;
+    readonly List<MeshFilter> pawDrawings = new List<MeshFilter>();
+    // Les traces ne sont retracées que près de la caméra.
+    const float RedrawRange = 30f;
     readonly List<Collider> boxes = new List<Collider>();
     Transform model;
     Light glow;
@@ -52,7 +53,7 @@ public class SuperMound : Interactable
         mound.Loot = loot;
         mound.BuildModel(Mathf.Clamp(pawCount, 1, 4));
         mound.FitTrigger(new Vector3(WorldBuilder.SuperMoundWidth, 0.7f, WorldBuilder.SuperMoundWidth));
-        // Toujours actif : les traces fantomatiques bougent (Update ne fait rien loin de la caméra).
+        // Toujours actif : les traces sont retracées (Update ne fait rien loin de la caméra).
         mound.enabled = true;
         return mound;
     }
@@ -77,7 +78,7 @@ public class SuperMound : Interactable
         foreach (var box in boxes) if (box != null) Destroy(box);
         boxes.Clear();
         paws.Clear();
-        pawRest.Clear();
+        pawDrawings.Clear();
         model = new GameObject("Modele").transform;
         model.SetParent(transform, false);
         float width = WorldBuilder.SuperMoundWidth;
@@ -131,9 +132,9 @@ public class SuperMound : Interactable
             if (OwnHit(top, out RaycastHit hit))
             {
                 point = hit.point;
-                normal = Vector3.Slerp(transform.up, hit.normal, 0.5f);
                 // Au niveau des bords de l'empreinte : la trace lumineuse n'est pas cachée au fond du creux.
-                float rim = 0f;
+                // Elle est inclinée comme la pente du tas à cet endroit (plan passant au mieux par ces bords).
+                float rim = 0f, slopeX = 0f, slopeZ = 0f;
                 int rims = 0;
                 for (int k = 0; k < 8; k++)
                 {
@@ -141,11 +142,14 @@ public class SuperMound : Interactable
                     Vector3 around = local + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * size * 0.5f;
                     if (!OwnHit(transform.TransformPoint(around + Vector3.up * 2f), out RaycastHit edge)) continue;
                     rim += edge.point.y;
+                    slopeX += edge.point.y * Mathf.Cos(a) / (2f * size);
+                    slopeZ += edge.point.y * Mathf.Sin(a) / (2f * size);
                     rims++;
                 }
                 if (rims > 0) point.y = Mathf.Max(point.y, rim / rims);
+                if (rims == 8) normal = transform.TransformDirection(new Vector3(-slopeX, 1f, -slopeZ).normalized);
             }
-            var quad = GameArt.Prim(PrimitiveType.Quad, model, Vector3.zero, Vector3.one, PawMaterial(false));
+            var quad = GameArt.Prim(PrimitiveType.Quad, model, Vector3.zero, Vector3.one, ChalkPaw.Chalk(false));
             foreach (var c in quad.GetComponentsInChildren<Collider>()) Destroy(c);
             quad.name = "Trace";
             quad.transform.SetParent(transform, false);
@@ -157,7 +161,9 @@ public class SuperMound : Interactable
             var r = quad.GetComponent<Renderer>();
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             paws.Add(r);
-            pawRest.Add((quad.transform.localPosition, quad.transform.localRotation, quad.transform.localScale));
+            var drawing = quad.GetComponent<MeshFilter>();
+            drawing.sharedMesh = ChalkPaw.Drawing(PawSeed(pawDrawings.Count));
+            pawDrawings.Add(drawing);
         }
         if (glow == null)
         {
@@ -193,6 +199,12 @@ public class SuperMound : Interactable
         var fallback = new List<(Vector2, float)>();
         foreach (Vector2 at in Layouts[count - 1]) fallback.Add((at * half, count == 1 ? SinglePawSize : PawSize));
         if (!meshy) return fallback;
+        if (Pits.TryGetValue(count, out var pits))
+        {
+            var known = new List<(Vector2, float)>();
+            foreach (var (at, size) in pits) known.Add((at * half, size));
+            return known;
+        }
         const int n = 48;
         float cell = half * 2f / n;
         var h = new float[n, n];
@@ -285,16 +297,6 @@ public class SuperMound : Interactable
         return best;
     }
 
-    static Material PawMaterial(bool lit)
-    {
-        if (pawDim == null)
-        {
-            pawDim = new Material(Shader.Find("Sprites/Default")) { name = "TraceEteinte", mainTexture = Glyph.PawTexture(), color = PawDim };
-            pawLit = new Material(Shader.Find("Sprites/Default")) { name = "TraceAllumee", mainTexture = Glyph.PawTexture(), color = PawLit };
-        }
-        return lit ? pawLit : pawDim;
-    }
-
     // Traces allumées (une par joueur qui maintient le clic).
     public void SetPawsLit(int lit)
     {
@@ -305,7 +307,7 @@ public class SuperMound : Interactable
     void RefreshPaws()
     {
         int lit = Digging ? paws.Count : Mathf.Min(pawsLit, paws.Count);
-        for (int k = 0; k < paws.Count; k++) if (paws[k] != null) paws[k].sharedMaterial = PawMaterial(k < lit);
+        for (int k = 0; k < paws.Count; k++) if (paws[k] != null) paws[k].sharedMaterial = ChalkPaw.Chalk(k < lit);
         if (glow == null) return;
         glow.enabled = true;
         glow.intensity = 0.15f + 0.35f * lit;
@@ -337,11 +339,8 @@ public class SuperMound : Interactable
 
     void Update()
     {
-        if (!Digging)
-        {
-            AnimateGhosts();
-            return;
-        }
+        RedrawPaws();
+        if (!Digging) return;
         if (!effectsStarted)
         {
             if (Time.time < effectsAt) return;
@@ -354,30 +353,17 @@ public class SuperMound : Interactable
         Fx.Burst(transform.position + Vector3.up * 0.35f, Fx.Dirt, 14, 3.6f, 0.1f, 0.9f);
     }
 
-    void AnimateGhosts()
+    float PawSeed(int k) => Mathf.Repeat(Id * 1.618f, 5f) + k * 2.39f;
+
+    void RedrawPaws()
     {
         Camera cam = Camera.main;
-        if (cam == null || paws.Count == 0 || (cam.transform.position - transform.position).sqrMagnitude > GhostRange * GhostRange) return;
-        float t = Time.time;
-        // La lueur des traces éteintes vacille (matériau commun : une fois par image).
-        if (ghostFrame != Time.frameCount && pawDim != null)
+        if (cam == null || (cam.transform.position - transform.position).sqrMagnitude > RedrawRange * RedrawRange) return;
+        for (int k = 0; k < pawDrawings.Count; k++)
         {
-            ghostFrame = Time.frameCount;
-            float flicker = 0.75f + 0.25f * Mathf.Sin(t * 2.3f) * Mathf.Sin(t * 0.9f + 1.3f);
-            pawDim.color = new Color(PawDim.r, PawDim.g, PawDim.b, PawDim.a * flicker);
-        }
-        float seed = Id * 1.618f;
-        for (int k = 0; k < paws.Count && k < pawRest.Count; k++)
-        {
-            if (paws[k] == null) continue;
-            float p = seed + k * 2.39f;
-            var (pos, rot, scale) = pawRest[k];
-            var tr = paws[k].transform;
-            // Glissement dans le plan de la trace, un peu de rotation, et une respiration de la taille.
-            Vector3 drift = rot * new Vector3(Mathf.Sin(t * 0.83f + p), Mathf.Sin(t * 0.61f + p * 1.7f), 0f) * GhostDrift / Mathf.Max(0.001f, model.localScale.x);
-            tr.localPosition = pos + drift;
-            tr.localRotation = rot * Quaternion.Euler(0f, 0f, Mathf.Sin(t * 0.7f + p) * GhostTurn);
-            tr.localScale = scale * (1f + GhostBreath * Mathf.Sin(t * 1.1f + p * 0.5f));
+            if (pawDrawings[k] == null) continue;
+            Mesh drawing = ChalkPaw.Drawing(PawSeed(k));
+            if (pawDrawings[k].sharedMesh != drawing) pawDrawings[k].sharedMesh = drawing;
         }
     }
 

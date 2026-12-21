@@ -25,8 +25,9 @@ public partial class GameSession
 
     // ================= Zones et Hubs =================
 
-    // Génération en cours, étalée sur plusieurs images : au plus ce temps par image (bien plus derrière l'écran de chargement).
-    const long ZoneBuildBudgetMs = 4, ZoneLoadingBudgetMs = 33;
+    // Génération en cours, étalée sur plusieurs images : au plus ce temps par image (bien plus derrière l'écran de chargement,
+    // WorldStreamer.LoadingTimeLeft).
+    const long ZoneBuildBudgetMs = 4;
     WorldBuilder.ZoneBuild zoneBuild;
     readonly Stopwatch zoneBuildWatch = new Stopwatch(), navBuildWatch = new Stopwatch();
     // Grille de navigation d'une zone (hôte) : au plus ce temps par image.
@@ -46,6 +47,8 @@ public partial class GameSession
             if (zones.Count >= zoneCount) return;
             StartNextZone();
         }
+        // Chargement : du temps est laissé à la navigation et au décor, s'il leur reste du travail.
+        double share = 1.0 - (net.IsHost && zones.Exists(NavWanted) ? 0.3 : 0.0) - (WorldStreamer.Busy ? 0.3 : 0.0);
         zoneBuildWatch.Restart();
         do
         {
@@ -55,7 +58,7 @@ public partial class GameSession
             UpdateDoors(true);
             return;
         }
-        while (zoneBuildWatch.ElapsedMilliseconds < (worldLoading ? ZoneLoadingBudgetMs : ZoneBuildBudgetMs));
+        while (worldLoading ? WorldStreamer.LoadingTimeLeft(share) : zoneBuildWatch.ElapsedMilliseconds < ZoneBuildBudgetMs);
     }
 
     // Tout de suite (début de partie, /tp) : termine la zone en cours et génère celles qui manquent.
@@ -245,6 +248,7 @@ public partial class GameSession
     // Glyphes, portes des Neutral Rooms (refermées si leur zone est scellée), portes des Hubs 2+.
     void UpdateDoors(bool animate)
     {
+        UpdateTutorialGlyphs(animate);
         foreach (var z in zones)
         {
             // Plusieurs glyphes d'un coup : commande (/open, /tp), pas d'impulsion, la porte s'ouvre tout de suite.
@@ -269,9 +273,14 @@ public partial class GameSession
         {
             bool open = openedHubs.Contains(hubs[i].index);
             if (hubs[i].door != null) hubs[i].door.SetOpen(open, !animate);
-            if (buttons[i] != null) buttons[i].SetRaised(!open, animate);
+            // 18 : le Bouton Rouge du Tutoriel reste sous le sol jusqu'à l'étape 9 (UpdateTutorial l'en fait sortir).
+            if (buttons[i] != null) buttons[i].SetRaised(!open && (!InTutorial || tutorialButtonOut), animate);
         }
     }
+
+    // Grille de navigation à calculer maintenant ? Pendant le chargement, seulement celles des deux premières zones ; les autres à la fin
+    // de la fermeture éclair puis en arrière-plan : leurs portes sont loin d'être ouvertes.
+    bool NavWanted(WorldBuilder.ZoneRefs z) => !z.nav.Ready && (!worldLoading || zipperEnd >= 0f && zoneBuild == null || z.index <= 2);
 
     // Hôte : génération des zones (celle des joueurs et la suivante), grilles de navigation, entités de la manche et
     // suppression des entités trop loin des joueurs (9.2, Optimisation et Performance).
@@ -282,15 +291,16 @@ public partial class GameSession
         WorldBuilder.ZoneRefs navZone = null;
         foreach (var z in zones)
         {
-            if (z.nav.Ready) continue;
+            if (!NavWanted(z)) continue;
             if (ZoneUnlocked(z.index) || ZoneOccupied(z.index)) { navZone = z; break; }
             if (navZone == null) navZone = z;
         }
         if (navZone != null)
         {
+            double share = WorldStreamer.Busy ? 0.7 : 1.0;
             navBuildWatch.Restart();
             do navZone.nav.BuildStep(1);
-            while (!navZone.nav.Ready && navBuildWatch.ElapsedMilliseconds < (worldLoading ? ZoneLoadingBudgetMs : NavBuildBudgetMs));
+            while (!navZone.nav.Ready && (worldLoading ? WorldStreamer.LoadingTimeLeft(share) : navBuildWatch.ElapsedMilliseconds < NavBuildBudgetMs));
         }
         zoneTimer -= Time.unscaledDeltaTime;
         if (zoneTimer > 0f) return;
@@ -502,13 +512,15 @@ public partial class GameSession
 
     Glyph FindGlyph(int id)
     {
+        if (InTutorial) return TutorialGlyph(id);
         int zone = id / 100;
         if (zone < 1 || zone > zones.Count) return null;
         foreach (var g in zones[zone - 1].neutralGlyphs) if (g.Id == id) return g;
         return null;
     }
 
-    bool OrderActive(int type) => orders[type] != null && Time.time - orders[type].start < GameRules.GlyphDuration[type];
+    // 18 : dans le Tutoriel, un ordre dure jusqu'à ce que l'étape soit réussie.
+    bool OrderActive(int type) => orders[type] != null && (InTutorial || Time.time - orders[type].start < GameRules.GlyphDuration[type]);
 
     // V0.7.9 (9.3) : un glyphe fait entendre son ordre ; tant qu'il dure, les autres glyphes ne sont plus interactifs.
     public bool OrderPlaying
@@ -535,7 +547,7 @@ public partial class GameSession
     void CheckKennelOrder()
     {
         const int kennelOrder = 1;
-        if (!OrderActive(kennelOrder)) return;
+        if (InTutorial || !OrderActive(kennelOrder)) return;
         int alive = 0;
         foreach (var p in PlayerPresence.All)
         {
@@ -636,7 +648,7 @@ public partial class GameSession
     {
         if (g == null || phase == Phase.GameOver || (g.Boxed && !brokenCases.Contains(g.Id)) || OrderPlaying || !activatedGlyphs.Add(g.Id)) return;
         // Le son du glyphe se joue alors en boucle chez tous les joueurs (hors manche : une fois, pour la zone).
-        if (phase == Phase.Running) net.ToAll("GX|" + g.Type + "|" + g.Id + "|0");
+        if (phase == Phase.Running || InTutorial) net.ToAll("GX|" + g.Type + "|" + g.Id + "|0");
         else net.ToAll("NP|" + g.Zone + "|" + g.Type);
         if (DoorOpen(g.Zone)) doorLogs.Add(g.Zone);
 
@@ -667,6 +679,7 @@ public partial class GameSession
     // Joueur local : ordres en cours respectés (sinon, la Sanction).
     void UpdateGlyphOrders()
     {
+        if (InTutorial) return;
         for (int t = 0; t < orders.Length; t++)
         {
             var order = orders[t];
@@ -773,6 +786,8 @@ public partial class GameSession
         avatar.SetHidden(true);
         OrbitCamera.KennelEye = k.Eye;
         OrbitCamera.KennelYaw = k.transform.eulerAngles.y;
+        // 18 : dans le Tutoriel, le regard se tourne vers l'entrée du Hub, d'où approche la Tête de Cloche.
+        if (InTutorial) OrbitCamera.FaceLevel(k.transform.eulerAngles.y);
         GameAudio.Play3D("pop", k.transform.position, 0.7f, 15f, 0.1f, 0.7f);
         Gesture(PlayerGesture.Use);
     }
@@ -781,6 +796,8 @@ public partial class GameSession
     {
         if (!InKennel) return;
         if (status.Dead || kennelInside == null || phase == Phase.GameOver) { LeaveKennel(!status.Dead); return; }
+        // 18 : la niche du Tutoriel ne se quitte plus.
+        if (InTutorial) return;
         if (Time.time - kennelEnteredAt < 0.3f || TerminalUI.IsOpen || PostItUI.IsOpen || ControlsUI.IsOpen) return;
         if (Controls.Pressed(GameAction.Interact) || Controls.Down(GameAction.Jump)) LeaveKennel(true);
     }

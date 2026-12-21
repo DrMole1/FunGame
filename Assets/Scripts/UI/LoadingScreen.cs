@@ -6,6 +6,14 @@ public static class LoadingScreen
 {
     static GameObject root;
     static Text label;
+    static LoadingTv tv;
+    // Durée de l'effet de télévision à l'apparition de l'écran noir.
+    const float StartTvDuration = 0.8f;
+    // La scène, cachée par l'écran noir, n'est pas dessinée pendant la génération (environ un dixième du temps de chargement). Elle l'est
+    // de nouveau dès ce pourcentage, pendant la fermeture éclair : tout est prêt quand l'écran s'enlève.
+    const int SceneBackPercent = 98;
+    static Camera hiddenCamera;
+    static int hiddenMask;
     // Écran de chargement affiché : les menus (lobby, pause, drapeaux) sont retirés et rien n'est cliquable dessous.
     public static bool Visible => root != null && root.activeSelf;
 
@@ -15,18 +23,46 @@ public static class LoadingScreen
         if (root == null) Build();
         if (!root.activeSelf && UnityEngine.EventSystems.EventSystem.current != null)
             UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+        bool appears = !root.activeSelf;
         root.SetActive(true);
+        if (appears) PlayTv(StartTvDuration);
+        HideScene(percent < SceneBackPercent);
         label.text = Loc.T("Chargement…") + "  " + Mathf.Clamp(percent, 0, 100) + " %";
+    }
+
+    // Effet léger de télévision (coupures) par-dessus l'écran noir.
+    public static void PlayTv(float seconds)
+    {
+        if (tv != null && Visible) tv.Play(seconds);
     }
 
     public static void Hide()
     {
+        HideScene(false);
         if (root != null) root.SetActive(false);
+    }
+
+    static void HideScene(bool hide)
+    {
+        if (hide)
+        {
+            if (hiddenCamera != null) return;
+            hiddenCamera = Camera.main;
+            if (hiddenCamera == null) return;
+            hiddenMask = hiddenCamera.cullingMask;
+            hiddenCamera.cullingMask = 0;
+        }
+        else if (hiddenCamera != null)
+        {
+            hiddenCamera.cullingMask = hiddenMask;
+            hiddenCamera = null;
+        }
     }
 
     static void Build()
     {
         root = new GameObject("EcranDeChargement", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        root.SetActive(false);
         Object.DontDestroyOnLoad(root);
         var canvas = root.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -57,5 +93,8 @@ public static class LoadingScreen
         label.alignment = TextAnchor.MiddleCenter;
         label.color = Color.white;
         TextShake.AddTo(text);
+        LoadingDog.Create(root.transform);
+        // En dernier : par-dessus le texte et le chien.
+        tv = LoadingTv.Create(root.transform, label);
     }
 }

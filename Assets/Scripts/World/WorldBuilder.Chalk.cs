@@ -129,12 +129,17 @@ public static partial class WorldBuilder
         var creases = new Dictionary<(Vector3Int, Vector3Int, Vector3Int), ChalkCrease>();
         int pairs = 0;
         foreach (var block in blocks)
-            for (int i = 0; i < block.Value.Count; i++)
+        {
+            var list = block.Value;
+            if (chalkBoxes.Length < list.Count) chalkBoxes = new ChalkBox[list.Count * 2];
+            for (int i = 0; i < list.Count; i++) chalkBoxes[i] = new ChalkBox(all[list[i]]);
+            for (int i = 0; i < list.Count; i++)
             {
-                PairCreases(creases, all, block.Value, i, block.Key);
-                pairs += block.Value.Count - i;
-                if (pairs > 8000) { pairs = 0; yield return null; }
+                PairCreases(creases, all, list, i, block.Key);
+                pairs += list.Count - i;
+                if (pairs > 24000) { pairs = 0; yield return null; }
             }
+        }
         yield return null;
         var lines = EmitCreases(m, creases, work.segments, false);
         while (lines.MoveNext()) yield return null;
@@ -216,20 +221,54 @@ public static partial class WorldBuilder
 
     static Vector3Int ChalkBlock(Vector3 p) => new Vector3Int(Mathf.FloorToInt(p.x / Cell), Mathf.FloorToInt(p.y / Cell), Mathf.FloorToInt(p.z / Cell));
 
+    // Étendue et normale des faces du bloc examiné, côte à côte en mémoire : jusqu'à 18 millions de paires par zone à comparer.
+    struct ChalkBox
+    {
+        public float x0, y0, z0, x1, y1, z1, nx, ny, nz;
+
+        public ChalkBox(in ChalkFace f)
+        {
+            x0 = f.min.x; y0 = f.min.y; z0 = f.min.z;
+            x1 = f.max.x; y1 = f.max.y; z1 = f.max.z;
+            nx = f.normal.x; ny = f.normal.y; nz = f.normal.z;
+        }
+    }
+
+    static ChalkBox[] chalkBoxes = new ChalkBox[256];
+
     // Angles entre la face n° i du bloc et celles qui la suivent.
     static void PairCreases(Dictionary<(Vector3Int, Vector3Int, Vector3Int), ChalkCrease> creases, ChalkFace[] all, List<int> list, int i, Vector3Int block)
     {
         ref ChalkFace f = ref all[list[i]];
-        for (int j = i + 1; j < list.Count; j++)
+        var boxes = chalkBoxes;
+        ChalkBox a = boxes[i];
+        float ax1 = a.x1 + ChalkPad, ay1 = a.y1 + ChalkPad, az1 = a.z1 + ChalkPad;
+        for (int j = i + 1, count = list.Count; j < count; j++)
         {
-            ref ChalkFace g = ref all[list[j]];
-            float dot = f.normal.x * g.normal.x + f.normal.y * g.normal.y + f.normal.z * g.normal.z;
+            ref ChalkBox b = ref boxes[j];
+            // Faces proches (FacesNear), puis ni parallèles, ni presque dans le même plan.
+            if (b.x0 > ax1 || b.z0 > az1 || b.y0 > ay1 || a.x0 > b.x1 + ChalkPad || a.z0 > b.z1 + ChalkPad || a.y0 > b.y1 + ChalkPad) continue;
+            float dot = a.nx * b.nx + a.ny * b.ny + a.nz * b.nz;
             if (dot > ChalkFlat || dot < -0.95f) continue;
-            if (!FacesNear(f, g)) continue;
+            ref ChalkFace g = ref all[list[j]];
             if (ChalkBlock(Vector3.Max(f.min, g.min) - Vector3.one * ChalkPad) != block) continue;
+            // La plupart des paires s'arrêtent ici : une face qui ne touche pas le plan de l'autre, ou n'avance pas assez devant elle.
+            if (!Reaches(f, g) || !Reaches(g, f)) continue;
             AddCrease(creases, f, g, dot);
         }
     }
+
+    // Même condition que CreaseSpan, sans rien calculer d'autre.
+    static bool Reaches(in ChalkFace f, in ChalkFace g)
+    {
+        float nx = g.normal.x, ny = g.normal.y, nz = g.normal.z;
+        float sa = f.a.x * nx + f.a.y * ny + f.a.z * nz - g.d, sb = f.b.x * nx + f.b.y * ny + f.b.z * nz - g.d, sc = f.c.x * nx + f.c.y * ny + f.c.z * nz - g.d;
+        if (sa > ChalkEps && sb > ChalkEps && sc > ChalkEps) return false;
+        float minFace = f.entry ? ChalkEntryMinFace : ChalkMinFace;
+        return sa >= minFace || sb >= minFace || sc >= minFace;
+    }
+
+    const float ChalkEps = 0.004f;
 
     // Partie commune à deux faces qui se coupent en formant un angle rentrant.
     static void AddCrease(Dictionary<(Vector3Int, Vector3Int, Vector3Int), ChalkCrease> creases, ChalkFace f, ChalkFace g, float dot, float minFace = ChalkMinFace)
@@ -262,7 +301,7 @@ public static partial class WorldBuilder
     // Morceau de la droite couvert par la face 'f', si elle avance assez devant la face 'g'.
     static bool CreaseSpan(ChalkFace f, ChalkFace g, Vector3 dir, float minFace, out float from, out float to)
     {
-        const float eps = 0.004f;
+        const float eps = ChalkEps;
         if (f.entry) minFace = Mathf.Min(minFace, ChalkEntryMinFace);
         from = float.MaxValue;
         to = float.MinValue;

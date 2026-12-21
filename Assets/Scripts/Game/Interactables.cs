@@ -282,8 +282,25 @@ public class RedButton : Interactable
         Fx.Burst(transform.position + Vector3.up * 0.05f, Fx.Dirt, 18, 1.6f, 0.07f, 1f, 1.2f);
     }
 
+    // 18 (Tutoriel) : il sort du sol du chapiteau, où il était caché.
+    public void Rise()
+    {
+        if (raised) return;
+        raised = true;
+        sink = 1f;
+        Place();
+        gameObject.SetActive(true);
+        foreach (var c in GetComponents<Collider>()) c.enabled = true;
+        Fx.Burst(transform.parent.position + Vector3.up * 0.05f, Fx.Dirt, 24, 2f, 0.08f, 1f, 1.2f);
+    }
+
     void Update()
     {
+        if (raised && sink > 0f)
+        {
+            sink = Mathf.MoveTowards(sink, 0f, Time.deltaTime / SinkDuration);
+            Place();
+        }
         if (raised || sink >= 1f) return;
         sink = Mathf.MoveTowards(sink, 1f, Time.deltaTime / SinkDuration);
         Place();

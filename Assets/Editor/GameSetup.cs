@@ -63,6 +63,8 @@ public static class GameSetup
         CreateMaterial("Glow", "FunGame/Glow", null);
         CreateMaterial("Translucent", "FunGame/Translucent", null);
         CreateMaterial("ChalkLine", "FunGame/ChalkLine", null);
+        CreateMaterial("ChalkUI", "FunGame/ChalkUI", null);
+        CreateMaterial("LoadingTv", "FunGame/LoadingTv", null);
         CreateMaterial("Cable", "FunGame/Cable", null);
         CreateMaterial("NeonGlow", "FunGame/NeonGlow", m => m.enableInstancing = true);
         CreateMaterial("Explosion", "FunGame/Explosion", null);
@@ -218,6 +220,8 @@ public static class GameSetup
         ("cannon_fire", "Assets/Sounds/Canon_Tir.wav"),
         ("cannon_arrive", "Assets/Sounds/Canon_Arrive.wav"),
         ("cannon_charge", "Assets/Sounds/Canon_Charge.wav"),
+        // V0.9.1 (14) : porte blindée qui s'ouvre (Tutoriel et Neutral Room ; spatialisé, entendu de tous, remplace le son synthétisé).
+        ("zone_door", "Assets/Sounds/Porte_Blindee.wav"),
     };
 
     // V0.8.5 : sons dont le volume est relevé (GameSounds.Entry.envelope), pour caler une animation sur leurs pics.
@@ -407,7 +411,8 @@ public static class GameSetup
                 if (source.type == typeof(Material)) importer.RemoveRemap(source);
             importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "Material.001"), mat);
             // Textures 2K de Meshy réduites : objets petits à l'écran, build WebGL léger (1024 pour les grands décors).
-            int texSize = System.Array.IndexOf(LargeArt, name) >= 0 ? 1024 : 512;
+            // Couvercle de Rasput : dessus et dessous côte à côte (2048 x 1024).
+            int texSize = name == "RasputCouvercle" ? 2048 : System.Array.IndexOf(LargeArt, name) >= 0 ? 1024 : 512;
             foreach (string texGuid in AssetDatabase.FindAssets("t:Texture2D", new[] { texDir }))
             {
                 var texImporter = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GUIDToAssetPath(texGuid));

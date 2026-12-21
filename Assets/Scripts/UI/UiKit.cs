@@ -13,12 +13,20 @@ public static class UiKit
     public static readonly Color NeutralColor = new Color(1f, 1f, 1f, 0.14f);
     public static readonly Color MutedText = new Color(1f, 1f, 1f, 0.6f);
 
+    // Essai : les boutons rouges des menus (Lobby, pause, fin de partie) sont en jaune ocre. false : retour à leurs rouges.
+    static readonly bool YellowMenuButtons = true;
+    static readonly Color OchreYellow = new Color(0.74f, 0.5f, 0.08f);
+
+    public static Color MenuButtonColor(Color red) => YellowMenuButtons ? OchreYellow : red;
+
     public static Font Font => GameArt.Font;
 
     // Noir sur fond clair, blanc sur fond sombre. Un fond semi-transparent est considéré posé sur un panneau sombre.
     public static Color ReadableOn(Color background)
     {
         Color c = Color.Lerp(PanelColor, background, background.a);
+        // Le texte des boutons ocre reste blanc, comme sur les autres boutons des menus.
+        if (c == OchreYellow) return Color.white;
         float luminance = 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
         return luminance > 0.45f ? Color.black : Color.white;
     }
@@ -202,6 +210,41 @@ public static class UiKit
         return Mathf.Lerp(Hash(i * 7 + seed * 131), Hash((i + 1) * 7 + seed * 131), f);
     }
 
+    // Texture d'un grand panneau vertical (pixels de haut) et retrait de ses bords, en part de l'épaisseur du geste.
+    const int BrushLength = 720;
+    const float BrushSide = 0.05f;
+
+    // Retrait du bord de la peinture, à la distance 'u' le long du geste.
+    static float BrushEdge(float u, float side, int seed, bool high) => high
+        ? side * (0.3f + 0.7f * Noise1(u / 37f, seed + 2)) + side * 0.5f * Mathf.Pow(Noise1(u / 8f, seed + 3), 6f)
+        : side * (0.3f + 0.7f * Noise1(u / 40f, seed)) + side * 0.5f * Mathf.Pow(Noise1(u / 9f, seed + 1), 6f);
+
+    // Extrémités du geste : jusqu'où vont les poils du pinceau.
+    static float BrushEnd(int len, int thick) => Mathf.Min(len * 0.02f, thick * 0.35f);
+
+    // Texture d'un élément peint de cette taille : geste de haut en bas pour les panneaux hauts, horizontal pour les autres.
+    static void BrushLayout(Vector2 size, out int w, out int h, out bool vertical)
+    {
+        vertical = size.y > size.x * 1.2f;
+        float aspect = size.x > 1f && size.y > 1f ? size.x / size.y : 5f;
+        h = vertical ? BrushLength : 96;
+        w = Mathf.Clamp(Mathf.RoundToInt(h * aspect), 64, 1024);
+    }
+
+    public enum Side { Left, Right, Bottom, Top }
+
+    // Bord d'un panneau peint (Paint) à la taille 'size' : retrait, en part de sa largeur (ou de sa hauteur, en haut et en bas), à la
+    // position 't' le long de ce bord (0 à 1, de gauche à droite et de bas en haut).
+    public static float PanelEdge(Side side, float t, Vector2 size, int seed)
+    {
+        BrushLayout(size, out int w, out int h, out bool vertical);
+        int len = vertical ? h : w, thick = vertical ? w : h;
+        bool high = side == Side.Right || side == Side.Top;
+        // Aux extrémités du geste, chaque poil s'arrête ailleurs : leur milieu.
+        if (vertical == (side == Side.Bottom || side == Side.Top)) return BrushEnd(len, thick) * 0.6f / len;
+        return BrushEdge(t * len, thick * BrushSide, seed, high) / thick;
+    }
+
     // Trace de peinture blanche (teintée par la couleur de l'image) : bords déchirés, poils du pinceau aux extrémités,
     // traînées le long du geste. 'vertical' : coup de pinceau de haut en bas (grands panneaux).
     static Sprite BrushSprite(int w, int h, int seed, bool vertical)
@@ -211,14 +254,13 @@ public static class UiKit
         int len = vertical ? h : w, thick = vertical ? w : h;
         var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
         var px = new Color[w * h];
-        float side = thick * 0.05f, end = Mathf.Min(len * 0.02f, thick * 0.35f);
+        float side = thick * BrushSide, end = BrushEnd(len, thick);
         for (int a = 0; a < len; a++)       // le long du geste
             for (int b = 0; b < thick; b++) // en travers
             {
                 float u = a, v = b;
                 // Bords le long du geste : ondulation lente + petites déchirures.
-                float lowEdge = side * (0.3f + 0.7f * Noise1(u / 40f, seed)) + side * 0.5f * Mathf.Pow(Noise1(u / 9f, seed + 1), 6f);
-                float highEdge = side * (0.3f + 0.7f * Noise1(u / 37f, seed + 2)) + side * 0.5f * Mathf.Pow(Noise1(u / 8f, seed + 3), 6f);
+                float lowEdge = BrushEdge(u, side, seed, false), highEdge = BrushEdge(u, side, seed, true);
                 // Extrémités : chaque poil du pinceau commence et finit à sa propre position.
                 float bristle = Noise1(v / 2.5f, seed + 4);
                 float startEdge = end * (0.3f + 0.9f * bristle * Noise1(v / 18f, seed + 5));
@@ -252,10 +294,7 @@ public static class UiKit
         var le = go.GetComponent<LayoutElement>();
         if (le != null && le.preferredHeight > 0f) size.y = le.preferredHeight;
         if (le != null && le.preferredWidth > 0f) size.x = le.preferredWidth;
-        bool vertical = size.y > size.x * 1.2f;
-        float aspect = size.x > 1f && size.y > 1f ? size.x / size.y : 5f;
-        int h = vertical ? 720 : 96;
-        int w = Mathf.Clamp(Mathf.RoundToInt(h * aspect), 64, 1024);
+        BrushLayout(size, out int w, out int h, out bool vertical);
         img.sprite = BrushSprite(w, h, seed, vertical);
         img.type = Image.Type.Simple;
         img.color = color;

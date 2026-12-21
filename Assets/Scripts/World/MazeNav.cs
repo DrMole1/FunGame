@@ -52,6 +52,8 @@ public class MazeNav
     Collider doorBlocker;
     int buildRow = -1;
     readonly RaycastHit[] hits = new RaycastHit[48];
+    // Collision du bâti ou non, par identifiant : remonter à chaque fois les parents de l'objet touché coûtait cher.
+    readonly Dictionary<int, bool> structureHits = new Dictionary<int, bool>();
     readonly List<float> surfaces = new List<float>(16);
 
     static readonly int[] DX = { 1, 1, 0, -1, -1, -1, 0, 1 };
@@ -101,6 +103,7 @@ public class MazeNav
     public void Prepare(Transform structureRoot, Collider zoneDoorBlocker)
     {
         structure = structureRoot;
+        structureHits.Clear();
         doorBlocker = zoneDoorBlocker;
         Vector3 min = new Vector3(float.MaxValue, 0f, float.MaxValue), max = new Vector3(float.MinValue, 0f, float.MinValue);
         foreach (Zone zone in zones)
@@ -138,7 +141,11 @@ public class MazeNav
             if (buildRow >= 2 && buildRow - 2 < nx) LinkDiagonal(buildRow - 2);
         }
         if (doorBlocker != null) doorBlocker.enabled = blocker;
-        if (Ready) ComputeRegions();
+        if (Ready)
+        {
+            ComputeRegions();
+            structureHits.Clear();
+        }
         return Ready;
     }
 
@@ -187,12 +194,15 @@ public class MazeNav
     {
         Vector3 from = ground + Vector3.up * ProbeHeight;
         float nearest = WallClearance;
+        // Rien autour (le cas de la moitié des points) : un seul test au lieu de huit rayons.
+        if (!Physics.CheckBox(from, new Vector3(WallClearance + 0.02f, 0.01f, WallClearance + 0.02f), Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            return nearest;
         for (int d = 0; d < 8; d++)
         {
             var dir = new Vector3(DX[d], 0f, DZ[d]).normalized;
             int count = Physics.RaycastNonAlloc(from, dir, hits, nearest, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int k = 0; k < count; k++)
-                if (hits[k].transform.IsChildOf(structure) && Mathf.Abs(hits[k].normal.y) < 0.3f && hits[k].distance < nearest)
+                if (hits[k].distance < nearest && Mathf.Abs(hits[k].normal.y) < 0.3f && OfStructure(hits[k]))
                     nearest = hits[k].distance;
         }
         return nearest;
@@ -273,7 +283,14 @@ public class MazeNav
     }
 
     // Sol praticable : le bâti, et (V0.7.14, Note 08) le tablier des ponts suspendus.
-    bool Floor(RaycastHit hit) => hit.transform.IsChildOf(structure) || SuspendedBridge.IsDeck(hit.collider);
+    bool Floor(RaycastHit hit) => OfStructure(hit) || SuspendedBridge.IsDeck(hit.collider);
+
+    bool OfStructure(RaycastHit hit)
+    {
+        int id = hit.colliderInstanceID;
+        if (!structureHits.TryGetValue(id, out bool result)) structureHits[id] = result = hit.transform.IsChildOf(structure);
+        return result;
+    }
 
     // V0.7.14 : retire de la navigation les points d'un sol disparu (pont cassé) : plus aucun lien vers eux.
     public void Cut(System.Func<Vector3, bool> inside)

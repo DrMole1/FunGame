@@ -35,6 +35,8 @@ public class GameAudio : MonoBehaviour
     // joyeuse, avec de petits bruits d'oiseaux (y compris pendant le Couvre Feu).
     public static bool PeaceMode;
     const float HubMusicVolume = 0.2f;
+    // Fin du Tutoriel (0 à 1) : la musique du Hub s'efface d'autant, et les pas de la Tête de Cloche s'entendent depuis le Hub.
+    public static float HubHush;
 
     // Couvre Feu en cours (0 ou 1, V0.6.8) : la musique du labyrinthe se coupe net (celle du Hub continue), puis revient progressivement.
     public static float CurfewLevel { get; set; }
@@ -143,6 +145,12 @@ public class GameAudio : MonoBehaviour
         src.spatialBlend = 0f;
         Fire(src, clip, volume, pitchVariation, pitch);
         return src;
+    }
+
+    // Son emprunté à une entité ("fou_poof"), mais qui n'en vient pas : il s'entend aussi dans un Hub.
+    public static void KeepInHub(AudioSource src)
+    {
+        if (instance != null && src != null) instance.entitySources.Remove(src);
     }
 
     // Sons émis par les entités (pièges, Couvre Feu, Normal, Cauchemar, Sanction) : on ne les entend pas depuis le Hub.
@@ -649,7 +657,7 @@ public class GameAudio : MonoBehaviour
         float tunnel = cam != null ? ControlWing.MusicSilence(ListenerBody(cam)) : 0f;
         bool hubSide = inHub || tunnel > 0f;
         // Musique_Hub (enregistrée, en boucle) : gardée discrète, même avec la musique réglée à 50 %.
-        hubMusic.volume = Mathf.Lerp(hubMusic.volume, hubSide ? HubMusicVolume * on * tv * music * (1f - tunnel) : 0f, k);
+        hubMusic.volume = Mathf.Lerp(hubMusic.volume, hubSide ? HubMusicVolume * on * tv * music * (1f - tunnel) * (1f - HubHush) : 0f, k);
         mazeReturn = CurfewLevel > 0f ? 0f : Mathf.MoveTowards(mazeReturn, 1f, Time.unscaledDeltaTime / GameRules.CurfewMusicReturn);
         mazeDrone.volume = Mathf.Lerp(mazeDrone.volume, hubSide || !UseMazeDrone ? 0f : 0.55f * on * tv * mazeReturn * music, k);
         if (CurfewLevel > 0f) mazeDrone.volume = 0f;
@@ -667,7 +675,7 @@ public class GameAudio : MonoBehaviour
         peaceMusic.volume = Mathf.Lerp(peaceMusic.volume, PeaceMode && !hubSide ? 0.45f * on * tv * music : 0f, k);
         if (Loading) hubMusic.volume = mazeDrone.volume = peaceMusic.volume = 0f;
         // Dans le Hub, les sons des entités se taisent (y compris ceux déjà commencés).
-        bool hubListener = cam != null && inHub;
+        bool hubListener = cam != null && inHub && HubHush <= 0f;
         for (int i = loops.Count - 1; i >= 0; i--)
         {
             if (loops[i].Key == null)

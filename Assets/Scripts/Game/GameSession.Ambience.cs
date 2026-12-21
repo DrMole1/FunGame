@@ -16,7 +16,7 @@ public partial class GameSession
 
     void UpdateAmbienceCues()
     {
-        if (status.Dead || worldLoading || (statueCuePlayed && entranceCuePlayed && zone2CuePlayed)) return;
+        if (InTutorial || status.Dead || worldLoading || (statueCuePlayed && entranceCuePlayed && zone2CuePlayed)) return;
         cueTimer -= Time.deltaTime;
         if (cueTimer > 0f) return;
         cueTimer = 0.25f;

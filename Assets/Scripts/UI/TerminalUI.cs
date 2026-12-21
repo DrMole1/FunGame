@@ -12,7 +12,7 @@ using UnityEngine.UI;
 public class TerminalUI : MonoBehaviour
 {
     // V0.7.30 : le message d'accueil donne le numéro du Hub, en chiffre romain (Terminal X).
-    string Welcome => Loc.F("Bienvenue sur le Terminal {0} !\nQue voulez-vous acheter ?", GameRules.Roman(session != null ? session.CurrentHub() : 1));
+    string Welcome => Loc.F("Bienvenue sur le Terminal {0} !\nQue voulez-vous acheter ?", GameRules.Roman(session != null && !GameSession.InTutorial ? session.CurrentHub() : 1));
     static string Quit => "\n" + Loc.T("Faire ECHAP pour quitter.");
     const int MaxLines = 18;
     const float TypeSpeed = 90f; // caractères par seconde
@@ -29,11 +29,23 @@ public class TerminalUI : MonoBehaviour
     string typing = "", afterTyping = "";
     float typed;
 
+    // Largeur : l'écran, centré, s'arrête à GaugeGap des jauges (vie, faim, sérénité, parfum), toujours visibles en bas à gauche.
+    const float MaxWidth = 550f, MinWidth = 380f, Height = 470f, GaugeGap = 15f;
+
+    void FitWidth()
+    {
+        Rect screen = ((RectTransform)panel.transform.parent).rect;
+        // Écran peu large (4:3) : il est aussi plus haut, le Terminal passe au-dessus des jauges.
+        bool above = (screen.height - Height) * 0.5f >= GameHud.GaugesTop;
+        float room = screen.width - 2f * (GameHud.GaugesRight + GaugeGap);
+        ((RectTransform)panel.transform).sizeDelta = new Vector2(above ? MaxWidth : Mathf.Clamp(room, MinWidth, MaxWidth), Height);
+    }
+
     public void Init(GameSession owner)
     {
         session = owner;
         var canvas = UiKit.CreateCanvas(transform, "TerminalCanvas", 80);
-        panel = UiKit.Panel(canvas.transform, "Terminal", new Vector2(760, 470), new Color(0.01f, 0.03f, 0.01f, 0.96f));
+        panel = UiKit.Panel(canvas.transform, "Terminal", new Vector2(MaxWidth, Height), new Color(0.01f, 0.03f, 0.01f, 0.96f));
         UiKit.Place(panel, new Vector2(0.5f, 0.5f), Vector2.zero);
         panel.AddComponent<Outline>().effectColor = new Color(0.2f, 0.9f, 0.3f, 0.6f);
 
@@ -71,9 +83,7 @@ public class TerminalUI : MonoBehaviour
         crtGhost = output.gameObject.AddComponent<Shadow>();
         crtGhost.effectColor = new Color(0.45f, 1f, 0.5f, 0.22f);
         crtGhost.effectDistance = new Vector2(3f, -2f);
-#if UNITY_WEBGL
         BuildCloseButton();
-#endif
 
         panel.SetActive(false);
     }
@@ -81,8 +91,8 @@ public class TerminalUI : MonoBehaviour
     RawImage crtOverlay;
     Shadow crtGhost;
 
-#if UNITY_WEBGL
     // V0.8 (16.1) : dans le navigateur, Échap sert aussi à quitter le plein écran : un bouton "X" en haut à droite ferme le Terminal.
+    // V0.9.1 (20, Note 02) : dans la version Windows aussi.
     // Même allure que le Terminal : fond vert très sombre, liseré et croix du vert du texte.
     void BuildCloseButton()
     {
@@ -105,7 +115,6 @@ public class TerminalUI : MonoBehaviour
         // Au-dessus du calque de vieux moniteur (dessiné après les autres enfants du panneau).
         go.transform.SetAsLastSibling();
     }
-#endif
 
     // V0.8 (17.3) : Terminal du Hub 0. Rien à acheter : seul son message, écrit en noir, sur l'écran habituel du Terminal.
     // Ouvert sans passer par l'hôte (aucun achat possible, rien à réserver).
@@ -125,6 +134,7 @@ public class TerminalUI : MonoBehaviour
         lines.Clear();
         output.text = "";
         Type(Loc.T(MuteMessage), "");
+        FitWidth();
         panel.SetActive(true);
         OrbitCamera.LockCursor(false);
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
@@ -151,6 +161,7 @@ public class TerminalUI : MonoBehaviour
         lines.Clear();
         output.text = "";
         Type(Welcome, ItemList());
+        FitWidth();
         panel.SetActive(true);
         OrbitCamera.LockCursor(false);
         Focus();
@@ -168,6 +179,7 @@ public class TerminalUI : MonoBehaviour
 
     void Update()
     {
+        if (IsOpen) FitWidth();
         if (IsOpen && Input.GetKeyDown(KeyCode.Escape))
         {
             Close();
@@ -210,7 +222,7 @@ public class TerminalUI : MonoBehaviour
         {
             if (!session.ForSale(def)) continue;
             if (sb.Length > 0) sb.Append('\n');
-            sb.Append("  ID ").Append(def.terminalId).Append(" - ").Append(def.name).Append(" : ").Append(Items.Price(def.buyPrice));
+            sb.Append("  ").Append(def.terminalId).Append(" - ").Append(def.name).Append(" : ").Append(Items.Price(def.buyPrice));
         }
         return sb.ToString();
     }
@@ -249,7 +261,9 @@ public class TerminalUI : MonoBehaviour
         // V0.9.0 : build public (WebGLBuilder.BuildPublic) : aucune commande secrète, même pour l'hôte.
         Error(Loc.T("Commande Incorrecte.") + Quit);
 #else
-        if (lower.StartsWith("/give ") && session.IsHost)
+        // 18 : pas de commande secrète de partie dans le Tutoriel.
+        if (GameSession.InTutorial && lower != "/fps" && lower != "/dev") Error(Loc.T("Commande Incorrecte.") + Quit);
+        else if (lower.StartsWith("/give ") && session.IsHost)
         {
             string result = session.Give(text.Substring(6).Trim());
             Print((result ?? Loc.T("Commande invalide.")) + Quit);

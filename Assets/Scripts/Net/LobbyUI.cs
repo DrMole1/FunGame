@@ -9,7 +9,8 @@ public class LobbyUI : MonoBehaviour
     static readonly Color PanelBlack = new Color(0.09f, 0.09f, 0.1f, 1f);
     // Hauteur du fond du menu (le panneau fait 700 pour un écran de référence de 720).
     const float LobbyBackdropHeight = 900f;
-    static readonly Color HostRed = new Color(0.93f, 0.27f, 0.33f);
+    // Même rouge que le titre du Lobby, une fois assombri par la texture du coup de pinceau.
+    static readonly Color HostRed = UiKit.MenuButtonColor(new Color(0.87f, 0.065f, 0.12f));
     static readonly Color JoinBlue = new Color(0.12f, 0.2f, 0.45f);
     static readonly Color FieldGrey = new Color(0.27f, 0.27f, 0.29f);
     static readonly Color NeutralGrey = new Color(0.33f, 0.33f, 0.35f);
@@ -22,7 +23,7 @@ public class LobbyUI : MonoBehaviour
     Text resumeLabel;
     GameObject resumeButton;
     InputField nameField, codeField;
-    Button hostButton, joinButton, soloButton;
+    Button hostButton, joinButton, soloButton, tutorialButton;
     Text statusText, roomText, countText, lobbySkin, pauseSkin;
     readonly System.Collections.Generic.List<Text> musicLabels = new System.Collections.Generic.List<Text>();
     readonly System.Collections.Generic.List<Text> sfxLabels = new System.Collections.Generic.List<Text>();
@@ -32,6 +33,7 @@ public class LobbyUI : MonoBehaviour
     readonly System.Collections.Generic.List<Text> resolutionLabels = new System.Collections.Generic.List<Text>();
     readonly System.Collections.Generic.List<Text> particleLabels = new System.Collections.Generic.List<Text>();
     readonly System.Collections.Generic.List<Text> sensitivityLabels = new System.Collections.Generic.List<Text>();
+    readonly System.Collections.Generic.List<Text> motionLabels = new System.Collections.Generic.List<Text>();
     Text versionText;
     bool inGame;
     // Drapeaux des langues, en bas à droite (lobby et menu pause).
@@ -83,6 +85,13 @@ public class LobbyUI : MonoBehaviour
     {
         inGame = false;
         if (controlsUI != null) controlsUI.Close(false);
+        // Nouvelle arrivée au lobby ; un simple message d'erreur, menu déjà affiché, ne le fait pas repartir.
+        if (!lobbyPanel.activeSelf || !lobbyShown)
+        {
+            StartLobbySlide();
+            ScreenFade.FromBlack(LobbyFadeTime);
+        }
+        lobbyShown = true;
         lobbyPanel.SetActive(true);
         versionText.gameObject.SetActive(true);
         pausePanel.SetActive(false);
@@ -90,6 +99,58 @@ public class LobbyUI : MonoBehaviour
         SetInteractable(true);
         SetStatus(message);
         RefreshSkin();
+    }
+
+    // Arrivée au lobby : l'écran part d'un noir opaque et s'éclaircit.
+    const float LobbyFadeTime = 0.5f;
+    // Arrivée du menu du lobby : tout le panneau attend hors de l'écran, à gauche, puis glisse jusqu'à sa place en ralentissant.
+    const float LobbyX = 40f, LobbyHiddenX = -620f, LobbySlideDelay = 0.3f, LobbySlideTime = 1.8f;
+    // Part du trajet (en temps) où le menu prend sa vitesse : il démarre sans à-coup, puis ralentit jusqu'à l'arrêt.
+    const float LobbySlideStart = 0.15f;
+    // Une image longue ne fait pas sauter le menu.
+    const float LobbySlideMaxFrame = 0.05f;
+    // Le lancement de la scène fige quelques images : le départ attend autant d'images fluides de suite, sans dépasser LobbySettleMax.
+    const int LobbySettleFrames = 10;
+    const float LobbySettleMax = 1.5f;
+    bool lobbyShown;
+    float lobbySlide = 1f, lobbyWait;
+    int lobbySmoothFrames;
+
+    void StartLobbySlide()
+    {
+        lobbySlide = lobbyWait = 0f;
+        lobbySmoothFrames = 0;
+        PlaceLobby();
+    }
+
+    void UpdateLobbySlide()
+    {
+        // Attend que la scène soit visible (fin du logo Unity dans les builds).
+        if (lobbySlide >= 1f || !lobbyPanel.activeSelf || !UnityEngine.Rendering.SplashScreen.isFinished) return;
+        float step = Mathf.Min(Time.unscaledDeltaTime, LobbySlideMaxFrame);
+        if (lobbySlide <= 0f)
+        {
+            lobbyWait += step;
+            lobbySmoothFrames = Time.unscaledDeltaTime < LobbySlideMaxFrame ? lobbySmoothFrames + 1 : 0;
+            if (lobbyWait < LobbySlideDelay || lobbySmoothFrames < LobbySettleFrames && lobbyWait < LobbySlideDelay + LobbySettleMax) return;
+        }
+        lobbySlide = Mathf.Min(1f, lobbySlide + step / LobbySlideTime);
+        PlaceLobby();
+    }
+
+    void PlaceLobby() =>
+        ((RectTransform)lobbyPanel.transform).anchoredPosition = new Vector2(Mathf.Lerp(LobbyHiddenX, LobbyX, LobbyEase(lobbySlide)), 0f);
+
+    // Part du chemin parcourue (0 à 1) : la vitesse monte en douceur pendant LobbySlideStart, puis diminue sans cesse jusqu'à zéro
+    // (parabole d'élan, puis ralentissement cubique ; position et vitesse se raccordent).
+    static float LobbyEase(float t)
+    {
+        const float a = LobbySlideStart, rest = 1f - a;
+        // Vitesse au raccord, pour que les deux parties fassent un chemin de 1.
+        const float speed = 1f / (a * 0.5f + rest / 3f);
+        if (t < a) return speed * t * t / (2f * a);
+        float left = (1f - t) / rest;
+        return 1f - speed * rest / 3f * left * left * left;
     }
 
     // Message d'état masqué quand il est vide : le menu garde sa place en bas de l'écran.
@@ -127,7 +188,7 @@ public class LobbyUI : MonoBehaviour
     void RefreshRoom()
     {
         if (!inGame) return;
-        roomText.text = string.IsNullOrEmpty(roomCode) ? Loc.T("<b>Partie solo</b>")
+        roomText.text = GameSession.InTutorial ? "<b>" + Loc.T("Tutoriel") + "</b>" : string.IsNullOrEmpty(roomCode) ? Loc.T("<b>Partie solo</b>")
             : Loc.F(roomHost ? "Vous hébergez la partie  <b>{0}</b>" : "Partie  <b>{0}</b>", roomCode);
     }
 
@@ -144,6 +205,7 @@ public class LobbyUI : MonoBehaviour
         hostButton.interactable = on;
         joinButton.interactable = on;
         soloButton.interactable = on;
+        tutorialButton.interactable = on;
     }
 
     void ChangeSkin(int delta)
@@ -171,12 +233,16 @@ public class LobbyUI : MonoBehaviour
         if (pauseSkin != null) pauseSkin.text = n;
     }
 
+    // Menu pause affiché (ou sa fenêtre "Modifier Contrôles") : l'interface du Tutoriel s'efface.
+    public static bool PauseOpen { get; private set; }
+
     void Update()
     {
         // Menu de pause : visible quand la souris est libérée.
         // Après avoir quitté le Terminal ou un Post-It avec Échap, pas de menu pause : on revient directement au jeu.
         bool paused = inGame && Cursor.lockState != CursorLockMode.Locked && !TerminalUI.IsOpen && !PostItUI.IsOpen && !GameHud.GameOverVisible
             && !OrbitCamera.ResumePending;
+        PauseOpen = paused;
         // Fenêtre "Modifier Contrôles" ouverte : les menus pause (gauche, droite, drapeaux) s'effacent, pour la clarté,
         // et reviennent à sa fermeture.
         // Pendant le chargement : aucun menu (ni clic ni survol sur des boutons invisibles).
@@ -186,6 +252,7 @@ public class LobbyUI : MonoBehaviour
         if (pauseMenus) { UpdatePauseSkin(); UpdateVoiceRow(); }
         if (hintPanel.activeSelf != pauseMenus) hintPanel.SetActive(pauseMenus);
         if (loading && lobbyPanel.activeSelf) lobbyPanel.SetActive(false);
+        UpdateLobbySlide();
         bool flagsShown = (lobbyPanel.activeSelf || pauseMenus) && !loading;
         if (langRow.activeSelf != flagsShown) langRow.SetActive(flagsShown);
         // V0.7.23 (Note 03) : dans le menu pause (sans numéro de version dessous), les drapeaux descendent un peu.
@@ -224,7 +291,7 @@ public class LobbyUI : MonoBehaviour
     }
 
     // Drapeaux des langues, juste au-dessus du numéro de version ; même place dans le menu pause.
-    // La langue choisie garde l'aura beige.
+    // La langue choisie garde son cadre beige.
     const float FlagsLobbyX = -16f, FlagsLobbyY = 44f, FlagsPauseY = 26f;
     // Écart entre deux drapeaux : plus large dans le menu pause (V0.7.24), où ils ont toute la largeur du panneau.
     const float FlagW = 48f, FlagH = 32f, FlagGapLobby = 10f, FlagGapPause = 26f;
@@ -305,6 +372,11 @@ public class LobbyUI : MonoBehaviour
         image.raycastTarget = false;
     }
 
+    // Fond noir un peu plus large que la colonne des éléments (460), qui garde sa taille et sa place.
+    const float LobbyBackdropWidth = 500f;
+    const int LobbyBackdropSeed = 1;
+    // Flèches du Lobby (skin, volumes) rapprochées d'autant, de chaque côté, de l'option qu'elles entourent.
+    const int LobbyArrowInset = 20;
     const float NameRowHeight = 44f, NameTitleGap = 10f;
 
     void BuildLobby(Transform root, string savedName, string roomFromUrl)
@@ -313,7 +385,7 @@ public class LobbyUI : MonoBehaviour
         // À gauche : le personnage choisi reste visible au centre de l'écran.
         // Calé en bas : sous l'espace de l'ancien bouton "Quitter", le même écart (8) qu'entre lui et le champ du code.
         // Toute la hauteur de l'écran : les lignes s'étirent pour la remplir, le titre reste visible en haut.
-        var lobbyRect = UiKit.Place(lobbyPanel, Vector2.zero, new Vector2(40, 0));
+        var lobbyRect = UiKit.Place(lobbyPanel, Vector2.zero, new Vector2(LobbyX, 0));
         lobbyRect.anchorMax = new Vector2(0f, 1f);
         lobbyRect.sizeDelta = new Vector2(460, 0);
         var layout = UiKit.Column(lobbyPanel, 36, 8);
@@ -322,14 +394,15 @@ public class LobbyUI : MonoBehaviour
 
         // Fond peint plus haut que le panneau : les extrémités du coup de pinceau sortent de l'écran.
         lobbyPanel.GetComponent<Image>().color = Color.clear;
-        var backdrop = UiKit.Panel(p, "Fond", new Vector2(460, LobbyBackdropHeight));
+        var backdrop = UiKit.Panel(p, "Fond", new Vector2(LobbyBackdropWidth, LobbyBackdropHeight));
         backdrop.AddComponent<LayoutElement>().ignoreLayout = true;
         lobbyBackdrop = backdrop.GetComponent<RectTransform>();
         lobbyBackdrop.anchorMin = lobbyBackdrop.anchorMax = new Vector2(0.5f, 0f);
         lobbyBackdrop.anchoredPosition = new Vector2(0f, LobbyBackdropHeight * 0.5f - 90f);
         backdrop.transform.SetAsFirstSibling();
-        UiKit.Paint(backdrop, PanelBlack, 1);
+        UiKit.Paint(backdrop, PanelBlack, LobbyBackdropSeed);
         backdrop.GetComponent<Image>().raycastTarget = false;
+        ChalkEdges.Create(lobbyBackdrop, lobbyBackdrop.sizeDelta, LobbyBackdropSeed);
         BuildTitle(p);
 
         // La hauteur gagnée sur la ligne du pseudo devient de l'espace sous le titre (les autres lignes gardent leur taille).
@@ -349,13 +422,28 @@ public class LobbyUI : MonoBehaviour
         var hostGo = UiKit.Button(p, "Héberger une partie", HostRed, 54, () => net.HostGame(nameField.text));
         UiKit.Paint(hostGo, HostRed, 5);
         hostButton = hostGo.GetComponent<Button>();
+        var tutorialGo = UiKit.Button(p, "Tutoriel", JoinBlue, 48, () => net.TutorialGame(nameField.text));
+        UiKit.Paint(tutorialGo, JoinBlue, 10);
+        tutorialButton = tutorialGo.GetComponent<Button>();
+        foreach (var go in new[] { soloGo, hostGo, tutorialGo }) MenuButtonHover.Fast(go);
 
-        UiKit.Label(p, "Skin", 16, FontStyle.Bold, UiKit.MutedText, 22, TextAnchor.MiddleLeft);
-        lobbySkin = UiKit.Selector(p, 48, () => ChangeSkin(-1), () => ChangeSkin(1));
+        // V0.9.1 (Note 02) : "Skin" et son sélecteur sur la même ligne, alignés sur les volumes.
+        var skinRow = UiKit.Row(p, 40, 8);
+        var skinLabel = UiKit.Label(skinRow.transform, "Skin", 15, FontStyle.Bold, UiKit.MutedText, 40, TextAnchor.MiddleLeft);
+        skinLabel.GetComponent<LayoutElement>().preferredWidth = 118;
+        OneLineText.Apply(skinLabel, 15);
+        lobbySkin = UiKit.Selector(skinRow.transform, 40, () => ChangeSkin(-1), () => ChangeSkin(1));
+        lobbySkin.transform.parent.GetComponent<LayoutElement>().flexibleWidth = 1;
+        OneLineText.Apply(lobbySkin, 20);
+        SquareArrows(lobbySkin, 40);
         PaintSelector(lobbySkin, 3);
         // Survol des flèches du skin : zoom progressif sur le personnage (menu du lobby seulement, pas le menu pause).
         foreach (var b in lobbySkin.transform.parent.GetComponentsInChildren<Button>()) b.gameObject.AddComponent<LobbySkinZoom>();
-        VolumeRows(p, 30, 20, false);
+        // Même hauteur que la ligne du skin : toutes les flèches ont la même taille.
+        VolumeRows(p, 40, 20, false);
+        // Même retrait sur les trois lignes : les flèches restent alignées en deux colonnes.
+        foreach (var label in new[] { lobbySkin, musicLabels[musicLabels.Count - 1], sfxLabels[sfxLabels.Count - 1] })
+            label.transform.parent.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(LobbyArrowInset, LobbyArrowInset, 0, 0);
 
         UiKit.Spacer(p, 4);
         statusText = UiKit.Label(p, "", 16, FontStyle.Normal, new Color(1f, 0.82f, 0.45f), 48);
@@ -378,6 +466,8 @@ public class LobbyUI : MonoBehaviour
         joinGo.GetComponent<LayoutElement>().preferredWidth = 150;
         UiKit.Paint(joinGo, JoinBlue, 7);
         joinButton = joinGo.GetComponent<Button>();
+        TypingSound(nameField);
+        TypingSound(codeField);
         // Sous le champ du code. V0.7.17 (16.1) : plus de bouton "Quitter" ; un espace de même hauteur à sa place (les autres boutons
         // gardent leur position et leur taille).
         // V0.8 (Note 04) : build .exe seulement, le bouton "Quitter" ferme l'application (même place, même hauteur que l'espace).
@@ -385,10 +475,15 @@ public class LobbyUI : MonoBehaviour
 #if UNITY_STANDALONE && !UNITY_EDITOR
         var quitGo = UiKit.Button(p, "Quitter", HostRed, 48, Application.Quit);
         UiKit.Paint(quitGo, HostRed, 9);
+        MenuButtonHover.Fast(quitGo);
+        // Autant d'espace au-dessus du titre que sous le bouton "Quitter", quel que soit le format de l'écran. Même total (38)
+        // que dans le navigateur : les lignes gardent leur taille. 18 et 20 : compense les marges transparentes des images.
+        layout.childAlignment = TextAnchor.MiddleCenter;
+        layout.padding = new RectOffset(36, 36, 18, 20);
 #else
         UiKit.Spacer(p, 48);
-#endif
         layout.padding = new RectOffset(36, 36, 30, 8);
+#endif
     }
 
     // Volumes de la musique et des effets sonores (GDD 6.1 et 6.2), luminosité, sensibilité de la souris et grain, par pas de 10 %.
@@ -408,6 +503,8 @@ public class LobbyUI : MonoBehaviour
         if (brightness) brightLabels.Add(VolumeRow(p, "Luminosité", height, seed + 4, step => Brightness.Value = Step(Brightness.Value, step)));
         // Sensibilité de la souris pour la caméra, sous la luminosité (Note 05, V0.5).
         if (brightness) sensitivityLabels.Add(VolumeRow(p, "Sensibilité", height, seed + 6, step => MouseSensitivity.Value = Step(MouseSensitivity.Value, step)));
+        // Inclinaison, balancement des pas et secousses de la caméra (mal des transports).
+        if (brightness) motionLabels.Add(VolumeRow(p, "Mouv. caméra", height, seed + 18, step => CameraMotion.Value = Step(CameraMotion.Value, step)));
         // Grain d'écran, dans le menu pause seulement.
         if (brightness) grainLabels.Add(VolumeRow(p, "Grain", height, seed + 8, step => FilmGrain.Value = Step(FilmGrain.Value, step)));
         // Nombre de lampes par objet (Bas, Standard, Haut).
@@ -472,6 +569,7 @@ public class LobbyUI : MonoBehaviour
         value.transform.parent.GetComponent<LayoutElement>().flexibleWidth = 1;
         value.fontSize = 17;
         OneLineText.Apply(value, 17);
+        SquareArrows(value, height);
         PaintSelector(value, seed);
         return value;
     }
@@ -482,12 +580,26 @@ public class LobbyUI : MonoBehaviour
         foreach (var t in sfxLabels) t.text = Mathf.RoundToInt(GameAudio.SfxVolume * 100f) + " %";
         foreach (var t in brightLabels) t.text = Mathf.RoundToInt(Brightness.Value * 100f) + " %";
         foreach (var t in sensitivityLabels) t.text = Mathf.RoundToInt(MouseSensitivity.Value * 100f) + " %";
+        foreach (var t in motionLabels) t.text = Mathf.RoundToInt(CameraMotion.Value * 100f) + " %";
         foreach (var t in grainLabels) t.text = Mathf.RoundToInt(FilmGrain.Value * 100f) + " %";
         foreach (var t in lightLabels) t.text = LightQuality.Label;
         foreach (var t in resolutionLabels) t.text = ResolutionScale.Label;
         foreach (var t in particleLabels) t.text = ParticleDensity.Label;
         foreach (var t in voiceLabels) t.text = VoiceChat.Label;
     }
+
+    // V0.9.1 (Note 03) : flèches carrées (Lobby et menu pause), avant leur coup de pinceau, qui prend leurs proportions.
+    static void SquareArrows(Text label, float size)
+    {
+        foreach (var b in label.transform.parent.GetComponentsInChildren<Button>())
+        {
+            b.GetComponent<LayoutElement>().preferredWidth = size;
+            b.gameObject.AddComponent<SquareButton>();
+        }
+    }
+
+    // V0.9.1 (Note 05) : chaque caractère saisi ou effacé fait le même son que dans le Terminal.
+    static void TypingSound(InputField field) => field.onValueChanged.AddListener(_ => GameAudio.Play2D("key", 0.3f, 0.2f));
 
     // Boutons "<" et ">" d'un sélecteur, en coups de pinceau.
     static void PaintSelector(Text label, int seed)
@@ -503,6 +615,7 @@ public class LobbyUI : MonoBehaviour
         // l'écran. Les réglages sont en haut ; les drapeaux, en bas, ne les recouvrent plus.
         pausePanel = UiKit.Panel(root, "Pause", new Vector2(PausePanelWidth, 734));
         UiKit.Paint(pausePanel, PanelBlack, 11);
+        ChalkEdges.Create((RectTransform)pausePanel.transform, new Vector2(PausePanelWidth, 734), 11);
         var pauseRect = UiKit.Place(pausePanel, new Vector2(1f, 1f), new Vector2(PausePanelRight, 0));
         pauseRect.anchorMin = new Vector2(1f, 0f);
         pauseRect.offsetMin = new Vector2(pauseRect.offsetMin.x, -PauseOverflow);
@@ -525,10 +638,14 @@ public class LobbyUI : MonoBehaviour
         // la fin de la partie (UpdatePauseSkin).
         pauseSkinLabel = UiKit.Label(p, "Changer de skin", 15, FontStyle.Bold, UiKit.MutedText, 22, TextAnchor.MiddleLeft).gameObject;
         pauseSkin = UiKit.Selector(p, 40, () => ChangeSkin(-1), () => ChangeSkin(1));
+        SquareArrows(pauseSkin, 40);
         PaintSelector(pauseSkin, 13);
-        VolumeRows(p, 36, 15, true);
+        // 34 (avant : 36) : en multijoueur, avec toutes les lignes, "Quitter la partie" reste au-dessus des drapeaux.
+        VolumeRows(p, 34, 15, true);
         UiKit.Spacer(p, 4);
-        UiKit.Paint(UiKit.Button(p, "Quitter la partie", HostRed, 38, () => net.LeaveGame()), HostRed, 17);
+        var leaveGo = UiKit.Button(p, "Quitter la partie", HostRed, 38, () => net.LeaveGame());
+        UiKit.Paint(leaveGo, HostRed, 17);
+        MenuButtonHover.Fast(leaveGo);
         // Le reste de la hauteur (le panneau couvre tout l'écran) : les lignes restent serrées en haut, au-dessus des drapeaux.
         var rest = new GameObject("Reste", typeof(RectTransform), typeof(LayoutElement));
         rest.transform.SetParent(p, false);
@@ -559,6 +676,7 @@ public class LobbyUI : MonoBehaviour
         const int lines = 11;
         var list = UiKit.Panel(hintPanel.transform, "Controles", new Vector2(400, 68 + 26 + lines * 25 + 48));
         UiKit.Paint(list, PanelBlack, 19);
+        ChalkEdges.Create((RectTransform)list.transform, ((RectTransform)list.transform).sizeDelta, 19);
         controlsPanel = UiKit.Place(list, new Vector2(0f, 1f), new Vector2(0, -52));
         UiKit.Column(list, 34, 3);
         UiKit.Label(list.transform, "Contrôles", 16, FontStyle.Bold, UiKit.MutedText, 24, TextAnchor.MiddleLeft);
@@ -581,7 +699,8 @@ public class LobbyUI : MonoBehaviour
         UiKit.Spacer(list.transform, 6);
         var edit = UiKit.Button(list.transform, "Modifier Contrôles", JoinBlue, 38, () => controlsUI.Open());
         UiKit.Paint(edit, JoinBlue, 21);
-        MenuButtonHover.AddTo(list);
+        MenuButtonHover.Fast(edit);
+        MenuButtonHover.AddTo(hintPanel);
 
         controlsUI = gameObject.AddComponent<ControlsUI>();
         controlsUI.Init();

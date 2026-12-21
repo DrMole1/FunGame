@@ -62,19 +62,24 @@ public partial class GameSession
                 return;
             }
         }
-        // Dans l'axe d'un ou plusieurs Jetons Noirs.
-        var starts = new List<(JetonNoir j, Vector3 target)>();
+        // Dans l'axe d'un ou plusieurs Jetons Noirs. V0.9.1 (8.11, Note 02) : si plusieurs peuvent bouger, seul le plus proche bouge.
+        JetonNoir nearest = null;
+        Vector3 goal = default;
+        float nearestDistance = float.MaxValue;
         foreach (var j in JetonNoir.All.Values)
         {
             if (j == null || j.Zone != zone || !j.gameObject.activeInHierarchy) continue;
             if (!JetonTarget(j, pos, out Vector3 target)) continue;
-            if (!JetonPathClear(j, target)) continue;
-            starts.Add((j, target));
+            float distance = Flat(pos - j.Base);
+            if (distance >= nearestDistance || !JetonPathClear(j, target)) continue;
+            nearest = j;
+            goal = target;
+            nearestDistance = distance;
         }
-        foreach (var (j, target) in starts)
+        if (nearest != null)
         {
-            jetonsMoving[j.Id] = j.MoveSerial;
-            net.ToAll("QM|" + j.Id + "|" + NetworkGame.F(target.x) + "|" + NetworkGame.F(target.y) + "|" + NetworkGame.F(target.z) + "|" + beaconId);
+            jetonsMoving[nearest.Id] = nearest.MoveSerial;
+            net.ToAll("QM|" + nearest.Id + "|" + NetworkGame.F(goal.x) + "|" + NetworkGame.F(goal.y) + "|" + NetworkGame.F(goal.z) + "|" + beaconId);
         }
     }
 
@@ -233,6 +238,7 @@ public partial class GameSession
         net.ToAll("QK|" + jeton + "|" + NetworkGame.F(pos.x) + "|" + NetworkGame.F(pos.y + 1f) + "|" + NetworkGame.F(pos.z));
         int zone = Mathf.Max(1, e.Zone);
         bool shatter = e.Nightmare || e.Kind == EntityKind.TeteDeCloche || e.Kind == EntityKind.BabaYaga;
+        // 8.11, Note 01 : une Tête-de-Cloche ne réapparaît pas.
         if (e.Kind != EntityKind.Reveil && e.Kind != EntityKind.TeteDeCloche && e.Kind != EntityKind.BabaYaga) respawns.Add((e.Kind, zone, Time.time + GameRules.JetonNoirRespawnDelay, round));
         net.ToAll("EX|" + NetworkGame.F(pos.x) + "|" + NetworkGame.F(pos.y + 1f) + "|" + NetworkGame.F(pos.z) + "|" + id + "|" + (shatter ? 1 : 2));
         if (entities.TryGetValue(id, out var left) && left != null) Destroy(left.gameObject);

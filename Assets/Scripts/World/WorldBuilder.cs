@@ -232,6 +232,8 @@ public static partial class WorldBuilder
     {
         public ZoneRefs Refs;
         public IEnumerator Steps;
+        // Décor posé : il ne reste que l'éclairage et la fusion du décor, une à deux secondes derrière l'écran de chargement.
+        public bool Finishing;
     }
 
     // Zone (1, 2, 3...) qui contient le point, 0 en dehors (au sud du Hub 1 ou hors des murs).
@@ -244,6 +246,12 @@ public static partial class WorldBuilder
     // Hub (1, 2, 3...) qui contient le point, 0 ailleurs.
     public static int HubAt(Vector3 p)
     {
+        // 18 : Hub II du Tutoriel, hors de l'alignement des autres.
+        if (TutorialEndHub.HasValue)
+        {
+            Vector3 e = p - TutorialEndHub.Value;
+            if (new Vector2(e.x, e.z).sqrMagnitude < HubRadius * HubRadius && e.y < HubWallHeight + 6f) return GameRules.DeadEndHub;
+        }
         int hub = Mathf.RoundToInt(p.z / ZoneSize) + 1;
         if (hub < 1) return 0;
         Vector3 d = p - HubCenter(hub);
@@ -266,14 +274,19 @@ public static partial class WorldBuilder
     // Hub N : les Hubs 2 et suivants sont identiques au Hub 1, sans l'Écran des Logs, avec en plus une entrée au sud
     // (derrière la porte de la Neutral Room de la zone précédente).
     // V0.8 (17.3) : index 0 = Hub 0, posé en 'at' et tourné de 'yaw' (son sud, où s'ouvre le tunnel caché, vers la Salle du Tableau).
-    public static HubRefs BuildHub(Transform parent, int index = 1, Vector3 at = default, float yaw = 0f)
+    // 'variant' (18, Tutoriel) : son Hub I (pas de balles, de Chenils, d'Écran des Manches ni de Compteur de Temps ; Terminal, Rasput et
+    // Balise aux places du plan) et son Hub II, vide, posé en 'at' et tourné de 'yaw'.
+    public enum HubVariant { Normal, TutorialStart, TutorialEnd }
+
+    public static HubRefs BuildHub(Transform parent, int index = 1, Vector3 at = default, float yaw = 0f, HubVariant variant = HubVariant.Normal)
     {
         bool zero = index == 0;
-        var refs = new HubRefs { index = index, center = zero ? at : HubCenter(index) };
+        bool tutorial = variant != HubVariant.Normal, empty = variant == HubVariant.TutorialEnd;
+        var refs = new HubRefs { index = index, center = zero || empty ? at : HubCenter(index) };
         var root = new GameObject(index == 1 ? "Hub" : zero ? "Hub 0" : "Hub " + GameRules.Roman(index)).transform;
         root.SetParent(parent, false);
         root.localPosition = refs.center;
-        if (zero) root.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        if (zero || empty) root.localRotation = Quaternion.Euler(0f, yaw, 0f);
         refs.root = root;
         bool entrance = index > 1;
         // V0.7.30 : le Hub VII, au bout de la Zone 6, est un cul-de-sac : le mur fait tout le tour au nord (ni passage ni porte).
@@ -331,7 +344,7 @@ public static partial class WorldBuilder
 
         // V0.7 : rideaux rouges sur tringles derrière les Chenils, et gamelle de cirque sous le Rendu de Gamelle.
         // V0.8.2 (Note 06) : pas de gamelle dans le Hub 0 (son Terminal prend sa place).
-        HubDecor.Build(root, gold, redMat, !zero);
+        if (!empty) HubDecor.Build(root, gold, redMat, !zero);
 
         // Toit du chapiteau.
         var roof = new MeshBuilder();
@@ -427,10 +440,13 @@ public static partial class WorldBuilder
         probe.farClipPlane = 30f;
         refs.hubProbe = probe;
 
+        // 18 (Tutoriel) : le Hub II est vide.
+        if (empty) return refs;
+
         // Écrans.
-        refs.timerText = Screen(root, "Compteur de Temps", 0f, HubRadius - 0.75f, 4.05f, new Vector2(3.2f, 1.1f), 0.075f);
+        if (!tutorial) refs.timerText = Screen(root, "Compteur de Temps", 0f, HubRadius - 0.75f, 4.05f, new Vector2(3.2f, 1.1f), 0.075f);
         // Dans le panneau à ampoules de l'entrée.
-        if (arch != null)
+        if (arch != null && refs.timerText != null)
         {
             Transform timer = refs.timerText.transform.parent;
             timer.localPosition = new Vector3(0f, 3.92f, EntranceZ - 0.45f);
@@ -453,9 +469,9 @@ public static partial class WorldBuilder
             // V0.7.5 (15.3) : le Pompon, suspendu sous le sommet du chapiteau.
             Pompon.Create(root, ChapiteauTop);
         }
-        refs.timerText.color = new Color(1f, 0.35f, 0.3f);
+        if (refs.timerText != null) refs.timerText.color = new Color(1f, 0.35f, 0.3f);
         // V0.8.3 (Note 02) : plus de Tableau des manches dans le Hub 0.
-        if (!zero)
+        if (!zero && !tutorial)
         {
             refs.roundBoardText = Screen(root, "Tableau de Manche", RoundBoardAngle, HubRadius - 0.45f, 2.7f, new Vector2(4.4f, 2.8f), 0.026f);
             refs.roundBoardText.color = new Color(1f, 0.9f, 0.6f);
@@ -472,10 +488,21 @@ public static partial class WorldBuilder
             refs.terminalAnchor.localPosition = Polar(HubDecor.BowlAngle, HubDecor.BowlRadius, 0f);
             refs.terminalAnchor.localRotation = FacingCenter(HubDecor.BowlAngle);
         }
+        // 18 (Tutoriel) : Terminal à l'est, Rasput à l'ouest (plus bas), Balise dans l'axe de la porte du chapiteau.
+        if (tutorial)
+        {
+            refs.terminalAnchor.localPosition = Polar(90f, HubRadius - 1.8f, 0f);
+            refs.terminalAnchor.localRotation = FacingCenter(90f);
+        }
 
         // Balise du Hub, à côté du passage vers le labyrinthe (vision directe par la porte).
         refs.beaconPosition = refs.center + Polar(BeaconAngle, 8.6f, 0f);
         refs.beaconYaw = BeaconAngle + 180f;
+        if (tutorial)
+        {
+            refs.beaconPosition = refs.center + Polar(0f, 7.5f, 0f);
+            refs.beaconYaw = 180f;
+        }
 
         // Bouton Rouge au centre.
         refs.buttonAnchor = new GameObject("ButtonAnchor").transform;
@@ -495,6 +522,12 @@ public static partial class WorldBuilder
         refs.rasputAnchor.SetParent(root, false);
         refs.rasputAnchor.localPosition = Polar(RasputAngle, 9.2f, 0f);
         refs.rasputAnchor.localRotation = FacingCenter(RasputAngle);
+        if (tutorial)
+        {
+            refs.rasputAnchor.localPosition = Polar(-90f, 9.2f, 0f);
+            refs.rasputAnchor.localRotation = FacingCenter(-90f);
+            return refs;
+        }
         // Note 06 du chapitre 4 (V0.6.9) : les joueurs peuvent les pousser.
         // V0.8.2 (Note 09) : ceux du Hub 0 aussi, comme dans les autres Hubs (numéros -2 et -1).
         var ball1 = GameArt.Prim(PrimitiveType.Sphere, root, Polar(-24f, 10.8f, 0.45f), Vector3.one * 0.9f, gold);
@@ -1795,6 +1828,7 @@ public static partial class WorldBuilder
         statueLog = refs.statues;
         var decor = Decorate(m, root, colliders.transform, rnd, refs.itemSpots);
         while (decor.MoveNext()) yield return null;
+        build.Finishing = true;
         statueLog = null;
         if (castle != null)
         {
@@ -1807,7 +1841,12 @@ public static partial class WorldBuilder
         MarkIntangibleSpheres(root);
         RegisterGhostSpheres(root);
         // V0.7.20 : éclairage lissé : les grandes pièces de la structure redécoupées en blocs de 10 m (WorldBuilder.Lighting).
-        if (castle != null || block != null) SplitLargeMeshes(root, block != null ? StoreyHeight : 0f, block != null ? StoreyLevels[0] : 0f);
+        if (castle != null || block != null)
+        {
+            yield return null;
+            var large = SplitLargeMeshes(root, block != null ? StoreyHeight : 0f, block != null ? StoreyLevels[0] : 0f);
+            while (large.MoveNext()) yield return null;
+        }
         // V0.7.23 (Note 08) : les lampes d'un étage du Blockhaus n'éclairent que cet étage (WorldBuilder.Lighting).
         if (block != null) SeparateStoreyLights(root, m, block);
         // V0.7.27 (passe éclairage) : les pans des Châteaux et des Blockhaus (de cette zone et des voisines) encore touchés par trop de
@@ -1819,9 +1858,11 @@ public static partial class WorldBuilder
         if (block != null) SeparateStoreyLights(root, m, block);
         yield return null;
         // V0.7.22 : aucun mur, sol ou plafond n'est touché par plus de lampes que le rendu n'en calcule au pixel (WorldBuilder.Lighting).
-        ThinLights(root);
+        var thin = ThinLights(root);
+        while (thin.MoveNext()) yield return null;
         // V0.8.10 (performances) : 15 % de lampes du décor en moins (WorldBuilder.Lighting).
-        ThinLightShare(root);
+        var share = ThinLightShare(root);
+        while (share.MoveNext()) yield return null;
         yield return null;
         // V0.7.19 (Note 12) : aucun monticule dans un ravin ni sur un pont, même en partie.
         refs.itemSpots.RemoveAll(p => OverRavineOrBridge(refs, p, MoundWidth * 0.5f + 0.3f));
@@ -3603,7 +3644,7 @@ public static partial class WorldBuilder
     const float LampDim = 0.55f, LampReach = 0.8f;
 
     // Néon fixé au plafond ('ceilingPos' : point du plafond).
-    static void AddLamp(Transform parent, Vector3 ceilingPos, float range, float intensity, System.Random rnd)
+    static FlickerLight AddLamp(Transform parent, Vector3 ceilingPos, float range, float intensity, System.Random rnd)
     {
         intensity *= LampDim;
         range *= LampReach;
@@ -3613,7 +3654,9 @@ public static partial class WorldBuilder
         var bulb = GameArt.Prim(PrimitiveType.Cube, go.transform, Vector3.zero, new Vector3(0.9f, 0.05f, 0.25f), GameArt.Unlit("Neon", new Color(1f, 1f, 0.97f)));
         var glows = NeonGlows(go.transform, Quaternion.identity, 0.9f, 0.25f, 0.05f - CeilingDrop, true, GameArt.NeonGlow);
         var l = AddLight(go.transform, Vector3.down * 0.4f, new Color(0.85f, 0.87f, 0.9f), intensity, range);
-        go.AddComponent<FlickerLight>().Init(l, bulb.GetComponent<Renderer>(), rnd.NextDouble() < 0.45, glows);
+        var lamp = go.AddComponent<FlickerLight>();
+        lamp.Init(l, bulb.GetComponent<Renderer>(), rnd.NextDouble() < 0.45, glows);
+        return lamp;
     }
 
     // Très nombreux et purement visuels : construits sur les images suivantes, pour ne pas figer le jeu à la création d'une zone.
@@ -4753,12 +4796,21 @@ public static partial class WorldBuilder
                     for (int i = Mathf.Max(ra.rect.xMin, rb.rect.xMin); i < Mathf.Min(ra.rect.xMax, rb.rect.xMax); i++)
                         candidates.Add((new Vector2Int(i, ra.rect.yMax - 1), new Vector2Int(i, rb.rect.yMin), 2, ra, rb));
             }
+        // Les tunnels restent dans l'Échiquier : aucun n'arrive dans une structure (Château, Blockhaus) ni ne la traverse (il se voyait
+        // dans le ravin ou la douve).
+        candidates.RemoveAll(q => TouchesStructure(m, q.a, q.b, q.dir, q.ra, q.rb));
         for (int k = candidates.Count - 1; k > 0; k--)
         {
             int other = rnd.Next(k + 1);
             (candidates[k], candidates[other]) = (candidates[other], candidates[k]);
         }
         return candidates;
+    }
+
+    static bool TouchesStructure(Maze m, Vector2Int a, Vector2Int b, int dir, Room ra, Room rb)
+    {
+        foreach (var c in LinkCells(a, b, dir)) if (m.InStructure(c.x, c.y)) return true;
+        return ra.cells.Exists(c => m.InStructure(c.x, c.y)) || rb.cells.Exists(c => m.InStructure(c.x, c.y));
     }
 
     // Quelques grandes salles ordinaires deviennent des salles à plateformes (comme au tirage du labyrinthe).

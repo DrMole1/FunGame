@@ -169,6 +169,22 @@ public class PostFxCamera : MonoBehaviour
     Material film, shading;
     bool filmLooked, shadingLooked;
     const float LobbyVignette = 1.3f;
+    // Menu du lobby, souris hors du panneau : les bords s'assombrissent puis s'éclaircissent en boucle, 1,5 s dans chaque sens.
+    // Souris sur le panneau : retour progressif à la vignette normale du lobby, d'où la boucle repart ensuite.
+    const float LobbyVignetteDark = 1.8f, LobbyPulseTime = 1.5f;
+    float lobbyPulse;
+    bool lobbyDarkening = true;
+
+    static bool InLobby => NetworkGame.Instance != null && !NetworkGame.Instance.InGame;
+
+    void UpdateLobbyPulse()
+    {
+        if (!InLobby || FilmGrain.MenuHover) lobbyDarkening = false;
+        else if (lobbyPulse <= 0f) lobbyDarkening = true;
+        else if (lobbyPulse >= 1f) lobbyDarkening = false;
+        lobbyPulse = Mathf.MoveTowards(lobbyPulse, lobbyDarkening ? 1f : 0f, Time.unscaledDeltaTime / LobbyPulseTime);
+    }
+
     float split;
 
     void Start()
@@ -207,6 +223,7 @@ public class PostFxCamera : MonoBehaviour
     void Update()
     {
         split = Mathf.MoveTowards(split, PostFx.NightmareProximity, Time.deltaTime * 1.5f);
+        UpdateLobbyPulse();
         UpdateDust();
         UpdateBars();
     }
@@ -234,8 +251,7 @@ public class PostFxCamera : MonoBehaviour
             return;
         }
         // Dans le menu du lobby (aucune partie en cours), la vignette est un peu plus marquée.
-        bool lobby = NetworkGame.Instance != null && !NetworkGame.Instance.InGame;
-        film.SetFloat(VignetteId, lobby ? LobbyVignette : 1f);
+        film.SetFloat(VignetteId, InLobby ? Mathf.Lerp(LobbyVignette, LobbyVignetteDark, Mathf.SmoothStep(0f, 1f, lobbyPulse)) : 1f);
         // FX4 : seulement pendant les pulsations cardiaques, d'un pixel à deux selon la tension.
         float tension = OrbitCamera.HeartTension;
         film.SetFloat(ShakeId, tension > 0.05f ? Mathf.Lerp(1f, 2f, tension) : 0f);

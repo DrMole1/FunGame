@@ -928,6 +928,7 @@ public static partial class WorldBuilder
                 var go = GameArt.SpawnModelFloor(model, props, ModelHeight(model));
                 if (go == null) continue;
                 DressProp(go, model, rnd);
+                if (model == "Grille") FlattenGrille(go);
                 Texture2D painting = model == "Cadre" ? PreparePainting(ref go, props, rnd, paintings) : null;
                 bool ok = spot == Spot.Floor
                     ? PlaceOnFloor(m, room, go, cell, 0f, Rand(rnd, 0f, 360f), placed, rnd) && FitInCell(m, room, go, cell)
@@ -1015,6 +1016,20 @@ public static partial class WorldBuilder
     const float GrilleSpikes = 0.137f;
 
     static void SinkGrille(GameObject go) => go.transform.position += Vector3.down * (GameArt.LocalBounds(go.transform).size.y * GrilleSpikes);
+
+    // Grille des cachots aplatie : la moitié de la profondeur du modèle (hauteur et longueur inchangées). L'échelle est sur un
+    // parent intermédiaire : LocalBounds (placement contre un mur, collision) en tient compte.
+    const float GrilleDepth = 0.5f;
+
+    static void FlattenGrille(GameObject go)
+    {
+        Vector3 size = GameArt.LocalBounds(go.transform).size;
+        Transform model = go.transform.GetChild(0);
+        var flat = new GameObject("Aplati").transform;
+        flat.SetParent(go.transform, false);
+        model.SetParent(flat, false);
+        flat.localScale = size.x >= size.z ? new Vector3(1f, 1f, GrilleDepth) : new Vector3(GrilleDepth, 1f, 1f);
+    }
 
     static void AddPropCollider(GameObject go)
     {
@@ -1485,6 +1500,7 @@ public static partial class WorldBuilder
                     }
                     go = GameArt.SpawnModel("Grille", props, size);
                     if (go == null) continue;
+                    FlattenGrille(go);
                     Vector3 run = new Vector3(Mathf.Abs(facing.z), 0f, Mathf.Abs(facing.x));
                     float span = run.x > 0.5f ? sx : sz;
                     Bounds gb = GameArt.LocalBounds(go.transform);

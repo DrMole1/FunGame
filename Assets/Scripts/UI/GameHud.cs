@@ -14,6 +14,8 @@ public class GameHud : MonoBehaviour
     static readonly Color HungerColor = new Color(1f, 0.62f, 0.1f);
     public static readonly Color PerfumeColor = new Color(1f, 0.6f, 0.62f);
     const float GaugeWidth = 330f, GaugeHeight = 30f;
+    // Bord droit et haut (jauge de parfum) des jauges, en bas à gauche de l'écran.
+    public const float GaugesRight = 20f + GaugeWidth, GaugesTop = 142f + GaugeHeight;
 
     public static bool GameOverVisible { get; private set; }
 
@@ -215,7 +217,7 @@ public class GameHud : MonoBehaviour
         promptText = Floating(r, new Vector2(0.5f, 0.5f), new Vector2(0, -42), new Vector2(700, 30), 18);
         toastText = Floating(r, new Vector2(0.5f, 1f), new Vector2(0, -96), new Vector2(900, 34), 20);
         toastText.color = new Color(1f, 0.85f, 0.45f);
-        spectateText = Floating(r, new Vector2(0.5f, 0f), new Vector2(0, 196), new Vector2(1000, 54), 18);
+        spectateText = Floating(r, new Vector2(0.5f, 0f), new Vector2(0, 196), new Vector2(1000, 54), 18, shake: true);
         var orderGo = new GameObject("IconeOrdre", typeof(RectTransform), typeof(RawImage));
         orderGo.transform.SetParent(r, false);
         ((RectTransform)orderGo.transform).sizeDelta = new Vector2(OrderIconSize, OrderIconSize);
@@ -302,7 +304,8 @@ public class GameHud : MonoBehaviour
         UiKit.Label(box.transform, "GAME OVER", 64, FontStyle.Bold, new Color(1f, 0.25f, 0.2f), 80);
         gameOverText = UiKit.Label(box.transform, "", 20, FontStyle.Normal, Color.white, 90);
         restartButton = UiKit.Button(box.transform, "Nouvelle partie", UiKit.PrimaryColor, 52, () => onRestart());
-        UiKit.Button(box.transform, "Quitter la partie", UiKit.NeutralColor, 46, () => onQuit());
+        MenuButtonHover.Fast(UiKit.Button(box.transform, "Quitter la partie", UiKit.NeutralColor, 46, () => onQuit()));
+        MenuButtonHover.AddTo(gameOverPanel);
         gameOverPanel.SetActive(false);
 
         BuildWipeOut(canvas.transform, vignette, onQuit);
@@ -328,11 +331,12 @@ public class GameHud : MonoBehaviour
         wipeSubtitle = Floating(w, new Vector2(0.5f, 0.5f), new Vector2(0, -60), new Vector2(900, 34), 22);
         wipeSubtitle.fontStyle = FontStyle.Italic;
         Loc.Bind(wipeSubtitle, "Aucun sujet de test en vie. L'expérience peut continuer.");
-        var button = UiKit.Button(w, "Revenir au Lobby", BloodRed, 58, () => onLobby());
+        var button = UiKit.Button(w, "Revenir au Lobby", UiKit.MenuButtonColor(BloodRed), 58, () => onLobby());
         ((RectTransform)button.transform).sizeDelta = new Vector2(340, 58);
         UiKit.Place(button, new Vector2(0.5f, 0.5f), new Vector2(0, -150));
-        UiKit.Paint(button, new Color(0.45f, 0.02f, 0.02f), 23);
+        UiKit.Paint(button, UiKit.MenuButtonColor(new Color(0.45f, 0.02f, 0.02f)), 23);
         wipeButton = button.AddComponent<CanvasGroup>();
+        MenuButtonHover.AddTo(button);
         wipeRoot.SetActive(false);
     }
 
@@ -406,13 +410,15 @@ public class GameHud : MonoBehaviour
         return g;
     }
 
-    static Text Floating(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, int fontSize)
+    static Text Floating(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, int fontSize, bool shake = false)
     {
         var t = UiKit.Label(parent, "", fontSize, FontStyle.Bold, Color.white, size.y);
         var rt = t.rectTransform;
         rt.anchorMin = rt.anchorMax = rt.pivot = anchor;
         rt.anchoredPosition = pos;
         rt.sizeDelta = size;
+        // Avant l'ombre : celle-ci reprend les lettres déjà décalées.
+        if (shake) t.gameObject.AddComponent<TextShake>();
         t.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.8f);
         return t;
     }
@@ -724,6 +730,9 @@ public class GameHud : MonoBehaviour
         }
         orderIcon.color = new Color(1f, 1f, 1f, OrderAlpha * a);
     }
+
+    // 18 : sous le bandeau du Tutoriel, qui occupe le haut de l'écran.
+    public void LowerToast(bool lower) => toastText.rectTransform.anchoredPosition = new Vector2(0f, lower ? -320f : -96f);
 
     public void Toast(string message)
     {

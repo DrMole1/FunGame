@@ -133,21 +133,26 @@ public partial class GameSession
             loadingSounds = true;
             GameAudio.SetLoading(true);
             // V0.8.3 (14) : son Intro, au tout début du chargement (chez chaque joueur).
-            GameAudio.Play2D("intro", 1f);
+            // Tutoriel (18) : Ascenseur_ON à la place.
+            GameAudio.Play2D(InTutorial ? "ascenseur_on" : "intro", 1f);
         }
+        AdvanceTutorialBuild();
         LoadingScreen.Show(LoadingPercent());
+        bool built = InTutorial ? TutorialBuilt && !WorldStreamer.Busy : zones.Count >= zoneCount && zoneBuild == null && !WorldStreamer.Busy
+            // Hôte : la navigation des deux premières zones est prête dès le début.
+            && (!net.IsHost || zones[0].nav.Ready && zones[1].nav.Ready);
         if (zipperEnd >= 0f)
         {
-            if (Time.unscaledTime >= zipperEnd) EndWorldLoading();
+            if (built && loadingShown >= 100 && Time.unscaledTime >= zipperEnd) EndWorldLoading();
             return;
         }
-        if (zones.Count < zoneCount || zoneBuild != null || WorldStreamer.Busy) return;
-        // Hôte : la navigation des deux premières zones est prête dès le début.
-        if (net.IsHost && (!zones[0].nav.Ready || !zones[1].nav.Ready)) return;
+        // La fermeture éclair se joue pendant la fin de la dernière zone, au lieu d'allonger le chargement après elle.
+        if (!built && !LastZoneFinishing) return;
         // V0.8.8 (6.3, 19 Note 07) : la fermeture éclair se fait entendre à 98 % du chargement affiché.
         if (loadingShown < ZipperPercent) return;
         GameAudio.StopLoadingStatic();
         GameAudio.Play2D("zipper", 1f);
+        LoadingScreen.PlayTv((ZipperDuration + LoadingHideDelay) * 0.5f);
         zipperEnd = Time.unscaledTime + ZipperDuration + LoadingHideDelay;
     }
 
@@ -159,10 +164,14 @@ public partial class GameSession
     float loadingStepAt;
     int zoneSteps, stepsPerZone = 600;
 
+    bool LastZoneFinishing => zones.Count == zoneCount - 1 && zoneBuild != null && zoneBuild.Finishing;
+
     int LoadingPercent()
     {
         float done;
-        if (zipperEnd >= 0f) done = 1f;
+        // 100 % seulement quand tout est construit.
+        if (zipperEnd >= 0f && zones.Count >= zoneCount) done = 1f;
+        else if (LastZoneFinishing || InTutorial && TutorialBuilt) done = 0.98f;
         else
         {
             float current = zoneBuild != null ? Mathf.Min(0.95f, zoneSteps / (float)stepsPerZone) : 0f;
@@ -187,6 +196,8 @@ public partial class GameSession
         worldLoading = false;
         WorldStreamer.Loading = false;
         LoadingScreen.Hide();
+        // GDD 20, Note 01 : la partie commence sans menu pause, même si la souris n'a pas pu être capturée (un clic le fera).
+        OrbitCamera.ResumeGame();
         UpdateDoors(false);
         if (uniquesPending)
         {

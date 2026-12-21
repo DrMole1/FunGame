@@ -246,6 +246,14 @@ public class NetworkGame : MonoBehaviour
         OnNetOpen("solo");
     }
 
+    // 18 : le Tutoriel, joué seul comme une partie solo (aucune connexion).
+    public void TutorialGame(string playerName)
+    {
+        if (NameRefused(playerName)) return;
+        session.PrepareTutorial();
+        SoloGame(playerName);
+    }
+
     public void JoinGame(string playerName, string code)
     {
         code = (code ?? "").Trim().ToUpperInvariant();
@@ -320,6 +328,9 @@ public class NetworkGame : MonoBehaviour
         connectTimer = 0f;
         PlayerPrefs.SetString("playerName", blank ? "" : myName);
         PlayerPrefs.Save();
+        // Écran de chargement dès le clic (solo, héberger, rejoindre), connexion comprise : le personnage n'apparaît jamais dans le Hub
+        // avant la génération. En cas d'échec, ReturnToLobby l'enlève (ResetSession).
+        LoadingScreen.Show(0);
     }
 
     // ---------- Callbacks du plugin JS (SendMessage) ----------
@@ -607,6 +618,8 @@ public class NetworkGame : MonoBehaviour
         localPlayer.SetFrozen(false);
         PlayerController.InputLocked = false;
         OrbitCamera.ControlsEnabled = true;
+        // GDD 20, Note 01 : pas de menu pause en arrivant dans la partie.
+        OrbitCamera.ResumeGame();
         OrbitCamera.StartJoinZoom();
 
         session.OnLocalEnter();

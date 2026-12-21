@@ -13,6 +13,7 @@ Shader "FunGame/ChalkLine"
         _Fps ("Dessins par seconde", Float) = 7
         _FullLight ("Lumière où le trait se voit presque en entier", Float) = 0.15
         _Dark ("Visibilité dans le noir complet", Range(0, 1)) = 0.04
+        _Pull ("Relief traversé (m) : pattes des Super Monticules", Float) = 0
     }
     SubShader
     {
@@ -31,7 +32,7 @@ Shader "FunGame/ChalkLine"
             #include "UnityCG.cginc"
 
             fixed4 _Color;
-            float _HalfWidth, _Stroke, _Wobble, _Fps, _FullLight, _Dark;
+            float _HalfWidth, _Stroke, _Wobble, _Fps, _FullLight, _Dark, _Pull;
             // Niveau actuel de chaque lampe (64 x 64 cases), lampe du joueur (position, éclat) et sa portée.
             sampler2D_float _ChalkLevels;
             float4 _ChalkPlayer;
@@ -102,6 +103,9 @@ Shader "FunGame/ChalkLine"
                 // Rapproché de la caméra le long du regard (même place à l'écran) : les parois ne rognent pas le bord du ruban.
                 world += view / dist * min(halfWidth, dist * 0.3);
                 o.pos = mul(UNITY_MATRIX_VP, float4(world, 1.0));
+                // Même place à l'écran, mais comparé au décor comme s'il était plus proche : les petites bosses ne le coupent pas.
+                float4 ahead = mul(UNITY_MATRIX_VP, float4(world + view / dist * min(_Pull, dist * 0.3), 1.0));
+                if (_Pull > 0.0) o.pos.z = ahead.z / ahead.w * o.pos.w;
                 o.uv = float4(v.uv.x, v.uv.y * _HalfWidth, v.uv.z, v.uv.w);
                 o.scale = float3(k, pixel, visible);
                 UNITY_TRANSFER_FOG(o, o.pos);

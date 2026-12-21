@@ -38,6 +38,7 @@ public class ControlsUI : MonoBehaviour
         var canvas = UiKit.CreateCanvas(transform, "ControlsCanvas", 110);
         panel = UiKit.Panel(canvas.transform, "ModifierControles", new Vector2(780, 560));
         UiKit.Paint(panel, PanelBlack, 31);
+        ChalkEdges.Create((RectTransform)panel.transform, ((RectTransform)panel.transform).sizeDelta, 31);
         // V0.7.24 (Note 02) : en haut de l'écran (avant : au centre), pour laisser voir l'inventaire et la jauge de PV.
         UiKit.Place(panel, new Vector2(0.5f, 1f), new Vector2(0f, -36f));
         UiKit.Column(panel, 34, 10);

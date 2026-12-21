@@ -127,11 +127,18 @@ public class OrbitCamera : MonoBehaviour
     static float zoomPunch = -1f;
     const float ZoomPunchDuration = 0.8f;
     // V0.8.2 : regard tourné d'un coup vers 'y' (arrivée dans le Bureau SYM, sortie d'un ascenseur).
-    static float? faceYaw;
+    static float? faceYaw, facePitch;
     public static void Face(float y)
     {
         faceYaw = y;
         Yaw = Mathf.Repeat(y, 360f);
+    }
+
+    // De même, le regard à l'horizontale (niche du Tutoriel).
+    public static void FaceLevel(float y)
+    {
+        Face(y);
+        facePitch = 0f;
     }
 
     public static void ZoomPunch()
@@ -306,7 +313,9 @@ public class OrbitCamera : MonoBehaviour
             firstPerson = false;
             currentDistance = JoinDistance;
         }
+        mouseTurn = 0f;
         UpdateView();
+        ApplyTurnTilt();
         UpdateLens();
         if (!JumpscareActive) return;
         float t = Time.time - jumpscareStart;
@@ -318,6 +327,40 @@ public class OrbitCamera : MonoBehaviour
         Vector3 pos = eyes + jumpscareDir * jumpscareDistance + jitter * 0.08f;
         Quaternion rot = Quaternion.LookRotation(eyes - pos) * Quaternion.Euler(jitter.y * 14f, jitter.x * 14f, jitter.z * 22f);
         transform.SetPositionAndRotation(Vector3.Lerp(transform.position, pos, w), Quaternion.Slerp(transform.rotation, rot, w));
+    }
+
+    // Caméra tournée à la souris (première et troisième personne) : elle penche légèrement du côté où l'on tourne, jusqu'à
+    // TurnTiltMax degrés (moins à la troisième personne), d'autant plus qu'on tourne vite, puis se redresse en douceur. Le point visé ne change pas.
+    const float TurnTiltMax = 1.8f, TurnTiltMaxThird = 1.2f;
+    // Vitesse de rotation (degrés par seconde) à partir de laquelle l'inclinaison est complète.
+    const float TurnTiltFullSpeed = 120f;
+    const float TurnSpeedSmooth = 12f, TurnTiltTime = 0.12f;
+    // Degrés tournés à la souris à cette image (positif : vers la droite).
+    float mouseTurn;
+    float turnSpeed, turnTilt, turnTiltVelocity;
+
+    void ApplyTurnTilt()
+    {
+        // Vues imposées (mort, machine à pince, boulet de canon, toboggan) : la souris n'y tourne pas la caméra.
+        bool free = ControlsEnabled && target != null && target.GetComponent<PlayerController>() != null && DeathView < 0f
+            && !FixedView.HasValue && !FlightLook.HasValue && !SlideLook.HasValue;
+        if (!free)
+        {
+            turnSpeed = turnTilt = turnTiltVelocity = 0f;
+            return;
+        }
+        StepTurnTilt(mouseTurn, Time.deltaTime);
+        transform.rotation *= Quaternion.Euler(0f, 0f, turnTilt * CameraMotion.Value);
+    }
+
+    void StepTurnTilt(float turned, float dt)
+    {
+        if (dt <= 0f) return;
+        // La souris avance par à-coups d'une image à l'autre : sa vitesse est lissée avant d'être plafonnée.
+        turnSpeed = Mathf.Lerp(turnSpeed, turned / dt, 1f - Mathf.Exp(-TurnSpeedSmooth * dt));
+        // Roulis négatif : la caméra penche vers la droite.
+        float wanted = -(FirstPerson ? TurnTiltMax : TurnTiltMaxThird) * Mathf.Clamp(turnSpeed / TurnTiltFullSpeed, -1f, 1f);
+        turnTilt = Mathf.SmoothDamp(turnTilt, wanted, ref turnTiltVelocity, TurnTiltTime, Mathf.Infinity, dt);
     }
 
     // Zoom du lobby (survol des flèches du skin) : champ de vision réduit à 65 %, atteint en 1,2 s, quitté en 0,9 s
@@ -341,7 +384,7 @@ public class OrbitCamera : MonoBehaviour
         lobbyZoom = Mathf.MoveTowards(lobbyZoom, skinZoom ? 1f : 0f, Time.deltaTime / (skinZoom ? LobbyZoomIn : LobbyZoomOut));
         wanted *= Mathf.Lerp(1f, LobbyZoomFov, Mathf.SmoothStep(0f, 1f, lobbyZoom));
         wanted *= Mathf.Lerp(1f, GameRules.HypnoZoomFov, Mathf.SmoothStep(0f, 1f, HypnoZoom));
-        cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, wanted + shake * 12f, 1f - Mathf.Exp(-10f * Time.deltaTime));
+        cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, wanted + shake * CameraMotion.Shake * 12f, 1f - Mathf.Exp(-10f * Time.deltaTime));
         if (zoomPunch >= 0f)
         {
             zoomPunch += Time.deltaTime;
@@ -364,8 +407,9 @@ public class OrbitCamera : MonoBehaviour
         if (shake <= 0f) return;
         float t = Time.time * 40f;
         Vector3 j = new Vector3(Mathf.PerlinNoise(t, 0f) - 0.5f, Mathf.PerlinNoise(0f, t) - 0.5f, Mathf.PerlinNoise(t, t) - 0.5f);
-        transform.position += j * shake * 0.25f;
-        transform.rotation *= Quaternion.Euler(j.x * shake * 6f, j.y * shake * 6f, j.z * shake * 8f);
+        float force = shake * CameraMotion.Shake;
+        transform.position += j * force * 0.25f;
+        transform.rotation *= Quaternion.Euler(j.x * force * 6f, j.y * force * 6f, j.z * force * 8f);
         shake = Mathf.MoveTowards(shake, 0f, Time.deltaTime * 1.5f);
     }
 
@@ -414,7 +458,8 @@ public class OrbitCamera : MonoBehaviour
         {
             // Réglage du menu pause (MouseSensitivity).
             float sensitivity = mouseSensitivity * MouseSensitivity.Value;
-            yaw += Input.GetAxis("Mouse X") * sensitivity;
+            mouseTurn = Input.GetAxis("Mouse X") * sensitivity;
+            yaw += mouseTurn;
             pitch -= Input.GetAxis("Mouse Y") * sensitivity;
         }
         pitch = fp ? Mathf.Clamp(pitch, -firstPersonPitch, firstPersonPitch) : Mathf.Clamp(pitch, minPitch, maxPitch);
@@ -427,6 +472,8 @@ public class OrbitCamera : MonoBehaviour
         {
             yaw = faceYaw.Value;
             faceYaw = null;
+            if (facePitch.HasValue) pitch = facePitch.Value;
+            facePitch = null;
         }
         yaw = Mathf.Repeat(yaw, 360f);
         Yaw = yaw;
@@ -594,7 +641,8 @@ public class OrbitCamera : MonoBehaviour
         if (walking) bobPhase += Time.deltaTime * (5f + speed * 0.9f);
         float step = Mathf.Sin(bobPhase), sway = Mathf.Sin(bobPhase * 0.5f);
         // Pulsations cardiaques : les saccades des pas se font plus insistantes (jusqu'à 2,3 fois plus amples).
-        float tension = 1f + 1.3f * dread;
+        // Réglage "Mouv. caméra" du menu pause (pas sur le Métronome).
+        float tension = (1f + 1.3f * dread) * CameraMotion.Value;
         roll = sway * BobRoll * bobWeight * tension + MetronomeTilt / (FirstPerson ? 1f : ThirdPersonBob);
         // La tête plonge un peu à l'impact de chaque pas (au creux du mouvement vertical).
         nod = (0.5f - Mathf.Abs(step)) * BobNod * bobWeight * tension;

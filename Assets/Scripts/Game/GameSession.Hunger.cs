@@ -18,7 +18,8 @@ public partial class GameSession
 
     void UpdateHunger()
     {
-        if (phase == Phase.Running && !status.Dead && !WipedOut)
+        // 18 : dans le Tutoriel, on ne peut pas perdre plus de 50 points de faim.
+        if ((phase == Phase.Running || InTutorial && !worldLoading && status.Hunger > TutorialMinHunger) && !status.Dead && !WipedOut)
         {
             hungerTimer += Time.deltaTime;
             if (hungerTimer >= GameRules.HungerTick)
@@ -71,6 +72,7 @@ public partial class GameSession
             return;
         }
         status.SetHunger(status.Hunger + gained);
+        tutorialMeals++;
         if (status.Dead) return;
         eatUntil = Time.time + GameRules.EatDuration;
         Bark();

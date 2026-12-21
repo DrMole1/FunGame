@@ -27,10 +27,9 @@ public static partial class ControlWing
 
         // Bouche dans le mur du chapiteau (pan percé d'un trou rond, toile rouge côté Hub), comme au Hub 1.
         float halfSeg = (2f * Mathf.PI * (WallInner + 0.15f) / 32f + 0.08f) * 0.5f;
-        System.Func<float, float, bool> mouthHole = (x, y) => x * x + (y - TunnelAxis) * (y - TunnelAxis) < TunnelRadius * TunnelRadius && y > 0f;
         var mouth = new Mesh2();
         mouth.UvOf = p => new Vector2((halfSeg - p.x) / (halfSeg * 2f), (p.y + Elevation) / HubWallHeight);
-        mouth.PlateWithHole(new Vector3(0f, 0f, -WallInner), Vector3.right, Vector3.up, -halfSeg, halfSeg, -Elevation, HubWallHeight - Elevation, mouthHole, 0.025f, 0f);
+        mouth.PlateWithTunnel(-WallInner, -halfSeg, halfSeg, -Elevation, HubWallHeight - Elevation);
         GameArt.MeshObject("BoucheTunnel", root, mouth.Build("BoucheTunnel"), GameArt.Lit("HubRed", new Color(0.72f, 0.08f, 0.1f), GameArt.Canvas(), 0.85f));
         Box(new Vector3(0f, (TunnelTop + HubWallHeight - Elevation) * 0.5f, -WallInner - 0.15f), new Vector3(halfSeg * 2f, HubWallHeight - Elevation - TunnelTop, 0.3f));
         Box(new Vector3(0f, -Elevation * 0.5f, -WallInner - 0.15f), new Vector3(halfSeg * 2f, Elevation, 0.3f));
@@ -46,7 +45,7 @@ public static partial class ControlWing
         BuildDust(root, z0, z1);
         Material junction = tunnelMat != null ? tunnelMat : concrete;
         var back = new Mesh2();
-        back.PlateWithHole(new Vector3(0f, 0f, -WallInner - 0.3f), Vector3.right, Vector3.up, -halfSeg, halfSeg, -Elevation, HubWallHeight - Elevation, mouthHole, 0.025f, 0f);
+        back.PlateWithTunnel(-WallInner - 0.3f, -halfSeg, halfSeg, -Elevation, HubWallHeight - Elevation);
         GameArt.MeshObject("BoucheTunnelArriere", root, back.Build("BoucheTunnelArriere"), junction);
         var rim = new Mesh2();
         rim.Tube(TunnelAxis, TunnelRadius - 0.01f, -WallInner - 0.005f, -WallInner - 0.31f, 48);
@@ -64,7 +63,7 @@ public static partial class ControlWing
         foreach (float z in new[] { zWallOut - 0.005f, zWallOut - zoneWall + 0.005f })
         {
             var collar = new Mesh2();
-            collar.PlateWithHole(new Vector3(0f, 0f, z), Vector3.right, Vector3.up, -TunnelRadius - 0.05f, TunnelRadius + 0.05f, -0.05f, TunnelTop + 0.05f, mouthHole, 0.025f, 0f);
+            collar.PlateWithTunnel(z, -TunnelRadius - 0.05f, TunnelRadius + 0.05f, -0.05f, TunnelTop + 0.05f);
             GameArt.MeshObject("CollierMur", root, collar.Build("CollierMur"), junction);
         }
 
