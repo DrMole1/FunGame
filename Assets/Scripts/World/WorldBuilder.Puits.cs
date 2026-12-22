@@ -80,9 +80,9 @@ public static partial class WorldBuilder
             float scale = well.localScale.y;
             Vector3 foot = well.position;
             foreach (var c in well.GetComponentsInChildren<Collider>()) c.enabled = false;
-            if (Physics.Raycast(foot + Vector3.up * 0.5f, Vector3.up, out RaycastHit hit, h * scale + 2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (Say(Physics.Raycast(foot + Vector3.up * 0.5f, Vector3.up, out RaycastHit hit, h * scale + 2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)))
             {
-                float room = hit.point.y - foot.y - WellCeilingGap;
+                float room = Say(hit.point.y) - foot.y - WellCeilingGap;
                 if (room < h * scale) well.localScale *= Mathf.Max(0.3f, room / (h * scale));
             }
             scale = well.localScale.y;

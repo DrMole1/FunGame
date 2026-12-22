@@ -31,9 +31,9 @@ public static partial class WorldBuilder
                 if (refs.ravineAt != null && refs.ravineAt(c)) continue;
                 if (++done % 12 == 0) yield return null;
                 float top = m.Ceil(i, j) - 0.3f;
-                if (!Physics.Raycast(new Vector3(c.x, top, c.z), Vector3.down, out RaycastHit ground, 60f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    || ground.normal.y < 0.95f) continue;
-                float floor = ground.point.y;
+                if (!Say(Physics.Raycast(new Vector3(c.x, top, c.z), Vector3.down, out RaycastHit ground, 60f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    && ground.normal.y >= 0.95f)) continue;
+                float floor = Say(ground.point.y);
                 for (int k = 0; k < TileScribblesFloor; k++)
                 {
                     // Un carreau entier de la cellule (les carreaux sont bordés par les mètres entiers du monde).
@@ -66,6 +66,16 @@ public static partial class WorldBuilder
     // Le sol est là sous tout le carreau, plat, au même niveau, et rien n'est posé dessus.
     static bool FloorTileFree(float x, float z, float floor)
     {
+        if (Known(100004, out bool said))
+            return said;
+        learning++;
+        said = FloorTileFreeHere(x, z, floor);
+        learning--;
+        return Say(said, 100004);
+    }
+
+    static bool FloorTileFreeHere(float x, float z, float floor)
+    {
         for (int k = 0; k < 5; k++)
         {
             float px = x + (k == 4 ? 0.5f : (k & 1) == 0 ? 0.1f : 0.9f), pz = z + (k == 4 ? 0.5f : (k & 2) == 0 ? 0.1f : 0.9f);
@@ -79,6 +89,22 @@ public static partial class WorldBuilder
     // Le mur de la cellule, droit et plein, en face de 'probe' (milieu du carreau, à la hauteur du mur) ; 'wallAt' : sa face (x ou z).
     static bool WallTileAt(Vector3 probe, Vector3 n, out float wallAt)
     {
+        wallAt = default;
+        if (Known(100005, out bool said))
+        {
+            if (said) wallAt = Say(wallAt, 100005);
+            return said;
+        }
+        learning++;
+        said = WallTileAtHere(probe, n, out wallAt);
+        learning--;
+        said = Say(said, 100005);
+        if (said) wallAt = Say(wallAt, 100005);
+        return said;
+    }
+
+    static bool WallTileAtHere(Vector3 probe, Vector3 n, out float wallAt)
+    {
         wallAt = 0f;
         if (!Physics.Raycast(probe, n, out RaycastHit hit, Cell * 0.5f + 0.3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
             || Vector3.Dot(hit.normal, -n) < 0.98f) return false;
@@ -88,6 +114,16 @@ public static partial class WorldBuilder
 
     // Tout le carreau sur la même face de mur, et rien devant.
     static bool WallTileFree(Vector3 corner, Vector3 n, Vector3 side)
+    {
+        if (Known(100006, out bool said))
+            return said;
+        learning++;
+        said = WallTileFreeHere(corner, n, side);
+        learning--;
+        return Say(said, 100006);
+    }
+
+    static bool WallTileFreeHere(Vector3 corner, Vector3 n, Vector3 side)
     {
         for (int k = 0; k < 5; k++)
         {

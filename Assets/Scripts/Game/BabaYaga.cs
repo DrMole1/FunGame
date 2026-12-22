@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// V0.8.3 (8.20) : Baba Yaga (entité ID 20, type Sanction). Grande entité bipède masquée (taille de La Dame), aux doigts acérés
+// V0.8.3 (8.20) : Baba Yaga (entité ID 20, type Sanction). Grande entité bipède masquée (taille de La Reine), aux doigts acérés
 // qu'elle remue sans cesse ; elle boite (une jambe n'est qu'une barre de fer) et sa tête désarticulée part par à-coups à gauche puis
 // à droite. Elle n'apparaît qu'en Sanction : un joueur resté isolé trop longtemps dans une zone à Lumière Rouge (10.3). V0.8.4 : une
 // seule Baba Yaga en jeu à la fois (GameSession.SpawnBaba). Elle ne poursuit que lui :
@@ -589,7 +589,7 @@ public class BabaYaga : Entity
 
     Quaternion CurrentJerk() => Quaternion.Slerp(jerkFrom, jerkTo, (Time.time - jerkAt) / 0.06f);
 
-    // Doigts acérés remués frénétiquement (comme La Dame) ; sans os de doigts, ce sont les mains qui tremblent.
+    // Doigts acérés remués frénétiquement (comme La Reine) ; sans os de doigts, ce sont les mains qui tremblent.
     void ShakeFingers()
     {
         float t = Time.time;

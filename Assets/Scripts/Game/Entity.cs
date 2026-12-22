@@ -4,7 +4,7 @@ using UnityEngine;
 // Identifiants du GDD (chapitre 8) ; le Laser (ID 1) est un piège du décor, pas une entité mobile. V0.6.14 : L'Araignée est
 // supprimée, les ID suivants sont décalés d'un cran. V0.7.29 : le Pion Dominateur (ID 12) et le Pion Nerveux (ID 13) sont des
 // variantes du Pion (Pion.Breed), de même type réseau : un Pion peut devenir Dominateur en cours de partie.
-public enum EntityKind : byte { Dame = 2, Tour = 3, Pion = 4, Cloche = 5, Fou = 6, Roi = 7, Cavalier = 8, Reveil = 9, TeteDeCloche = 10,
+public enum EntityKind : byte { Reine = 2, Tour = 3, Pion = 4, Cloche = 5, Fou = 6, Roi = 7, Cavalier = 8, Reveil = 9, TeteDeCloche = 10,
     // V0.7.32 (8.16 à 8.19) : Cloches Améliorées.
     ClocheAilee = 16, ClocheRessort = 17, ClocheAlerte = 18, ClocheCombat = 19,
     // V0.8.3 (8.20) : Baba Yaga, Sanction de la Lumière Rouge.
@@ -18,7 +18,8 @@ public interface IEntityHost
     // Le joueur visé ne peut plus bouger pendant 'seconds'.
     void Immobilize(Entity entity, string targetId, float seconds);
     // V0.9.2 : la caméra du joueur visé se tourne vers l'entité pendant 'seconds', sans qu'il puisse la contrôler (Pion Nerveux).
-    void LockLook(Entity entity, string targetId, float seconds);
+    // 'untilAimed' : rendue plus tôt, dès qu'elle pointe vers l'entité.
+    void LockLook(Entity entity, string targetId, float seconds, bool untilAimed = false);
     // Son d'alerte joué uniquement chez ce joueur (La Tour l'a repéré).
     void Alert(Entity entity, string targetId);
     // Le Pion vole un objet ramassable au joueur touché ; 'done' reçoit l'objet (None : rien à voler).
@@ -71,12 +72,12 @@ public abstract class Entity : MonoBehaviour
     public byte NetState => state;
     // Compteur d'événements ponctuels (cri, scintillement...) : chaque incrément est joué une fois chez tous.
     public int Pulse { get; protected set; }
-    // Hauteur du regard des joueurs qui la fixent (La Dame, La Cloche).
+    // Hauteur du regard des joueurs qui la fixent (La Reine, La Cloche).
     public virtual float ChestHeight => 1f;
     // Type Cauchemar : le personnage tué voit la caméra plonger dans ses yeux (EyesLocal, dans le repère de l'entité).
     public virtual bool Nightmare => false;
     public virtual Vector3 EyesLocal => new Vector3(0f, ChestHeight + 0.6f, 0.2f);
-    // Agrandissement du modèle (La Dame, La Tour, Le Roi, Le Cavalier : +25 %).
+    // Agrandissement du modèle (La Reine, La Tour, Le Roi, Le Cavalier : +25 %).
     protected virtual float ModelScale => 1f;
 
     // ================= Collisions entre entités (V0.7.28) =================
@@ -245,6 +246,11 @@ public abstract class Entity : MonoBehaviour
         TargetId = "";
         ClearPath();
     }
+
+    // Ce joueur est sa proie (hôte et clients : état et cible sont synchronisés) : du moment où un Cauchemar le prend en chasse
+    // jusqu'à son retour en recherche, attaque comprise.
+    public bool Hunts(string playerId) => Nightmare && !string.IsNullOrEmpty(playerId) && TargetId == playerId && HuntingState;
+    protected virtual bool HuntingState => true;
 
     // Déjà en chasse (un aboiement de sa proie ne relance rien) ; capable de changer de proie ; mise en chasse.
     protected virtual bool IsHunting => false;

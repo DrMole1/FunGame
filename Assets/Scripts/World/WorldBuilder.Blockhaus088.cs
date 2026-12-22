@@ -226,14 +226,14 @@ public static partial class WorldBuilder
             Vector3 shift = new Vector3(Rand(rnd, -spread, spread) * b.extents.x, 0f, Rand(rnd, -spread, spread) * b.extents.z);
             Vector3 top = new Vector3(b.center.x, b.max.y, b.center.z) + shift;
             // Sur la surface réelle (le matelas, le plateau), pas sur la boîte englobante.
-            if (Physics.Raycast(top + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, b.size.y + 0.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                && hit.collider.transform.IsChildOf(under.transform))
-                top.y = hit.point.y;
+            if (Say(Physics.Raycast(top + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, b.size.y + 0.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                && hit.collider.transform.IsChildOf(under.transform)))
+                top.y = Say(hit.point.y);
             go.transform.SetPositionAndRotation(top, under.transform.rotation * Quaternion.Euler(0f, Rand(rnd, -35f, 35f), 0f));
             if (!keepOut.HasValue) return true;
             Bounds book = WorldBounds(go.transform);
             bool onTop = book.min.x >= b.min.x && book.max.x <= b.max.x && book.min.z >= b.min.z && book.max.z <= b.max.z;
-            if (onTop && !book.Intersects(keepOut.Value)) return true;
+            if (Say(onTop && !book.Intersects(keepOut.Value))) return true;
         }
         Object.Destroy(go);
         return false;

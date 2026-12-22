@@ -45,7 +45,12 @@ public static partial class WorldBuilder
         // Jusqu'au mur le plus proche (arrondi au centimètre, un peu dans son épaisseur) : rien dans la pièce voisine.
         float Extent(Vector3 dir, float full)
         {
-            if (!ceiling || !Physics.Raycast(body.position + Vector3.down * 0.12f, body.rotation * dir, out var hit, full, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return full;
+            if (!ceiling) return full;
+            return Say(ExtentHere(dir, full));
+        }
+        float ExtentHere(Vector3 dir, float full)
+        {
+            if (!Physics.Raycast(body.position + Vector3.down * 0.12f, body.rotation * dir, out var hit, full, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return full;
             return Mathf.Min(full, Mathf.Ceil(hit.distance * 100f) * 0.01f + 0.05f);
         }
         float fullX = half.x + NeonGlowRadius, fullZ = half.y + NeonGlowRadius;
@@ -66,9 +71,26 @@ public static partial class WorldBuilder
         Vector3 dir = body.rotation * (end ? Vector3.right : Vector3.forward) * sign, along = body.rotation * (end ? Vector3.forward : Vector3.right);
         Vector3 from = body.position + Vector3.down * 0.12f;
         float reach = (end ? half.x : half.y) + NeonGlowRadius;
-        if (!Physics.Raycast(from, dir, out var hit, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || Vector3.Dot(hit.normal, -dir) < 0.99f) return;
+        bool lit = Say(WallGlowHere(from, dir, along, half, end, reach, out float distance));
+        if (!lit) return;
+        distance = Say(distance);
+        float gap = distance - (end ? half.x : half.y), tube = end ? half.y : half.x;
+        var go = GameArt.MeshObject("LueurMur", body, NeonGlowMesh(new Vector2(tube, 0f), Mathf.Round(gap * 100f) * 0.01f,
+            tube + NeonGlowRadius, tube + NeonGlowRadius, NeonGlowRadius, surface), glow);
+        // Plan XZ du maillage : X le long du mur, Z vers le haut.
+        go.transform.position = body.position + dir * (distance - 0.004f);
+        go.transform.rotation = Quaternion.LookRotation(Vector3.up, dir);
+        list.Add(go.GetComponent<Renderer>());
+    }
+
+    // Un mur plein en face du néon, sur toute l'étendue de la lueur ; 'distance' : du milieu du néon au mur.
+    static bool WallGlowHere(Vector3 from, Vector3 dir, Vector3 along, Vector2 half, bool end, float reach, out float distance)
+    {
+        distance = 0f;
+        if (!Physics.Raycast(from, dir, out var hit, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || Vector3.Dot(hit.normal, -dir) < 0.99f) return false;
+        distance = hit.distance;
         float gap = hit.distance - (end ? half.x : half.y);
-        if (gap < 0.02f || gap > NeonGlowRadius * 0.85f) return;
+        if (gap < 0.02f || gap > NeonGlowRadius * 0.85f) return false;
         float tube = end ? half.y : half.x;
         // Étendue réelle de la lueur sur ce mur (un peu moins que le rectangle, dont les bords sont éteints).
         float spread = Mathf.Sqrt(NeonGlowRadius * NeonGlowRadius - gap * gap);
@@ -79,14 +101,9 @@ public static partial class WorldBuilder
                 // Au-delà d'un angle de la pièce, la lueur est cachée par l'autre mur.
                 Vector3 toP = p - from;
                 if (toP.sqrMagnitude > 1e-4f && Physics.Raycast(from, toP.normalized, toP.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
-                if (!Physics.Raycast(p, dir, out var h, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || Mathf.Abs(h.distance - hit.distance) > 0.01f) return;
+                if (!Physics.Raycast(p, dir, out var h, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || Mathf.Abs(h.distance - hit.distance) > 0.01f) return false;
             }
-        var go = GameArt.MeshObject("LueurMur", body, NeonGlowMesh(new Vector2(tube, 0f), Mathf.Round(gap * 100f) * 0.01f,
-            tube + NeonGlowRadius, tube + NeonGlowRadius, NeonGlowRadius, surface), glow);
-        // Plan XZ du maillage : X le long du mur, Z vers le haut.
-        go.transform.position = body.position + dir * (hit.distance - 0.004f);
-        go.transform.rotation = Quaternion.LookRotation(Vector3.up, dir);
-        list.Add(go.GetComponent<Renderer>());
+        return true;
     }
 
     // ================= Choix des néons de l'Échiquier =================
@@ -175,6 +192,16 @@ public static partial class WorldBuilder
 
     // Décor vertical de 'bottom' à 'top' (les mêmes pour une sphère), de rayon 'radius' : à moins de 2 m d'un néon (0,9 x 0,25 m) ?
     static bool NearNeon(Vector3 bottom, Vector3 top, float radius)
+    {
+        if (Known(100014, out bool said))
+            return said;
+        learning++;
+        said = NearNeonHere(bottom, top, radius);
+        learning--;
+        return Say(said, 100014);
+    }
+
+    static bool NearNeonHere(Vector3 bottom, Vector3 top, float radius)
     {
         float reach = NeonClearance + radius;
         foreach (Vector3 n in neonSpots)

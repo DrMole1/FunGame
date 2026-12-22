@@ -35,7 +35,7 @@ public static class EntitySetup
         AssetDatabase.SaveAssets();
     }
 
-    // Le Fou (V0.4.3) : marche cartoon ("Funky Walk"), course, danse et cri d'alerte ; de la taille de La Dame.
+    // Le Fou (V0.4.3) : marche cartoon ("Funky Walk"), course, danse et cri d'alerte ; de la taille de La Reine.
     // V0.7.28 (19, Note 01) : nouveau modèle Meshy (Fou_Nouveau.fbx : masque-soleil, long manteau, mains pâles, pieds en métal)
     // avec les mêmes animations, extraites en .anim de l'ancien modèle (Fou_Rigged.fbx, supprimé) avec son avatar : un autre
     // squelette les déformerait. La danse est aussi celle des joueurs (CharacterSetup).
@@ -46,7 +46,7 @@ public static class EntitySetup
         AssetDatabase.SaveAssets();
     }
 
-    // Le Roi (V0.4.4) : marche lente (le bras qui lance la chaîne est orienté par le code) ; de la taille de La Dame.
+    // Le Roi (V0.4.4) : marche lente (le bras qui lance la chaîne est orienté par le code) ; de la taille de La Reine.
     // V0.7.28 (19, Note 01) : nouveau modèle Meshy (Roi_Nouveau.fbx : squelette de métal, couronne, drap noir en lambeaux),
     // sans épée (Resources/Art/EpeeRoi, générée à part) ; mêmes animations (extraites en .anim de l'ancien modèle Roi_Rigged.fbx, supprimé).
     [MenuItem("FunGame/Installer Le Roi")]
@@ -65,7 +65,7 @@ public static class EntitySetup
         AssetDatabase.SaveAssets();
     }
 
-    // Le Cavalier (V0.4.7) : marche, course et frappe à la masse ; de la taille de La Dame (agrandi de 25 % en jeu).
+    // Le Cavalier (V0.4.7) : marche, course et frappe à la masse ; de la taille de La Reine (agrandi de 25 % en jeu).
     [MenuItem("FunGame/Installer Le Cavalier")]
     public static void SetupCavalier()
     {
@@ -75,7 +75,7 @@ public static class EntitySetup
         AssetDatabase.SaveAssets();
     }
 
-    // La Tête de Cloche (V0.6) : marche, course et coup de marteau (mise à mort) ; de la taille de La Dame. Son marteau
+    // La Tête de Cloche (V0.6) : marche, course et coup de marteau (mise à mort) ; de la taille de La Reine. Son marteau
     // (Resources/Art/MarteauTete) est importé avec les autres modèles.
     [MenuItem("FunGame/Installer La Tête de Cloche")]
     public static void SetupTeteDeCloche()
@@ -85,7 +85,7 @@ public static class EntitySetup
         AssetDatabase.SaveAssets();
     }
 
-    // V0.8.3 (8.20) : Baba Yaga (Meshy) : marche, course, bond (mise à mort) et respiration (état curieux) ; de la taille de La Dame.
+    // V0.8.3 (8.20) : Baba Yaga (Meshy) : marche, course, bond (mise à mort) et respiration (état curieux) ; de la taille de La Reine.
     [MenuItem("FunGame/Installer Baba Yaga")]
     public static void SetupBabaYaga()
     {

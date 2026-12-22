@@ -135,11 +135,11 @@ public static partial class WorldBuilder
     // collision en rampe (comme les autres escaliers du jeu : les entités l'empruntent).
     const float KitStepRise = 0.25f, KitStepRun = 0.3f;
 
-    static float StairRun(float rise) => Mathf.CeilToInt(rise / KitStepRise) * KitStepRun;
+    static float StairRun(float rise) => CeilSteps(rise / KitStepRise) * KitStepRun;
 
     static void KitStairs(Kit kit, Vector3 foot, Vector3 dir, float width, float y0, float y1, bool solid = true)
     {
-        int steps = Mathf.Max(1, Mathf.CeilToInt((y1 - y0) / KitStepRise));
+        int steps = Mathf.Max(1, CeilSteps((y1 - y0) / KitStepRise));
         float rise = (y1 - y0) / steps;
         bool alongX = Mathf.Abs(dir.x) > 0.5f;
         for (int k = 1; k <= steps; k++)
@@ -163,7 +163,7 @@ public static partial class WorldBuilder
 
     // Angle de la dernière marche (celui que KitSpiral retourne), sans rien construire.
     static float SpiralEnd(float rIn, float rOut, float y0, float y1, float start) =>
-        start + Mathf.Max(1, Mathf.CeilToInt((y1 - y0) / SpiralRise)) * SpiralStepAngle(rIn, rOut);
+        start + Mathf.Max(1, CeilSteps((y1 - y0) / SpiralRise)) * SpiralStepAngle(rIn, rOut);
 
     static float SpiralStepAngle(float rIn, float rOut) => SpiralTread / ((rIn + rOut) * 0.5f) * Mathf.Rad2Deg;
 
@@ -172,7 +172,7 @@ public static partial class WorldBuilder
     {
         float rMid = (rIn + rOut) * 0.5f;
         float stepAngle = SpiralTread / rMid * Mathf.Rad2Deg;
-        int steps = Mathf.Max(1, Mathf.CeilToInt((y1 - y0) / SpiralRise));
+        int steps = Mathf.Max(1, CeilSteps((y1 - y0) / SpiralRise));
         float rise = (y1 - y0) / steps;
         float angle = start;
         // V0.7.15 (Note 03) : chaque marche fait 'rOut - rIn' (3 m) du centre vers le mur, et assez de profondeur pour couvrir l'écart

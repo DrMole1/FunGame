@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Le Cavalier (entité ID 9, type Cauchemar, V0.4.7) : grande entité bipède et mince à tête de cheval, des sabots à la place
-// des pieds, armée d'une masse d'armes ; aussi grande que La Dame, elle suit la grille de navigation.
+// des pieds, armée d'une masse d'armes ; aussi grande que La Reine, elle suit la grille de navigation.
 // "En recherche", il rôde d'un pas modérément rapide (moins vite que la course) ; ses bruits de galop s'entendent à 30 m
 // dès qu'il se déplace. Il s'arrête parfois pour frapper le sol de sa masse (1,5 s), puis repart (20 % : en arrière).
 // Il repère un joueur à 20 m devant lui, ou à 6 m même dans son dos : cri d'alerte, et il passe "en chasse" (un seul joueur

@@ -20,6 +20,16 @@ public static partial class WorldBuilder
     // Un cylindre touche-t-il une pièce géante déjà posée ?
     static bool NearGiant(Vector3 p, float radius, float low, float high)
     {
+        if (Known(100011, out bool said))
+            return said;
+        learning++;
+        said = NearGiantHere(p, radius, low, high);
+        learning--;
+        return Say(said, 100011);
+    }
+
+    static bool NearGiantHere(Vector3 p, float radius, float low, float high)
+    {
         foreach (var g in giantPieces)
             if (low < g.high && high > g.low && Flat(p - g.pos) < radius + g.radius) return true;
         return false;
@@ -40,7 +50,7 @@ public static partial class WorldBuilder
             if (!ChessSpot(m, cr.room, p, scale, hanging, out Vector3 at)) continue;
             float low = hanging ? at.y - height : at.y, high = low + height, reach = radius + GiantGap;
             Vector3 middle = new Vector3(at.x, (low + high) * 0.5f, at.z);
-            if (Physics.CheckBox(middle, new Vector3(reach, height * 0.5f - 0.05f, reach), Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide)) continue;
+            if (Say(Physics.CheckBox(middle, new Vector3(reach, height * 0.5f - 0.05f, reach), Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))) continue;
             // Sol (ou plafond) sous toute la base.
             bool seated = true;
             for (int k = 0; k < 8 && seated; k++)
@@ -49,8 +59,8 @@ public static partial class WorldBuilder
                 Vector3 away = hanging ? Vector3.down : Vector3.up;
                 seated = Physics.Raycast(edge + away * 0.3f, -away, out var hit, 0.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && Mathf.Abs(hit.point.y - at.y) < 0.03f;
             }
-            if (!seated || NearCable(at, reach, low, high)) continue;
-            if (heldEyes != null && heldEyes.Exists(e => (e.pos - new Vector3(at.x, Mathf.Clamp(e.pos.y, low, high), at.z)).magnitude < reach + e.size * EyeReach)) continue;
+            if (!Say(seated) || NearCable(at, reach, low, high)) continue;
+            if (Say(heldEyes != null && heldEyes.Exists(e => (e.pos - new Vector3(at.x, Mathf.Clamp(e.pos.y, low, high), at.z)).magnitude < reach + e.size * EyeReach))) continue;
             // Décor sans collision. (Les grands maillages d'une salle entière, rambardes ou poutres, ont des collisions.)
             decor ??= props.GetComponentsInChildren<Renderer>();
             var box = new Bounds(middle, new Vector3(reach * 2f, height - 0.1f, reach * 2f));
@@ -60,7 +70,7 @@ public static partial class WorldBuilder
                 Bounds b = r.bounds;
                 if (Mathf.Max(b.size.x, b.size.z) < 8f && b.Intersects(box)) { clear = false; break; }
             }
-            if (!clear) continue;
+            if (!Say(clear)) continue;
             var piece = AddChessPiece(props, model, at, rnd, scale, hanging, white);
             if (piece == null) return false;
             piece.GetComponent<CapsuleCollider>().radius = ChessRadius;

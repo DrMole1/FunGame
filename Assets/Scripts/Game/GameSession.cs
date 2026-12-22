@@ -3,7 +3,7 @@ using System.Text;
 using UnityEngine;
 
 // Boucle de jeu : Hubs, manches, quota, gamelle, objets, Terminal, Chenils, logs, morts et réanimations,
-// sérénité et Couvre Feu, entités (La Dame, La Tour, Le Pion, La Cloche, L'Araignée...), portes,
+// sérénité et Couvre Feu, entités (La Reine, La Tour, Le Pion, La Cloche, L'Araignée...), portes,
 // Post-It, Balises et Téléporteurs (V0.7.11 : plus de Boussole ni de Station Curative). Zones, glyphes et Sanction : GameSession.Zones.cs.
 // L'hôte fait autorité sur l'état de la partie ; chaque client gère les PV, la sérénité et l'inventaire de son personnage.
 // Messages (en plus de ceux de NetworkGame) :
@@ -25,7 +25,7 @@ using UnityEngine;
 //   OB|glyphe|case -> OU|case (-2 = refusé)                     Clé utilisée sur un boîtier de verre (case -1 : godmod, sans Clé)
 //   HB|hub                                                      Bouton Rouge d'un Hub 2+ : ouvrir sa porte vers la zone suivante
 //   EN|t|id,type,x,y,z,lacet,état,cible,événements,données;...  hôte -> tous : entités, t = heure d'envoi (canal rapide)
-//   LK|id|1/0                                                   le joueur chassé regarde (ou non) La Dame
+//   LK|id|1/0                                                   le joueur chassé regarde (ou non) La Reine
 //   EH|dégâts|x|z|recul|type                                    hôte -> joueur : une entité vous frappe depuis (x, z)
 //   TA                                                          hôte -> joueur : La Tour vous a repéré (alerte)
 //   PS|entité -> PT|entité|objet                                le Pion vole un objet ramassable (0 : rien à voler)
@@ -36,7 +36,7 @@ using UnityEngine;
 //                                                               Téléporteur, Canon, objets uniques)
 //   JO / JS|objet / JE                                          joueur -> hôte : ouvrir Rasput / lui vendre un objet / cliquer les mains vides
 //   JX|état|sourire|frappé|victimes / JK / JN|raison                    hôte -> tous : état de Rasput ; -> joueur : coup mortel / refus
-//   DF|durée                                                    hôte -> joueur : La Dame vous attaque, immobilisé
+//   DF|durée                                                    hôte -> joueur : La Reine vous attaque, immobilisé
 //   SK|hub -> SX|hub                                            Bouton Skip (confettis à côté du bouton)
 //   BK|pitch -> BA|id|pitch                                     aboiement d'un joueur
 //   GE|geste -> GS|id|geste                                     geste d'un joueur (ramasser, poser, utiliser, manger)
@@ -422,6 +422,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         GameAudio.CancelDeathSequence();
         ClearEntities();
         DestroyZones();
+        waitingSpotChecks.Clear();
+        waitingChoices.Clear();
         builtSeed = itemsRound = -1;
         ClearItems();
         ClearMounds();
@@ -530,6 +532,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             openedSupers.Clear();
             superHolders.Clear();
             superDigEnds.Clear();
+            // (L'hôte vide sa liste lui-même.)
+            if (!net.IsHost) picked.Clear();
         }
         itemsRound = round;
         itemsBoost = valueBoost;
@@ -784,7 +788,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         // Pendant le Couvre Feu, seulement dans un Hub : +10 par seconde ; sinon, +2 par seconde partout.
         float serenityRate = CurfewActive ? (inHub ? GameRules.CurfewRegenPerSecond : 0f)
                            : GameRules.CalmSerenityRegenPerSecond;
-        if (!status.Dead && status.Serenity < GameRules.MaxSerenity && serenityRate > 0f)
+        // Proie d'un Cauchemar : aucune régénération, nulle part.
+        if (!status.Dead && status.Serenity < GameRules.MaxSerenity && serenityRate > 0f && !IsPrey)
         {
             serenityRegenAcc += serenityRate * Time.deltaTime;
             int add = Mathf.FloorToInt(serenityRegenAcc);
@@ -815,6 +820,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         UpdateRoi();
         UpdateCurfewDrain();
         UpdateDarkTowerDrain();
+        UpdatePreyDrain();
         UpdateDespair();
         UpdateGlyphOrders();
         AdvanceZoneBuild();
@@ -1036,9 +1042,36 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         status.SetSerenity(status.Serenity - loss);
     }
 
+    // Le personnage local est la proie d'un Cauchemar. Calculé chez chaque joueur d'après l'état déjà reçu des entités (aucun
+    // message réseau en plus). Une entité cachée ou en veille ne compte pas : son dernier état connu n'est plus à jour.
+    bool IsPrey
+    {
+        get
+        {
+            if (phase != Phase.Running || InTutorial || status.Dead || Teleporting || CannonFlying || InCannon || Sliding || InKennel || Godmode) return false;
+            foreach (var e in entities.Values)
+                if (e != null && e.isActiveAndEnabled && e.Hunts(net.MyId) && !InStandby(e)) return true;
+            return false;
+        }
+    }
+
+    float preyDrain;
+
+    void UpdatePreyDrain()
+    {
+        if (!IsPrey) { preyDrain = 0f; return; }
+        preyDrain += Time.deltaTime;
+        int loss = Mathf.FloorToInt(preyDrain / GameRules.PreySerenityInterval);
+        if (loss <= 0) return;
+        preyDrain -= loss * GameRules.PreySerenityInterval;
+        status.SetSerenity(status.Serenity - loss);
+    }
+
     // Note 02 du chapitre 3.4 (V0.4.10) : à 0 de sérénité, le personnage ne meurt plus d'un coup ; il perd 15 PV par
     // seconde, d'un bloc (non lissé), avec l'animation de dégâts, jusqu'à ce qu'il regagne de la sérénité.
     float despairTimer;
+    // Cause de mort à 0 de sérénité (message DE), avec sa propre phrase dans le journal.
+    const string DespairCause = "désespoir";
 
     void UpdateDespair()
     {
@@ -1050,7 +1083,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         despairTimer += Time.deltaTime;
         if (despairTimer < 1f) return;
         despairTimer -= 1f;
-        DamageLocal(GameRules.DespairDamagePerSecond, "le Couvre Feu", null, false, true);
+        DamageLocal(GameRules.DespairDamagePerSecond, DespairCause, null, false, true);
     }
 
     // Un joueur mort voit la caméra d'un autre joueur (clic pour changer).
@@ -1809,7 +1842,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         switch (id)
         {
             case 1: return Loc.T("Les Lasers ne peuvent plus apparaître une fois le terrain généré.");
-            case 2: return SpawnAt<Dame>(zone, rnd, GameRules.EntitySpawnClearance) != null ? Loc.F("La Dame rôde désormais dans la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
+            case 2: return SpawnAt<Reine>(zone, rnd, GameRules.EntitySpawnClearance) != null ? Loc.F("La Reine rôde désormais dans la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
             case 3: return SpawnAt<Tour>(zone, rnd, GameRules.EntitySpawnClearance) != null ? Loc.F("La Tour arpente désormais la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
             case 4: return SpawnPions(zone, rnd) > 0 ? Loc.F("Des Pions s'installent dans la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
             case 5: return SpawnAt<Cloche>(zone, rnd, GameRules.EntitySpawnClearance) != null ? Loc.F("La Cloche attend dans la Zone {0}...", z) : Loc.T("Impossible pour le moment.");
@@ -1887,7 +1920,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         lockedNightmares.Clear();
     }
 
-    // Entités de type Cauchemar (La Dame, La Tour, Le Fou, Le Roi, Le Cavalier) : l'une d'elles, au hasard. 'index' : rang du
+    // Entités de type Cauchemar (La Reine, La Tour, Le Fou, Le Roi, Le Cavalier) : l'une d'elles, au hasard. 'index' : rang du
     // Cauchemar dans la zone pour cette manche (le premier peut être le plus meurtrier de la manche précédente).
     // V0.7.11 (11.3, 11.4) : au Château et dans les Blockhaus, une entité Cauchemar de chaque côté du rempart extérieur ou du ravin.
     int spawnSide = -1;
@@ -1913,7 +1946,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         }
         switch (rnd.Next(5))
         {
-            case 0: SpawnAt<Dame>(zone, rnd, GameRules.EntitySpawnClearance); break;
+            case 0: SpawnAt<Reine>(zone, rnd, GameRules.EntitySpawnClearance); break;
             case 1: SpawnAt<Tour>(zone, rnd, GameRules.EntitySpawnClearance); break;
             case 2: SpawnAt<Fou>(zone, rnd, GameRules.EntitySpawnClearance); break;
             case 3: SpawnAt<Cavalier>(zone, rnd, GameRules.EntitySpawnClearance); break;
@@ -2029,7 +2062,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             case EntityKind.Reveil: return Entity.Create<Reveil>(entitiesRoot, id, pos, yaw, nav);
             case EntityKind.TeteDeCloche: return WatchTete(Entity.Create<TeteDeCloche>(entitiesRoot, id, pos, yaw, nav));
             case EntityKind.BabaYaga: return Entity.Create<BabaYaga>(entitiesRoot, id, pos, yaw, nav);
-            default: return Entity.Create<Dame>(entitiesRoot, id, pos, yaw, nav);
+            default: return Entity.Create<Reine>(entitiesRoot, id, pos, yaw, nav);
         }
     }
 
@@ -2050,7 +2083,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             case EntityKind.Reveil: return "Le Réveil";
             case EntityKind.TeteDeCloche: return "La Tête de Cloche";
             case EntityKind.BabaYaga: return "Baba Yaga";
-            default: return "La Dame";
+            default: return "La Reine";
         }
     }
 
@@ -2135,12 +2168,14 @@ public partial class GameSession : MonoBehaviour, IEntityHost
 
     public void Alert(Entity entity, string targetId) => net.ToPeer(targetId, "TA");
 
-    // V0.9.2 : Pion Nerveux qui va tirer : le regard du joueur visé est tiré vers lui (message NV : entité, durée).
-    public void LockLook(Entity entity, string targetId, float seconds) =>
-        net.ToPeer(targetId, "NV|" + entity.Id + "|" + NetworkGame.F(seconds));
+    // V0.9.2 : Pion Nerveux qui va tirer : le regard du joueur visé est tiré vers lui (message NV : entité, durée, 1 si
+    // la caméra est rendue dès qu'elle pointe vers l'entité : arme sortie, pour tous les joueurs proches).
+    public void LockLook(Entity entity, string targetId, float seconds, bool untilAimed = false) =>
+        net.ToPeer(targetId, "NV|" + entity.Id + "|" + NetworkGame.F(seconds) + "|" + (untilAimed ? 1 : 0));
 
     int lockLookEntity = -1;
-    float lockLookUntil;
+    float lockLookSince, lockLookUntil;
+    bool lockLookUntilAimed;
 
     // Point regardé de force (les yeux de l'entité), tant que dure le verrou ; null sinon.
     Vector3? LockedLook()
@@ -2150,7 +2185,18 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             lockLookEntity = -1;
             return null;
         }
-        return e.transform.TransformPoint(e.EyesLocal);
+        Vector3 eyes = e.transform.TransformPoint(e.EyesLocal);
+        Camera cam = Camera.main;
+        if (lockLookUntilAimed && cam != null && Time.time - lockLookSince >= GameRules.NerveuxGlanceMin)
+        {
+            Vector3 to = eyes - cam.transform.position, fwd = cam.transform.forward;
+            if (Vector2.Angle(new Vector2(fwd.x, fwd.z), new Vector2(to.x, to.z)) < AttentionDoneAngle)
+            {
+                lockLookEntity = -1;
+                return null;
+            }
+        }
+        return eyes;
     }
 
     // RC|roi|1|appuis : chaîne accrochée (appuis sur Espace pour la rompre : 3, puis 2 dans la même agression, V0.6.12).
@@ -2208,9 +2254,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         net.ToHost("DR|" + (int)type + "|" + NetworkGame.F(pos.x) + "|" + NetworkGame.F(pos.y) + "|" + NetworkGame.F(pos.z));
     }
 
-    // ---------- La Dame regardée, La Cloche qui obnubile ----------
+    // ---------- La Reine regardée, La Cloche qui obnubile ----------
 
-    // Le joueur chassé signale à l'hôte s'il regarde La Dame (elle accélère alors) ou Le Cavalier (il se fige alors) ;
+    // Le joueur chassé signale à l'hôte s'il regarde La Reine (elle accélère alors) ou Le Cavalier (il se fige alors) ;
     // chacun signale si sa caméra voit Le Fou.
     void UpdateWatching()
     {
@@ -2218,9 +2264,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         foreach (var e in entities.Values)
         {
             bool looking = false;
-            if (e is Dame d)
+            if (e is Reine d)
             {
-                bool chased = d.Current != Dame.State.Wander && d.TargetId == net.MyId && !status.Dead;
+                bool chased = d.Current != Reine.State.Wander && d.TargetId == net.MyId && !status.Dead;
                 if (chased && cam != null)
                 {
                     Vector3 chest = d.transform.position + Vector3.up * d.ChestHeight;
@@ -2399,6 +2445,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         // V0.9.2 : le Pion Nerveux qui va tirer passe avant tout le reste (le grain d'obnubilation n'en dépend pas).
         Vector3? locked = LockedLook();
         if (locked.HasValue) OrbitCamera.ForcedLook = locked;
+        OrbitCamera.GlanceZoom = locked.HasValue && lockLookUntilAimed;
     }
 
     // ================= Attirer l'attention (note 13 du chapitre 3, V0.6.13) =================
@@ -2880,7 +2927,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         string result = TeleportTo(target);
         if (result != null)
         {
-            // Pendant 5 secondes : ni dégâts, ni immobilisation (y compris par La Dame).
+            // Pendant 5 secondes : ni dégâts, ni immobilisation (y compris par La Reine).
             invincibleUntil = Time.time + GameRules.TeleportInvincibility;
             player.ReleaseImmobilize();
         }
@@ -3452,12 +3499,18 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             case "IL" when !host && f.Length >= 3:
                 if (NetworkGame.I(f[1]) != round) break;
                 foreach (string s in f[2].Split(','))
-                    if (s.Length > 0) RemoveItem(NetworkGame.I(s));
+                    if (s.Length > 0)
+                    {
+                        // Gardé : ses zones pas encore générées ne doivent pas reposer un objet déjà ramassé.
+                        picked.Add(NetworkGame.I(s));
+                        RemoveItem(NetworkGame.I(s));
+                    }
                 break;
             case "IR" when f.Length >= 3:
                 if (NetworkGame.I(f[1]) != round) break;
                 if (items.TryGetValue(NetworkGame.I(f[2]), out var taken) && taken != null)
                     GameAudio.Play3D(Items.IsDuck(taken.Type) ? "duck" : "pop", taken.transform.position, 0.9f, 15f, 0.1f);
+                picked.Add(NetworkGame.I(f[2]));
                 RemoveItem(NetworkGame.I(f[2]));
                 break;
             case "PK" when host && f.Length >= 2:
@@ -3594,6 +3647,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 net.ToAll(StatsMsg());
                 // V0.7.25 (EE5) : tué par le téléphone piégé.
                 if (f[1] == TrappedPhoneCause) Log("Le joueur {0} est décédé de mort naturelle provoquée.", NameOf(from));
+                else if (f[1] == DespairCause) Log("Le joueur {0} est mort de désespoir.", NameOf(from));
                 else Log("Le sujet {0} est mort par {1}.", NameOf(from), Loc.Tr(f[1]));
                 break;
             case "DK" when f.Length >= 4:
@@ -3938,8 +3992,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 ReceiveEntities(NetworkGame.D(f[1]), f[2]);
                 break;
             case "LK" when host && f.Length >= 3:
-                if (entities.TryGetValue(NetworkGame.I(f[1]), out var watched) && watched is Dame watchedDame && watched.TargetId == from)
-                    watchedDame.Watched = f[2] == "1";
+                if (entities.TryGetValue(NetworkGame.I(f[1]), out var watched) && watched is Reine watchedReine && watched.TargetId == from)
+                    watchedReine.Watched = f[2] == "1";
                 else if (watched is Fou watchedFou) watchedFou.SetLooking(from, f[2] == "1");
                 else if (watched is Cavalier watchedCav && watched.TargetId == from) watchedCav.Watched = f[2] == "1";
                 else if (watched is Pion watchedPion) watchedPion.SetLooking(from, f[2] == "1");
@@ -3976,8 +4030,13 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             case "NV" when f.Length >= 3:
                 if (!status.Dead && !Invincible && !Teleporting)
                 {
+                    bool untilAimed = f.Length >= 4 && f[3] == "1";
+                    // Déjà visé, juste avant un tir : un autre Pion qui sort son arme ne détourne pas son regard.
+                    if (untilAimed && lockLookEntity >= 0 && !lockLookUntilAimed && Time.time < lockLookUntil) break;
                     lockLookEntity = NetworkGame.I(f[1]);
+                    lockLookSince = Time.time;
                     lockLookUntil = Time.time + NetworkGame.P(f[2]);
+                    lockLookUntilAimed = untilAimed;
                 }
                 break;
             case "DF" when f.Length >= 2:

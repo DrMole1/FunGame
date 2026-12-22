@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // La Tour (entité ID 3, type Cauchemar) : grande entité bipède armée d'une masse barbelée (V0.7.28, avant : une épée), à tête de tour médiévale, de la taille
-// de La Dame. Elle arpente le terrain lentement (pas lourds de pierre audibles à 30 m) ; toutes les 7 à 15 secondes (V0.4.3),
+// de La Reine. Elle arpente le terrain lentement (pas lourds de pierre audibles à 30 m) ; toutes les 7 à 15 secondes (V0.4.3),
 // elle s'arrête 2 secondes pour regarder autour d'elle en respirant fort, puis continue (70 %) ou fait demi-tour (30 %).
 // Elle voit à 50 m devant elle (les murs bloquent la vue). Un joueur repéré à plus de 20 m (distance d'attaque) voit la
 // Tour courir vers lui (V0.4.6) ; à 20 m, il entend une alerte, sa position est mémorisée (localisation tampon) et la Tour

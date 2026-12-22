@@ -182,7 +182,7 @@ public static partial class WorldBuilder
                 Vector3 cp = dp - dd * (dh + Rand(rnd, 0.2f, 0.7f)) + side * Rand(rnd, -dh * 1.3f, dh * 1.3f);
                 Vector3 rel = cp - floor;
                 float ang = Mathf.Atan2(rel.x, rel.z) * Mathf.Rad2Deg;
-                if (InSector(ang, round.arrivalFrom - 8f, round.arrivalTo + 8f) || Flat(rel) > wallIn - 0.25f || !CandleRoom(cp)) continue;
+                if (Say(InSector(ang, round.arrivalFrom - 8f, round.arrivalTo + 8f) || Flat(rel) > wallIn - 0.25f) || !CandleRoom(cp)) continue;
                 if (PlaceCandle(holder, cp, rnd) != null) put++;
             }
         }

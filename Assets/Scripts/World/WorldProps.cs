@@ -294,6 +294,9 @@ public class FlickerLight : MonoBehaviour
     // V0.7.22 : lampe gardée pour son ampoule (néon, flamme) mais sans lumière : elle aurait fait dépasser à un mur ou un sol le nombre de
     // lampes calculées au pixel (WorldBuilder.ThinLights), d'où une coupure nette de l'éclairage d'un bloc à l'autre.
     bool lightless;
+    public bool Lightless => lightless;
+    public float BaseIntensity => baseIntensity;
+    public bool Lights(Light l) => l != null && l == lightSource;
 
     public void MakeLightless()
     {

@@ -25,6 +25,9 @@ public static class GameRules
     // Non précisé dans le GDD (validé en V0.4.10) : hors Couvre Feu, la sérénité remonte de 2 points par seconde
     // partout (Hub compris), pour qu'un personnage tombé à 0 ne perde pas ses PV indéfiniment.
     public const float CalmSerenityRegenPerSecond = 2f;
+    // Proie d'un Cauchemar : -1 de sérénité toutes les 0,5 s (une seule fois, même poursuivie par plusieurs), et plus aucune
+    // régénération tant que dure la chasse. S'ajoute à la perte du Couvre Feu.
+    public const float PreySerenityInterval = 0.5f;
     public const float RoundDuration = 15f * 60f;
     public const int InventorySize = 5;
     // V0.7.31 (O20) : une Sacoche donne une 6e case au joueur qui la prend.
@@ -167,7 +170,7 @@ public static class GameRules
     // Note 07 du chapitre 14 (V0.6) : chaque fois qu'un joueur est obnubilé par un son de cloche, il perd 20 de sérénité.
     public const int BellObsessionSerenity = 20;
 
-    // La Dame, La Tour et Le Roi sont 25 % plus grands que la taille de leur modèle (3,33 m) ; le labyrinthe garde au moins
+    // La Reine, La Tour et Le Roi sont 25 % plus grands que la taille de leur modèle (3,33 m) ; le labyrinthe garde au moins
     // 3,6 m sous plafond partout où ils passent (couloirs 4 m, porte de la Zone 2 3,6 m).
     public const float BigEntityScale = 1.25f;
 
@@ -179,18 +182,18 @@ public static class GameRules
     // GDD 12 (V0.4.10) : le son de mort (Perso_Mort) se joue 1 s après la chute à 0 PV.
     public const float DeathSoundDelay = 1f;
 
-    // ---------- La Dame (entité ID 2) ----------
+    // ---------- La Reine (entité ID 2) ----------
 
-    public const int DameDamage = 100;
-    public const float DameChaseMultiplier = 1.05f;
-    public const float DameWatchedMultiplier = 2.2f;
-    public const float DameChaseMin = 12f, DameChaseMax = 15f;    // V0.4.6 (avant : 20 à 30 s)
-    public const float DameSightRange = 20f;
+    public const int ReineDamage = 100;
+    public const float ReineChaseMultiplier = 1.05f;
+    public const float ReineWatchedMultiplier = 2.2f;
+    public const float ReineChaseMin = 12f, ReineChaseMax = 15f;    // V0.4.6 (avant : 20 à 30 s)
+    public const float ReineSightRange = 20f;
     // V0.4.6 : cri (Dame_Cri) quand elle repère un joueur, audible à 40 m ; ses pas résonnent en écho jusqu'à 30 m.
-    public const float DameScreamRange = 40f;
-    public const float DameStepRange = 30f;
+    public const float ReineScreamRange = 40f;
+    public const float ReineStepRange = 30f;
     // V0.4.7 : "en recherche", elle pousse parfois un cri de souffrance (geste de 1,5 s, sans s'arrêter), 12 s d'écart au moins.
-    public const float DameWailMin = 12f, DameWailMax = 25f, DameWailDuration = 1.5f;
+    public const float ReineWailMin = 12f, ReineWailMax = 25f, ReineWailDuration = 1.5f;
 
     // ---------- La Tour (entité ID 3, Cauchemar) ----------
 
@@ -316,6 +319,13 @@ public static class GameRules
     public const float NerveuxKnockback = 7f, NerveuxHolsterDelay = 0.8f;
     // V0.9.2 : 0,4 s avant le tir, le joueur visé est immobilisé et sa caméra, qu'il ne contrôle plus, se tourne vite vers le Pion.
     public const float NerveuxLockTime = 0.4f;
+    // V0.9.2 : quand il sort son arme, la caméra de chaque joueur à moins de 8 m se tourne vite vers lui, sans contrôle possible,
+    // puis est rendue dès qu'elle pointe vers lui (0,35 s au moins, le temps que l'inclinaison suive ; 1 s au plus).
+    public const float NerveuxGlanceRange = 8f, NerveuxGlanceMin = 0.35f, NerveuxGlanceMax = 1f;
+    // Léger zoom pendant ce regard forcé (part du champ de vision), atteint en 0,25 s et quitté en 0,6 s.
+    public const float NerveuxGlanceFov = 0.8f, NerveuxGlanceZoomIn = 0.25f, NerveuxGlanceZoomOut = 0.6f;
+    // V0.9.2 : en état curieux, il se déplace dès qu'un mur lui cache le joueur, jusqu'à l'avoir en vue pendant 0,25 s de suite.
+    public const float NerveuxSightHold = 0.25f;
 
     // ---------- La Cloche (entité ID 5, Normal) ----------
 

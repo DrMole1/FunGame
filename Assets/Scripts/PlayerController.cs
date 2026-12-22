@@ -26,12 +26,12 @@ public class PlayerController : MonoBehaviour
     bool jumpRequested, grounded;
     Vector3 groundNormal = Vector3.up;
     float airborneLock;
-    // Recul (coup de La Dame) : vitesse horizontale imposée qui s'amortit.
+    // Recul (coup de La Reine) : vitesse horizontale imposée qui s'amortit.
     Vector3 knockVelocity;
     float knockTimer;
     const float KnockDuration = 0.6f;
 
-    // Immobilisé (attaque de La Dame) jusqu'à cet instant : plus de déplacement ni de saut.
+    // Immobilisé (attaque de La Reine) jusqu'à cet instant : plus de déplacement ni de saut.
     float lockedUntil;
     public void Immobilize(float seconds) => lockedUntil = Mathf.Max(lockedUntil, Time.time + seconds);
     public void ReleaseImmobilize() => lockedUntil = 0f;

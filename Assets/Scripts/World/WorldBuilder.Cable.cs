@@ -96,6 +96,16 @@ public static partial class WorldBuilder
     // Décor de rayon 'radius' (à plat), de la hauteur 'low' à 'high', trop près d'un câble ?
     static bool NearCable(Vector3 p, float radius, float low, float high)
     {
+        if (Known(100003, out bool said))
+            return said;
+        learning++;
+        said = NearCableHere(p, radius, low, high);
+        learning--;
+        return Say(said, 100003);
+    }
+
+    static bool NearCableHere(Vector3 p, float radius, float low, float high)
+    {
         float reach = radius + CableRadius + CableDecorGap;
         foreach (var (a, b) in cableSpans)
         {

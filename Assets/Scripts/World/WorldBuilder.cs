@@ -234,6 +234,8 @@ public static partial class WorldBuilder
     {
         public ZoneRefs Refs;
         public IEnumerator Steps;
+        // Choix de cette génération : notés (hôte) ou repris de l'hôte (WorldBuilder.Decisions).
+        public Decisions Decisions;
         // Décor posé : il ne reste que l'éclairage et la fusion du décor, une à deux secondes derrière l'écran de chargement.
         public bool Finishing;
     }
@@ -1207,7 +1209,7 @@ public static partial class WorldBuilder
         for (int i = 0; i < n; i++)
             for (int j = 0; j < n; j++)
                 if (Usable(i, j)) free++;
-        int target = coverage ? Mathf.RoundToInt(free * style.roomCoverage) : int.MaxValue, covered = 0;
+        int target = coverage ? RoundSteps(free * style.roomCoverage) : int.MaxValue, covered = 0;
         int attempts = coverage ? 12000 : 700;
         int bigNext = 0;
         // Place d'une salle de w x h cellules en (i0, j0) ; 'mask' : forme imposée (null : rectangle), la ligne 0 au nord.
@@ -1413,7 +1415,7 @@ public static partial class WorldBuilder
             float best = -1f;
             if (r.style == RoomStyle.Chaotic)
                 foreach (float c in style.chaoticCeilings) if (c <= tall && c > best) best = c;
-            return best > 0f ? best : Mathf.Round(Rand(rnd, Mathf.Max(r.floor + 12f, 16f), tall));
+            return best > 0f ? best : RoundSteps(Rand(rnd, Mathf.Max(r.floor + 12f, 16f), tall));
         }
         float Raised(Room r)
         {
@@ -1423,7 +1425,7 @@ public static partial class WorldBuilder
                 foreach (float c in style.chaoticCeilings) if (c > tall) options.Add(c);
                 if (options.Count > 0) return options[rnd.Next(options.Count)];
             }
-            return Mathf.Min(style.maxHeight, Mathf.Round(Rand(rnd, tall + 1f, style.maxHeight)));
+            return Mathf.Min(style.maxHeight, RoundSteps(Rand(rnd, tall + 1f, style.maxHeight)));
         }
 
         while (high.Count > want)
@@ -1468,7 +1470,7 @@ public static partial class WorldBuilder
             case 1:
             {
                 RectInt r = RandomSubRect(inner, 0.8f, 1f, rnd);
-                int cw = Mathf.RoundToInt(r.width * Rand(rnd, 0.35f, 0.55f)), chh = Mathf.RoundToInt(r.height * Rand(rnd, 0.35f, 0.55f));
+                int cw = RoundSteps(r.width * Rand(rnd, 0.35f, 0.55f)), chh = RoundSteps(r.height * Rand(rnd, 0.35f, 0.55f));
                 var cut = new RectInt(rnd.Next(2) == 0 ? r.xMin : r.xMax - cw, rnd.Next(2) == 0 ? r.yMin : r.yMax - chh, cw, chh);
                 shapes.Add((CellsOf(r, cut), 1));
                 break;
@@ -1515,8 +1517,8 @@ public static partial class WorldBuilder
     // Sous-rectangle au hasard de 'r' (chaque côté entre 'min' et 'max' fois celui de 'r').
     static RectInt RandomSubRect(RectInt r, float min, float max, System.Random rnd)
     {
-        int w = Mathf.Clamp(Mathf.RoundToInt(r.width * Rand(rnd, min, max)), 1, r.width);
-        int h = Mathf.Clamp(Mathf.RoundToInt(r.height * Rand(rnd, min, max)), 1, r.height);
+        int w = Mathf.Clamp(RoundSteps(r.width * Rand(rnd, min, max)), 1, r.width);
+        int h = Mathf.Clamp(RoundSteps(r.height * Rand(rnd, min, max)), 1, r.height);
         return new RectInt(r.xMin + rnd.Next(r.width - w + 1), r.yMin + rnd.Next(r.height - h + 1), w, h);
     }
 
@@ -1538,7 +1540,7 @@ public static partial class WorldBuilder
         if (available < style.minPitDepth - 0.01f) return false;
         float wanted = Rand(rnd, style.minPitDepth, Mathf.Min(style.maxLayerDepth, available));
         var region = new HashSet<Vector2Int>(cells);
-        for (float depth = Mathf.Round(wanted / DepthStepHeight) * DepthStepHeight; depth >= style.minPitDepth - 0.01f; depth -= 0.5f)
+        for (float depth = RoundSteps(wanted / DepthStepHeight) * DepthStepHeight; depth >= style.minPitDepth - 0.01f; depth -= 0.5f)
         {
             float level = parent - depth;
             foreach (var c in cells) room.levels[c.x, c.y] = level;
@@ -1595,8 +1597,8 @@ public static partial class WorldBuilder
     // de 1 m au pied.
     static bool PlaceStair(Room room, HashSet<Vector2Int> region, float top, float bottom, System.Random rnd)
     {
-        int steps = Mathf.RoundToInt((top - bottom) / DepthStepHeight);
-        int length = Mathf.CeilToInt(steps * StepDepth / Sub);
+        int steps = RoundSteps((top - bottom) / DepthStepHeight);
+        int length = CeilSteps(steps * StepDepth / Sub);
         int width = 3 + rnd.Next(2);
         int w = room.levels.GetLength(0), h = room.levels.GetLength(1);
         var list = new List<Vector2Int>(region);
@@ -1740,10 +1742,11 @@ public static partial class WorldBuilder
         return build.Refs;
     }
 
-    public static ZoneBuild StartZoneBuild(Transform parent, int seed, int zone, ZoneRefs previous)
+    // 'hostChoices' : les choix de l'hôte pour cette zone (null : les siens, notés).
+    public static ZoneBuild StartZoneBuild(Transform parent, int seed, int zone, ZoneRefs previous, string hostChoices = null)
     {
-        var build = new ZoneBuild();
-        build.Steps = BuildZoneSteps(build, parent, seed, zone, previous);
+        var build = new ZoneBuild { Decisions = hostChoices != null ? new Decisions(hostChoices) : new Decisions() };
+        build.Steps = WithDecisions(build, BuildZoneSteps(build, parent, seed, zone, previous));
         return build;
     }
 
@@ -1753,6 +1756,7 @@ public static partial class WorldBuilder
         // V0.7.14 (chapitre 11) : chaque zone est un Échiquier ; certaines contiennent une structure (Château ou Blockhaus), tirée
         // d'abord, sur les parcelles de son gabarit ; l'Échiquier occupe le reste de la zone.
         TerrainKind kind = Terrains.StructureOf(seed, zone);
+        zoneEyes = new List<(Transform, Vector3, Vector3, float)>();
         var rnd = new System.Random(seed * 31 + zone * 7919);
         Maze m = CreateMaze(seed, zone);
         if (previous != null) m.southHeights = previous.maze.northHeights;
@@ -1804,7 +1808,9 @@ public static partial class WorldBuilder
         if (GameRules.ChalkLines)
         {
             var find = FindChalkLines(m, root, previous, chalk);
+            build.Decisions.section = ChalkLog;
             while (find.MoveNext()) yield return null;
+            build.Decisions.section = MainLog;
         }
 
         // V0.7.14 : la structure (après l'Échiquier, dont elle complète les murs).
@@ -1860,11 +1866,16 @@ public static partial class WorldBuilder
         if (block != null) SeparateStoreyLights(root, m, block);
         yield return null;
         // V0.7.22 : aucun mur, sol ou plafond n'est touché par plus de lampes que le rendu n'en calcule au pixel (WorldBuilder.Lighting).
-        var thin = ThinLights(root);
-        while (thin.MoveNext()) yield return null;
+        // Chez un joueur : les mêmes lampes que chez l'hôte, sans refaire le tri.
+        build.Decisions.section = LampLog;
+        bool sameLamps = CopyLamps(root);
+        var thin = sameLamps ? null : ThinLights(root);
+        while (thin != null && thin.MoveNext()) yield return null;
         // V0.8.10 (performances) : 15 % de lampes du décor en moins (WorldBuilder.Lighting).
-        var share = ThinLightShare(root);
-        while (share.MoveNext()) yield return null;
+        var share = sameLamps ? null : ThinLightShare(root);
+        while (share != null && share.MoveNext()) yield return null;
+        if (!sameLamps) NoteLamps(root);
+        build.Decisions.section = MainLog;
         yield return null;
         // V0.7.19 (Note 12) : aucun monticule dans un ravin ni sur un pont, même en partie.
         refs.itemSpots.RemoveAll(p => OverRavineOrBridge(refs, p, MoundWidth * 0.5f + 0.3f));
@@ -1891,13 +1902,24 @@ public static partial class WorldBuilder
         // V0.8.8 (performances, point 5) : petit décor plus dessiné au-delà de 50 m de la caméra.
         WorldStreamer.RegisterFarDecor(root, refs.hubZero != null ? refs.hubZero.root : null);
         // Traits de craie autour des cubes gris et des colonnes (WorldBuilder.ChalkDecor).
-        var around = FindDecorChalk(m, chalk);
-        while (around.MoveNext()) yield return null;
+        // (Au pied d'un cube penché, le nombre de points à vérifier dépend du dernier chiffre : l'hôte donne les traits eux-mêmes.)
+        build.Decisions.section = DecorChalkLog;
+        if (!CopyChalk(chalk.segments))
+        {
+            int lattice = chalk.segments.Count;
+            var around = FindDecorChalk(m, chalk);
+            while (around.MoveNext()) yield return null;
+            NoteChalk(chalk.segments, lattice);
+        }
+        chalkColumns.Clear();
+        build.Decisions.section = TileLog;
         // V0.9.2 (3.7, effet 2) : traits des carreaux du damier, visibles sous 50 de sérénité (WorldBuilder.ChalkTiles).
         var tiles = AddTileScribbles(m, refs, chalk.segments);
         while (tiles.MoveNext()) yield return null;
         var drawn = BuildChalkLines(m, root, previous, chalk.segments);
         while (drawn.MoveNext()) yield return null;
+        build.Decisions.section = EyeLog;
+        ReleaseZoneEyes();
     }
 
     static IEnumerator BuildGeometry(Maze m, Transform root, GameObject colliders, System.Random archRnd)
@@ -2351,7 +2373,7 @@ public static partial class WorldBuilder
                     if (HasWall(m, cell.x, cell.y, d) || m.RoomAt(ni, nj) == room) continue;
                     float below = m.Floor(ni, nj);
                     if (below >= room.floor - 0.01f) continue;
-                    flights.Add(new StairFlight { dir = d, steps = Mathf.RoundToInt((room.floor - below) / StepHeight), from = below });
+                    flights.Add(new StairFlight { dir = d, steps = RoundSteps((room.floor - below) / StepHeight), from = below });
                 }
                 if (flights.Count > 0)
                 {
@@ -2616,7 +2638,7 @@ public static partial class WorldBuilder
                 if (!HasWall(m, c.x, c.y, dir) || m.Void(c.x + DI[dir], c.y + DJ[dir]) && m.voidWallFull) continue;
                 Vector3 center = m.Center(c.x, c.y);
                 Vector3 toWall = new Vector3(DI[dir], 0f, DJ[dir]);
-                if (Flat(center - nrCenter) < 25f || InBlocks(m, center + toWall * 2f, 0.5f) || placed.Exists(q => Flat(q - center) < spacing)) continue;
+                if (Flat(center - nrCenter) < 25f || InBlocks(m, center + toWall * 2f, 0.5f) || Say(placed.Exists(q => Flat(q - center) < spacing))) continue;
                 placed.Add(center);
                 spots.Add((c, toWall));
                 m.keepClear.Add(c);
@@ -2679,6 +2701,11 @@ public static partial class WorldBuilder
     // Plus haut sol du bâti sous ce point (ni plateformes ni décor).
     static float CableFloor(Vector3 p, Transform structure, float fallback)
     {
+        return Say(CableFloorHere(p, structure, fallback));
+    }
+
+    static float CableFloorHere(Vector3 p, Transform structure, float fallback)
+    {
         int n = Physics.RaycastNonAlloc(new Vector3(p.x, CableProbeHeight, p.z), Vector3.down, cableHits, 80f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         float best = float.MinValue;
         for (int k = 0; k < n; k++)
@@ -2694,7 +2721,7 @@ public static partial class WorldBuilder
     {
         if (!m.CellAt(p, out int i, out int j) || !m.cemetery.Contains(new Vector2Int(i, j))) return CableFloor(p, structure, 0f);
         float ground = -CemeteryDepth, run = StairRun(CemeteryDepth);
-        int steps = Mathf.Max(1, Mathf.CeilToInt(CemeteryDepth / KitStepRise));
+        int steps = Mathf.Max(1, CeilSteps(CemeteryDepth / KitStepRise));
         float rise = CemeteryDepth / steps, y = ground;
         Vector3 center = m.Center(i, j);
         for (int d = 0; d < 4; d++)
@@ -2740,7 +2767,7 @@ public static partial class WorldBuilder
         List<Vector3> Arc(float turn)
         {
             var arc = new List<Vector3>();
-            int n = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(turn) * Mathf.Deg2Rad * radius / CableArcStep));
+            int n = Mathf.Max(2, CeilSteps(Mathf.Abs(turn) * Mathf.Deg2Rad * radius / CableArcStep));
             for (int k = 0; k <= n; k++)
                 arc.Add(center + Quaternion.Euler(0f, a0 + turn * k / n, 0f) * Vector3.forward * radius);
             return arc;
@@ -2806,7 +2833,7 @@ public static partial class WorldBuilder
             {
                 if (refs.superSpots.Count >= MaxSuperSpots) break;
                 if (++checks % SpotChecksPerStep == 0) yield return null;
-                if (refs.superSpots.Exists(q => Flat(q - p) < SuperSpacing)) continue;
+                if (Say(refs.superSpots.Exists(q => Flat(q - p) < SuperSpacing))) continue;
                 // V0.8.3 : la Salle du Tableau a ses deux Super Monticules à elle (forcedSupers).
                 if (refs.paintingArea.width > 0f && refs.paintingArea.Contains(new Vector2(p.x, p.z))) continue;
                 // V0.8.6 : les salles Haute Unique aussi (leurs Super Monticules sont sur leurs croix).
@@ -2822,6 +2849,16 @@ public static partial class WorldBuilder
     // elle est le tablier d'un pont suspendu.
     static bool OverRavineOrBridge(ZoneRefs refs, Vector3 p, float radius)
     {
+        if (Known(100015, out bool said))
+            return said;
+        learning++;
+        said = OverRavineOrBridgeHere(refs, p, radius);
+        learning--;
+        return Say(said, 100015);
+    }
+
+    static bool OverRavineOrBridgeHere(ZoneRefs refs, Vector3 p, float radius)
+    {
         for (int k = 0; k <= 8; k++)
         {
             Vector3 q = k == 0 ? p : p + Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward * radius;
@@ -2833,6 +2870,16 @@ public static partial class WorldBuilder
     }
 
     static bool SuperMoundFits(Vector3 p)
+    {
+        if (Known(100016, out bool said))
+            return said;
+        learning++;
+        said = SuperMoundFitsHere(p);
+        learning--;
+        return Say(said, 100016);
+    }
+
+    static bool SuperMoundFitsHere(Vector3 p)
     {
         float reach = SuperMoundReach;
         // Sol : plat, au même niveau, sous toute l'emprise (ni vide, ni marche, ni rampe).
@@ -2851,7 +2898,7 @@ public static partial class WorldBuilder
         // Rien au-dessus (mur, obstacle, décor) jusqu'à 2 m.
         if (Physics.CheckBox(p + Vector3.up * 1.1f, new Vector3(reach, 1f, reach), Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             return false;
-        if (floorEyes != null && floorEyes.Exists(e => Flat(e - p) < reach + 0.8f && Mathf.Abs(e.y - p.y) < 1f)) return false;
+        if (floorEyes != null && Say(floorEyes.Exists(e => Flat(e - p) < reach + 0.8f && Mathf.Abs(e.y - p.y) < 1f))) return false;
         if (NearBulkyDecor(p, SuperMoundWidth * 0.5f)) return false;
         return true;
     }
@@ -3070,7 +3117,8 @@ public static partial class WorldBuilder
         var lasers = new List<(Vector3 a, Vector3 b)>();
 
         // Hauteur du sol (dalle, marche, passerelle ou fond de fosse) sous un point, sans compter le décor.
-        float FloorAt(Vector3 p, float from)
+        float FloorAt(Vector3 p, float from) => Say(FloorAtHere(p, from));
+        float FloorAtHere(Vector3 p, float from)
         {
             float best = float.NegativeInfinity;
             foreach (var hit in Physics.RaycastAll(new Vector3(p.x, from, p.z), Vector3.down, from + 12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
@@ -3220,7 +3268,7 @@ public static partial class WorldBuilder
             float minZ = m.Center(0, room.rect.yMin).z - Cell * 0.5f + 1.2f, maxZ = m.Center(0, room.rect.yMax - 1).z + Cell * 0.5f - 1.2f;
             if (room.floor > 0f)
             {
-                float stairs = Mathf.RoundToInt(room.floor / StepHeight) * StepDepth;
+                float stairs = RoundSteps(room.floor / StepHeight) * StepDepth;
                 minX += stairs; maxX -= stairs; minZ += stairs; maxZ -= stairs;
             }
             Vector3 RandomInside(float y) => new Vector3(Rand(rnd, minX, maxX), y, Rand(rnd, minZ, maxZ));
@@ -3449,6 +3497,16 @@ public static partial class WorldBuilder
 
     static bool NearBulkyDecor(Vector3 spot, float halfWidth)
     {
+        if (Known(100017, out bool said))
+            return said;
+        learning++;
+        said = NearBulkyDecorHere(spot, halfWidth);
+        learning--;
+        return Say(said, 100017);
+    }
+
+    static bool NearBulkyDecorHere(Vector3 spot, float halfWidth)
+    {
         float r = halfWidth + BulkyGap;
         // Cubes gris et colonnes : sur toute la hauteur (un cube suspendu au plafond compte).
         foreach (var c in Physics.OverlapBox(spot + Vector3.up * 24.5f, new Vector3(r, 25f, r), Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
@@ -3471,6 +3529,16 @@ public static partial class WorldBuilder
     // le sol doit être là, au même niveau, tout autour de l'emprise.
     static bool OverVoid(Vector3 spot)
     {
+        if (Known(100018, out bool said))
+            return said;
+        learning++;
+        said = OverVoidHere(spot);
+        learning--;
+        return Say(said, 100018);
+    }
+
+    static bool OverVoidHere(Vector3 spot)
+    {
         float r = MoundWidth * 0.5f;
         for (int i = 0; i < 12; i++)
         {
@@ -3485,6 +3553,16 @@ public static partial class WorldBuilder
     // Escalier sous ou à côté du monticule : sa collision (rampe) touche l'emprise.
     static bool OnStairs(Vector3 spot)
     {
+        if (Known(100019, out bool said))
+            return said;
+        learning++;
+        said = OnStairsHere(spot);
+        learning--;
+        return Say(said, 100019);
+    }
+
+    static bool OnStairsHere(Vector3 spot)
+    {
         foreach (var c in Physics.OverlapSphere(spot + Vector3.up * 0.3f, MoundClearance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             if (c.name == "Rampe") return true;
         return false;
@@ -3493,6 +3571,16 @@ public static partial class WorldBuilder
     // Plateforme au-dessus du monticule, quelle que soit sa hauteur. La sphère part juste au-dessus du sol : la plateforme
     // qui porte un monticule (objet au sommet) n'est pas comptée.
     static bool UnderPlatform(Vector3 spot)
+    {
+        if (Known(100020, out bool said))
+            return said;
+        learning++;
+        said = UnderPlatformHere(spot);
+        learning--;
+        return Say(said, 100020);
+    }
+
+    static bool UnderPlatformHere(Vector3 spot)
     {
         foreach (var hit in Physics.SphereCastAll(spot + Vector3.up * (MoundClearance + 0.05f), MoundClearance, Vector3.up, 30f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             if (hit.collider.name == "Plateforme") return true;
@@ -3579,7 +3667,6 @@ public static partial class WorldBuilder
         }
     }
 
-    static float Rand(System.Random rnd, float min, float max) => min + (float)rnd.NextDouble() * (max - min);
 
     // Renvoie les extrémités du faisceau.
     static (Vector3 a, Vector3 b) AddLaser(Transform parent, Vector3 cellCenter, bool corridorAlongZ, System.Random rnd)
@@ -3730,6 +3817,16 @@ public static partial class WorldBuilder
     // Une sphère (monde) touche-t-elle un cube gris, même penché ?
     static bool InGreyBlock(Vector3 center, float radius)
     {
+        if (Known(100021, out bool said))
+            return said;
+        learning++;
+        said = InGreyBlockHere(center, radius);
+        learning--;
+        return Say(said, 100021);
+    }
+
+    static bool InGreyBlockHere(Vector3 center, float radius)
+    {
         foreach (Transform b in greyBlocks)
         {
             if (b == null) continue;
@@ -3743,13 +3840,17 @@ public static partial class WorldBuilder
     static void QueueEye(Transform parent, Vector3 pos, Vector3 normal, float size)
     {
         if (floorEyes != null && normal.y > 0.5f && parent != null) floorEyes.Add(parent.TransformPoint(pos));
+        if (zoneEyes != null)
+        {
+            zoneEyes.Add((parent, pos, normal, size));
+            return;
+        }
         WorldStreamer.Enqueue(() =>
         {
             if (parent == null) return;
             // V0.8.9 : dernier garde-fou : un œil de mur ou de sol sans surface derrière lui (ouverture, fosse, rampe en contrebas)
             // n'est pas construit, pour qu'aucun ne flotte dans le vide. (Les plafonds n'ont pas toujours de collision : pas de test.)
-            Vector3 wp = parent.TransformPoint(pos), wn = parent.TransformDirection(normal).normalized;
-            if (wn.y > -0.5f && !Physics.Raycast(wp + wn * 0.5f, -wn, 1.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
+            if (!EyeHasSurface(parent, pos, normal)) return;
             BuildEye(parent, pos, normal, size);
         });
     }
@@ -3842,6 +3943,22 @@ public static partial class WorldBuilder
     // plateforme), ou contre le plafond au-dessus ('hanging', la base de la pièce en 'at'). Refusé près d'une ouverture de la salle,
     // d'un escalier, d'un pont, d'un toboggan ou d'un tunnel, ou si la pièce toucherait un autre décor.
     static bool ChessSpot(Maze m, Room room, Vector3 p, float scale, bool hanging, out Vector3 at)
+    {
+        at = default;
+        if (Known(100022, out bool said))
+        {
+            if (said) at = Say(at, 100022);
+            return said;
+        }
+        learning++;
+        said = ChessSpotHere(m, room, p, scale, hanging, out at);
+        learning--;
+        said = Say(said, 100022);
+        if (said) at = Say(at, 100022);
+        return said;
+    }
+
+    static bool ChessSpotHere(Maze m, Room room, Vector3 p, float scale, bool hanging, out Vector3 at)
     {
         at = p;
         float height = 1.8f * scale, radius = 0.4f * scale;
@@ -4036,9 +4153,9 @@ public static partial class WorldBuilder
                 Vector3 top = m.Center(c.x, c.y);
                 top.y = room.floor;
                 // Le corps (environ 2,5 x 1 m) doit tenir sans toucher un décor, un escalier ou une trémie.
-                if (Physics.CheckBox(top + Vector3.up * 1f, new Vector3(0.7f, 0.9f, 1.5f), Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (Say(Physics.CheckBox(top + Vector3.up * 1f, new Vector3(0.7f, 0.9f, 1.5f), Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)))
                     continue;
-                if (!Physics.Raycast(top + Vector3.up * 0.5f, Vector3.down, 1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (!Say(Physics.Raycast(top + Vector3.up * 0.5f, Vector3.down, 1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)))
                     continue;
                 best = (top, 0f, 2f);
                 found = true;
@@ -4153,6 +4270,16 @@ public static partial class WorldBuilder
 
     static bool InBlocks(Maze m, Vector3 p, float padding)
     {
+        if (Known(100023, out bool said))
+            return said;
+        learning++;
+        said = InBlocksHere(m, p, padding);
+        learning--;
+        return Say(said, 100023);
+    }
+
+    static bool InBlocksHere(Maze m, Vector3 p, float padding)
+    {
         foreach (Rect r in m.blocks)
             if (p.x > r.xMin - padding && p.x < r.xMax + padding && p.z > r.yMin - padding && p.z < r.yMax + padding) return true;
         return false;
@@ -4239,7 +4366,7 @@ public static partial class WorldBuilder
 
         // Les plus hautes salles d'abord (le GDD les veut de plus de 21 m ; la Zone 2 ne dépasse pas 20 m : ses plus hautes).
         var byHeight = new List<Room>(rooms);
-        byHeight.Sort((a, b) => b.ceil.CompareTo(a.ceil));
+        byHeight.Sort((a, b) => Mathf.Abs(a.ceil - b.ceil) > 0.01f ? b.ceil.CompareTo(a.ceil) : rooms.IndexOf(a) - rooms.IndexOf(b));
         var mb = new MeshBuilder();
         int bridges = GameRules.BridgesInZone(m.zone);
         foreach (Room room in byHeight)
@@ -4272,12 +4399,13 @@ public static partial class WorldBuilder
     {
         Rect area = InnerRect(m, room);
         var corners = new List<GalleryCorner>(room.corners);
-        corners.Sort((a, b) => b.level.CompareTo(a.level));
+        // (Au centimètre, puis dans l'ordre des coins : même ordre chez tous les joueurs.)
+        corners.Sort((a, b) => Mathf.Abs(a.level - b.level) > 0.01f ? b.level.CompareTo(a.level) : room.corners.IndexOf(a) - room.corners.IndexOf(b));
         foreach (GalleryCorner corner in corners)
         {
             if (corner.used || corner.level - room.floor < BridgeMinLevel) continue;
             var opposite = new Vector3(area.xMin + area.xMax - corner.point.x, 0f, area.yMin + area.yMax - corner.point.z);
-            if (room.corners.Exists(c => Flat(c.point - opposite) < 0.1f && Mathf.Abs(c.level - corner.level) < BridgeClearance)) continue;
+            if (Say(room.corners.Exists(c => Flat(c.point - opposite) < 0.1f && Mathf.Abs(c.level - corner.level) < BridgeClearance))) continue;
             Vector3 u = -corner.u, v = -corner.v;
             int OutwardOf(Vector3 inward) => Mathf.Abs(inward.x) > 0.5f ? (inward.x > 0f ? 1 : 0) : (inward.z > 0f ? 3 : 2);
             if (!WallBehind(m, room, opposite, u, OutwardOf(v), 0f, 2.8f, corner.level) && !WallBehind(m, room, opposite, v, OutwardOf(u), 0f, 2.8f, corner.level)) continue;
@@ -4358,7 +4486,7 @@ public static partial class WorldBuilder
         float start = Mathf.Atan2(toEntry.z, toEntry.x);
         float top = entry.y - 0.8f, drop = top - bottom;
         if (drop < SlideMinDrop * 0.6f) return null;
-        int turns = Mathf.Max(1, Mathf.RoundToInt(drop / SlideSpiralPitch));
+        int turns = Mathf.Max(1, RoundSteps(drop / SlideSpiralPitch));
         float sign = Vector3.Dot(side, new Vector3(-toEntry.z, 0f, toEntry.x)) >= 0f ? 1f : -1f;
         var path = new List<Vector3> { entry, entry + (corner.u + corner.v).normalized * 0.8f + Vector3.down * 0.15f };
         int steps = turns * 20;
@@ -4430,14 +4558,16 @@ public static partial class WorldBuilder
             var center = new Vector3(cx, 0f, cz);
             Rect footprint = Rect.MinMaxRect(cx - halfX, cz - halfZ, cx + halfX, cz + halfZ);
             Rect padded = Rect.MinMaxRect(footprint.xMin - 1f, footprint.yMin - 1f, footprint.xMax + 1f, footprint.yMax + 1f);
-            if (taken.Exists(r => r.Overlaps(padded))) continue;
+            if (Say(taken.Exists(r => r.Overlaps(padded)))) continue;
 
             // Escalier du côté qui regarde le plus le centre de la salle et où il tient.
-            int steps = Mathf.RoundToInt(p.level / StepHeight);
+            int steps = RoundSteps(p.level / StepHeight);
             float length = steps * StepDepth;
             Vector3 toMiddle = middle - center;
             var dirs = new List<int> { 0, 1, 2, 3 };
-            dirs.Sort((d, e) => (toMiddle.x * DI[e] + toMiddle.z * DJ[e]).CompareTo(toMiddle.x * DI[d] + toMiddle.z * DJ[d]));
+            var facing = new float[4];
+            for (int d = 0; d < 4; d++) facing[d] = Say(toMiddle.x * DI[d] + toMiddle.z * DJ[d]);
+            dirs.Sort((d, e) => facing[d] != facing[e] ? facing[e].CompareTo(facing[d]) : d - e);
             Vector3 head = Vector3.zero, outward = Vector3.zero;
             Rect stair = default;
             bool found = false;
@@ -4451,8 +4581,8 @@ public static partial class WorldBuilder
                 Vector3 side = new Vector3(o.z, 0f, o.x) * half;
                 Vector3 c0 = h - side, c1 = f + side;
                 Rect r = Rect.MinMaxRect(Mathf.Min(c0.x, c1.x), Mathf.Min(c0.z, c1.z), Mathf.Max(c0.x, c1.x), Mathf.Max(c0.z, c1.z));
-                if (r.xMin < stairLimit.xMin || r.xMax > stairLimit.xMax || r.yMin < stairLimit.yMin || r.yMax > stairLimit.yMax) continue;
-                if (taken.Exists(q => q.Overlaps(r))) continue;
+                if (Say(r.xMin < stairLimit.xMin || r.xMax > stairLimit.xMax || r.yMin < stairLimit.yMin || r.yMax > stairLimit.yMax
+                    || taken.Exists(q => q.Overlaps(r)))) continue;
                 head = h; outward = o; stair = r; found = true;
                 break;
             }
@@ -4690,6 +4820,16 @@ public static partial class WorldBuilder
     // Sol plat sous le bas de l'escalier et devant lui, côté salle : pas d'escalier d'entrée ni de marche à cet endroit.
     static bool GalleryFootFlat(Vector3 foot, Vector3 dir, Vector3 inward, float floor)
     {
+        if (Known(100024, out bool said))
+            return said;
+        learning++;
+        said = GalleryFootFlatHere(foot, dir, inward, floor);
+        learning--;
+        return Say(said, 100024);
+    }
+
+    static bool GalleryFootFlatHere(Vector3 foot, Vector3 dir, Vector3 inward, float floor)
+    {
         foreach (float along in new[] { -GalleryApproach, 0f, 1.5f, GalleryLowRun })
             foreach (float across in new[] { 0.2f, 0.8f, 1.4f, 2.4f })
             {
@@ -4753,7 +4893,7 @@ public static partial class WorldBuilder
             int c = (first + turn * k % 4 + 4) % 4, next = (c + turn + 4) % 4;
             Vector3 a = corners[c], b = corners[next], dir = (b - a).normalized, n = Inward(a, dir);
             float run = (b - a).magnitude - reachA - reachB;
-            int steps = k == 0 ? firstSteps : Mathf.Min(GalleryMaxSteps, Mathf.Min(Mathf.FloorToInt((run - GalleryMinBridge) / StepDepth), Mathf.FloorToInt((top - level) / GalleryRise)));
+            int steps = k == 0 ? firstSteps : Mathf.Min(GalleryMaxSteps, Mathf.Min(FloorSteps((run - GalleryMinBridge) / StepDepth), FloorSteps((top - level) / GalleryRise)));
             if (steps < GalleryMinSteps) break;
             float arrival = level + steps * GalleryRise, length = steps * StepDepth;
             // Plus de mur à cette hauteur (salles voisines aussi hautes, sans cloison) : la galerie s'arrête là.
@@ -5041,7 +5181,7 @@ public static partial class WorldBuilder
         return true;
     }
 
-    static int AerialSteps(float level) => Mathf.CeilToInt(level / ShaftRise);
+    static int AerialSteps(float level) => CeilSteps(level / ShaftRise);
 
     // Emprises du palier (contre le mur) et de son escalier, qui descend vers l'intérieur de la salle ('inward' : direction depuis le mur).
     static (Rect deck, Rect stairs) DeckRects(Maze m, Vector2Int cell, int inward, float level)
@@ -5196,7 +5336,7 @@ public static partial class WorldBuilder
         float length = delta.magnitude;
         Vector3 along = delta / length;
         bool alongX = Mathf.Abs(along.x) > 0.5f;
-        int pieces = Mathf.Max(1, Mathf.CeilToInt(length / TubeSegment));
+        int pieces = Mathf.Max(1, CeilSteps(length / TubeSegment));
         float piece = length / pieces;
         Quaternion rotation = alongX ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f);
         for (int k = 0; k < pieces; k++)

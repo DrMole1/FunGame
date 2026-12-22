@@ -16,7 +16,7 @@ public static partial class WorldBuilder
     {
         float rMid = (rIn + rOut) * 0.5f;
         float stepAngle = SpiralTread / rMid * Mathf.Rad2Deg;
-        int steps = Mathf.Max(1, Mathf.CeilToInt((y1 - y0) / SpiralRise));
+        int steps = Mathf.Max(1, CeilSteps((y1 - y0) / SpiralRise));
         float rise = (y1 - y0) / steps;
         return start + (level - y0) / rise * stepAngle;
     }
@@ -33,7 +33,7 @@ public static partial class WorldBuilder
             floorCrates.Clear();
             // Les amas font le tour de l'étage (hors arrivée de l'escalier), à intervalles d'environ 1,6 m le long du bord.
             float step = Mathf.Clamp(1.6f / disc * Mathf.Rad2Deg, 18f, 60f);
-            int piles = Mathf.Max(3, Mathf.FloorToInt((360f - 2f * StorageAccessClear) / step * 0.7f));
+            int piles = Mathf.Max(3, FloorSteps((360f - 2f * StorageAccessClear) / step * 0.7f));
             float angle = access + StorageAccessClear + step * 0.5f;
             for (int k = 0; k < piles * 3 && piles > 0; k++, angle += step * Rand(rnd, 0.9f, 1.3f))
             {
@@ -82,10 +82,10 @@ public static partial class WorldBuilder
                     if (InSector(a, from, to)) continue;
                     Vector3 p = new Vector3(tower.center.x, y, tower.center.z) + Quaternion.Euler(0f, a, 0f) * Vector3.forward * Rand(r, 0.8f, radius - 0.9f);
                     // Le plancher juste dessous, et rien autour (caisses, bougies, mannequin, rambardes, puits...).
-                    if (!Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 0.7f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                        || Mathf.Abs(hit.point.y - y) > 0.1f) continue;
-                    Vector3 at = new Vector3(p.x, hit.point.y, p.z);
-                    if (Physics.CheckSphere(at + Vector3.up * (TowerRabbitClear + 0.05f), TowerRabbitClear, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                    if (!Say(Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 0.7f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                        && Mathf.Abs(hit.point.y - y) <= 0.1f)) continue;
+                    Vector3 at = new Vector3(p.x, Say(hit.point.y), p.z);
+                    if (Say(Physics.CheckSphere(at + Vector3.up * (TowerRabbitClear + 0.05f), TowerRabbitClear, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))) continue;
                     // Tournée vers le centre de l'étage, à peu près.
                     refs.rabbitSpots.Add((at, a + 180f + Rand(r, -40f, 40f)));
                     break;
@@ -115,7 +115,7 @@ public static partial class WorldBuilder
             float r = Mathf.Max(lb.extents.x, lb.extents.z) * go.transform.lossyScale.x;
             // Contre le bord de l'étage (le vide de l'escalier autour). V0.7.25 : en retrait de la rambarde (0,45 m du bord).
             Vector3 p = c + outward * (disc - r - 0.45f) + along * offset;
-            if (Flat(p - c) + r > disc - 0.4f || placed.Exists(q => Flat(q.p - p) < q.r + r + 0.05f)) { Object.Destroy(go); continue; }
+            if (Say(Flat(p - c) + r > disc - 0.4f || placed.Exists(q => Flat(q.p - p) < q.r + r + 0.05f))) { Object.Destroy(go); continue; }
             go.transform.SetPositionAndRotation(p, Quaternion.Euler(0f, angle + Rand(rnd, -15f, 15f), 0f));
             AddPropCollider(go);
             placed.Add((p, r));
@@ -244,7 +244,7 @@ public static partial class WorldBuilder
     static void ThinCemeteryRocks(List<(GameObject go, Vector3 p, float r, float h, Vector3 cc, Vector3 n, Vector3 side, bool door)> belt,
         List<(Vector3 p, float r)> rocks, System.Random rnd)
     {
-        int remove = Mathf.RoundToInt(belt.Count * RockRemoved);
+        int remove = RoundSteps(belt.Count * RockRemoved);
         var order = new List<int>();
         for (int i = 0; i < belt.Count; i++) order.Add(i);
         Shuffle(order, rnd);
@@ -268,7 +268,7 @@ public static partial class WorldBuilder
         Material material, float ground, float doorClear, float stairRun, float face, List<(Vector3 p, float r)> placed, System.Random rnd)
     {
         if (belt.Count == 0) return;
-        int wanted = Mathf.RoundToInt(bigCount * SmallRockShare / (1f - SmallRockShare));
+        int wanted = RoundSteps(bigCount * SmallRockShare / (1f - SmallRockShare));
         if (material == null) material = RockMaterial;
         var smalls = new List<(Vector3 p, float r)>();
         var bigs = new List<(Vector3 p, float r)>();
@@ -285,9 +285,9 @@ public static partial class WorldBuilder
             if (Mathf.Abs(along) > face - r) continue;
             if (b.door && Mathf.Abs(along) < doorClear + r) continue;
             // Ils peuvent toucher un gros caillou, pas disparaître dedans ; entre petits, ils se touchent à peine.
-            if (bigs.Exists(q => Flat(q.p - p) < q.r * 0.75f + r)) continue;
+            if (Say(bigs.Exists(q => Flat(q.p - p) < q.r * 0.75f + r))) continue;
             if (!RockFree(plan, p, r, b.door ? b.cc + b.n * face : (Vector3?)null, b.n, doorClear, stairRun, placed, smalls)) continue;
-            if (smalls.Exists(q => Flat(q.p - p) < (q.r + r) * 0.8f)) continue;
+            if (Say(smalls.Exists(q => Flat(q.p - p) < (q.r + r) * 0.8f))) continue;
             var rock = GameArt.MeshObject("PetitCaillou", holder, FacetedRock(rnd.Next(RockVariants)), material);
             rock.transform.localScale = new Vector3(Rand(rnd, 0.85f, 1f), Rand(rnd, 0.55f, 0.9f), Rand(rnd, 0.75f, 1f)) * h;
             rock.transform.SetPositionAndRotation(p + Vector3.down * (h * 0.12f), Quaternion.Euler(Rand(rnd, -15f, 15f), Rand(rnd, 0f, 360f), Rand(rnd, -15f, 15f)));
@@ -296,7 +296,17 @@ public static partial class WorldBuilder
         placed.AddRange(smalls);
     }
 
-    static bool RockFree(ChateauPlan plan, Vector3 p, float r, Vector3? door, Vector3 n, float doorClear, float stairRun, List<(Vector3 p, float r)> placed,
+    static bool RockFree(ChateauPlan plan, Vector3 p, float r, Vector3? door, Vector3 n, float doorClear, float stairRun, List<(Vector3 p, float r)> placed, List<(Vector3 p, float r)> rocks)
+    {
+        if (Known(100009, out bool said))
+            return said;
+        learning++;
+        said = RockFreeHere(plan, p, r, door, n, doorClear, stairRun, placed, rocks);
+        learning--;
+        return Say(said, 100009);
+    }
+
+    static bool RockFreeHere(ChateauPlan plan, Vector3 p, float r, Vector3? door, Vector3 n, float doorClear, float stairRun, List<(Vector3 p, float r)> placed,
         List<(Vector3 p, float r)> rocks)
     {
         foreach (var round in plan.rounds)

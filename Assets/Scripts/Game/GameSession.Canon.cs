@@ -311,7 +311,7 @@ public partial class GameSession
         float clearance = GameRules.EntitySpawnClearance;
         switch (kind)
         {
-            case EntityKind.Dame: SpawnAt<Dame>(zone, rnd, clearance); break;
+            case EntityKind.Reine: SpawnAt<Reine>(zone, rnd, clearance); break;
             case EntityKind.Tour: SpawnAt<Tour>(zone, rnd, clearance); break;
             case EntityKind.Pion: SpawnAt<Pion>(zone, rnd, clearance); break;
             case EntityKind.Cloche: SpawnAt<Cloche>(zone, rnd, clearance); break;

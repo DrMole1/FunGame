@@ -271,7 +271,7 @@ public static partial class WorldBuilder
         area.Expand(CrowdedReach * 2f);
         var lights = new List<Light>();
         foreach (var l in Object.FindObjectsOfType<Light>())
-            if (l.type == LightType.Point && l.renderMode != LightRenderMode.ForcePixel && l.intensity > 0.01f && l.range > 0.01f && area.Contains(l.transform.position))
+            if (l.type == LightType.Point && l.renderMode != LightRenderMode.ForcePixel && SteadyIntensity(l) > 0.01f && l.range > 0.01f && area.Contains(l.transform.position))
                 lights.Add(l);
         if (lights.Count <= MaxLightsPerSurface) yield break;
         var grid = new LightGrid(lights);
@@ -434,13 +434,39 @@ public static partial class WorldBuilder
     // Distance (en part de sa portée) sous laquelle une autre lampe gardée doit se trouver pour qu'une lampe soit retirée.
     const float ThinCoverage = 0.6f;
 
+    // Lampes gardées par l'hôte (WorldBuilder.Decisions), dans l'ordre de la zone.
+    const int LampTag = 200001;
+
+    static void NoteLamps(Transform root)
+    {
+        foreach (var lamp in root.GetComponentsInChildren<FlickerLight>(true)) Say(lamp.Lightless, LampTag);
+    }
+
+    static bool CopyLamps(Transform root)
+    {
+        if (!Replaying) return false;
+        var off = new List<FlickerLight>();
+        foreach (var lamp in root.GetComponentsInChildren<FlickerLight>(true)) if (Say(false, LampTag)) off.Add(lamp);
+        // Pas la même liste de lampes que l'hôte : tri habituel.
+        if (!decisions.Current.Finished) return false;
+        foreach (var lamp in off) lamp.MakeLightless();
+        return true;
+    }
+
+    // Intensité hors clignotement : la même chez tous les joueurs, quel que soit le moment où elle est lue.
+    static float SteadyIntensity(Light l)
+    {
+        var owner = l.GetComponentInParent<FlickerLight>();
+        return owner != null && owner.Lights(l) ? owner.BaseIntensity : l.intensity;
+    }
+
     static IEnumerator ThinLights(Transform root)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Physics.SyncTransforms();
         var lights = new List<Light>();
         foreach (var l in root.GetComponentsInChildren<Light>(true))
-            if (l.type == LightType.Point && l.renderMode != LightRenderMode.ForcePixel && l.intensity > 0.01f && l.range > 0.01f) lights.Add(l);
+            if (l.type == LightType.Point && l.renderMode != LightRenderMode.ForcePixel && SteadyIntensity(l) > 0.01f && l.range > 0.01f) lights.Add(l);
         if (lights.Count <= MaxLightsPerSurface) yield break;
         // Ordre fixe (le même chez tous les joueurs) : par position.
         lights.Sort((a, b) =>
@@ -457,7 +483,7 @@ public static partial class WorldBuilder
         {
             at[k] = lights[k].transform.position;
             ranges[k] = lights[k].range;
-            strengths[k] = lights[k].intensity * ranges[k];
+            strengths[k] = SteadyIntensity(lights[k]) * ranges[k];
             masks[k] = lights[k].cullingMask;
         }
         var touching = new List<List<int>>();   // par surface : lampes qui l'atteignent
@@ -558,7 +584,7 @@ public static partial class WorldBuilder
         var owners = new List<FlickerLight>();
         foreach (var l in root.GetComponentsInChildren<Light>(true))
         {
-            if (l.type != LightType.Point || l.intensity <= 0.01f || l.range <= 0.01f) continue;
+            if (l.type != LightType.Point || SteadyIntensity(l) <= 0.01f || l.range <= 0.01f) continue;
             var owner = l.GetComponentInParent<FlickerLight>();
             if (owner == null || owner.IgnoreCurfew || owner.Range <= 0f) continue;
             lights.Add(l);

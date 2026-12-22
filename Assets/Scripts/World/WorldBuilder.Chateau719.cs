@@ -158,6 +158,16 @@ public static partial class WorldBuilder
 
     static bool CemeteryFree(Maze m, ChateauPlan plan, Vector2Int cell, Vector3 p, List<(Vector3 p, float r)> placed, float r = 0.8f)
     {
+        if (Known(100008, out bool said))
+            return said;
+        learning++;
+        said = CemeteryFreeHere(m, plan, cell, p, placed, r);
+        learning--;
+        return Say(said, 100008);
+    }
+
+    static bool CemeteryFreeHere(Maze m, ChateauPlan plan, Vector2Int cell, Vector3 p, List<(Vector3 p, float r)> placed, float r)
+    {
         foreach (var round in plan.rounds)
         {
             float d = Flat(round.center - p);
@@ -207,7 +217,7 @@ public static partial class WorldBuilder
                     ? PlaceAgainstWall(m, go, cell, rnd.Next(4), 0f, 0.25f, placed, rnd)
                     : PlaceOnFloor(m, room, go, cell, 0f, Rand(rnd, 0f, 360f), placed, rnd) && FitInCell(m, room, go, cell)
                       && !NearOpening(m, room, cell, go.transform.position);
-                if (!ok || Physics.CheckSphere(go.transform.position + Vector3.up * 1f, 0.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (Say(!ok || Physics.CheckSphere(go.transform.position + Vector3.up * 1f, 0.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)))
                 {
                     Object.Destroy(go);
                     continue;
@@ -546,7 +556,7 @@ public static partial class WorldBuilder
                 if (plan.rampart.Contains(new Vector2Int(c.x + DI[d], c.y + DJ[d]))) toward += new Vector3(DI[d], 0f, DJ[d]);
             if (toward == Vector3.zero) { int side = Side(c); toward = new Vector3(DI[side], 0f, DJ[side]); }
             Vector3 p = m.Center(c.x, c.y) + toward * KremlinTowardRampart;
-            if (chosen.Exists(q => Flat(q.p - p) < KremlinMinGap)) continue;
+            if (Say(chosen.Exists(q => Flat(q.p - p) < KremlinMinGap))) continue;
             float radius = Rand(rnd, 1.8f, 2.3f) * KremlinScale, body = Rand(rnd, 10f, 14f) * KremlinBodyScale;
             chosen.Add((p, radius));
             Tower(p, c, radius, body, radius);
@@ -560,7 +570,7 @@ public static partial class WorldBuilder
                 if (gap <= 0.05f || dist > KremlinFillReach) continue;
                 Vector3 mid = (chosen[a].p + chosen[b].p) * 0.5f;
                 float clear = Mathf.Max(2f, dist * 0.5f - 0.1f);
-                if (chosen.Exists(q => Flat(q.p - mid) < clear) || fillers.Exists(q => Flat(q.p - mid) < KremlinMinGap)) continue;
+                if (Say(chosen.Exists(q => Flat(q.p - mid) < clear)) || Say(fillers.Exists(q => Flat(q.p - mid) < KremlinMinGap))) continue;
                 if (!m.CellAt(mid, out int fi, out int fj)) continue;
                 float radius = Mathf.Max(Rand(rnd, 1.8f, 2.3f) * KremlinScale, gap * 0.5f + 0.3f);
                 fillers.Add((mid, radius));

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Navigation des entités (La Dame) : grille fine de 0,5 m posée sur la géométrie réelle des zones (le Hub n'en fait pas partie).
+// Navigation des entités (La Reine) : grille fine de 0,5 m posée sur la géométrie réelle des zones (le Hub n'en fait pas partie).
 // Chaque point mémorise la hauteur du sol du bâti (sols, dalles, escaliers, passerelles, fonds de fosse). Deux points voisins
 // sont reliés si la marche à franchir est petite (escaliers et rampes : oui ; bord de fosse ou de dalle sans escalier : non)
 // et si rien ne bloque entre eux (murs, colonnes, caisses, orbes). Les liens qui passent par la porte de la Zone 2

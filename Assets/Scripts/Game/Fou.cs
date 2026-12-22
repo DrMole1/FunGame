@@ -166,6 +166,8 @@ public class Fou : Entity
 
     // Aboiement (Note 12 du chapitre 3.1) : sans effet pendant qu'il canalise son attaque (fixé ou en train de danser) ou qu'il tue.
     protected override bool IsHunting => Current == State.Chase;
+    // (Fixé par le joueur ou en train de danser, il ne le poursuit pas.)
+    protected override bool HuntingState => Current == State.Chase || Current == State.Grab;
     protected override bool CanBeTaunted => Current == State.Walk || Current == State.Run || Current == State.Chase;
     protected override void OnTaunted(PlayerPresence barker)
     {

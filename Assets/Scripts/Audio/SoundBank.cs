@@ -21,7 +21,7 @@ public static class SoundBank
         "spider_hiss", "spider_attack", "teleport", "teleport_charge", "heartbeat", "heart_thump",
         "fou_bells", "fou_alert", "fou_attack", "fou_dance", "fou_poof", "roi_laugh", "roi_chain", "roi_break", "roi_slash", "roi_clink",
         "dig", "dame_step", "cannon_fire", "cannon_impact",
-        // V0.4.7 : objets uniques, cri de souffrance de La Dame, Le Cavalier, Le Réveil.
+        // V0.4.7 : objets uniques, cri de souffrance de La Reine, Le Cavalier, Le Réveil.
         "tv_static", "tinnitus", "spring", "bell_deco", "dame_wail", "cavalier_gallop", "cavalier_alert", "cavalier_terror",
         "cavalier_strike", "cavalier_stomp", "reveil_alarm", "reveil_boom",
         // V0.6 : glyphes (alertes terrifiantes, moins de 2 secondes) et La Tête de Cloche.
@@ -1163,7 +1163,7 @@ public static class SoundBank
         return d;
     }
 
-    // ---------- La Dame ----------
+    // ---------- La Reine ----------
 
     // Cri strident quand elle prend un joueur en chasse.
     static float[] DameScream(System.Random rnd)
@@ -1288,7 +1288,7 @@ public static class SoundBank
 
     // ---------- Entités de la V0.4 ----------
 
-    // Pas de La Dame (V0.4.6) : talon sourd sur la pierre, qui résonne en écho dans les couloirs.
+    // Pas de La Reine (V0.4.6) : talon sourd sur la pierre, qui résonne en écho dans les couloirs.
     static float[] DameStep(System.Random rnd)
     {
         var d = Buffer(0.9f);
@@ -1912,7 +1912,7 @@ public static class SoundBank
         return d;
     }
 
-    // Cri de souffrance de La Dame : long gémissement qui monte puis se brise, voix éraillée.
+    // Cri de souffrance de La Reine : long gémissement qui monte puis se brise, voix éraillée.
     static float[] DameWail(System.Random rnd)
     {
         var d = Buffer(1.6f);

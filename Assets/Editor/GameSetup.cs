@@ -19,7 +19,7 @@ public static class GameSetup
         CreateSounds();
         ImportArt();
         ImportDecor();
-        DameSetup.Setup();
+        ReineSetup.Setup();
         IconRenderer.Generate();
         SetupScene();
         AssetDatabase.SaveAssets();

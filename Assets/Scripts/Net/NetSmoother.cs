@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Lissage d'un objet distant (autre joueur, La Dame) : les états reçus, horodatés par l'émetteur, sont rejoués
+// Lissage d'un objet distant (autre joueur, La Reine) : les états reçus, horodatés par l'émetteur, sont rejoués
 // avec un léger retard en interpolant entre les deux qui encadrent l'instant affiché. Un paquet en retard ou
 // perdu ne provoque ainsi ni arrêt ni accélération.
 public class NetSmoother

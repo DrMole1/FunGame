@@ -137,7 +137,8 @@ public static partial class WorldBuilder
         // Tours et Donjon : loin des remparts, du Hub et de la Neutral Room ; un hall couvert les entoure.
         bool NearKeep(int i, int j) => Mathf.Abs(i - m.start.x) + Mathf.Abs(j - m.start.y) <= 2 || m.neutralRoom.Contains(new Vector2Int(i, j))
             || Mathf.Abs(i - m.doorCol) <= 2 && j >= m.N - 5;
-        bool PlotFree(Vector3 center, float plot)
+        bool PlotFree(Vector3 center, float plot) => Say(PlotFreeHere(center, plot));
+        bool PlotFreeHere(Vector3 center, float plot)
         {
             Vector3 o = m.origin;
             int i0 = Mathf.FloorToInt((center.x - plot - o.x) / Cell), i1 = Mathf.FloorToInt((center.x + plot - o.x) / Cell);
@@ -430,7 +431,7 @@ public static partial class WorldBuilder
         {
             Vector3 p = m.Center(c.x, c.y);
             if (plan.yards.Contains(c)) continue;   // V0.7.21 : cimetières à ciel ouvert
-            if (plan.rounds.Exists(r => Flat(r.center - p) < r.radius + 1.8f)) continue;
+            if (Say(plan.rounds.Exists(r => Flat(r.center - p) < r.radius + 1.8f))) continue;
             if (!landings.Contains(c) && rnd.NextDouble() >= 0.35) continue;
             AddChandelier(root, p + Vector3.up * HallHeight, 14f, 1.2f, rnd, headroom: HallHeight);
         }
@@ -782,7 +783,7 @@ public static partial class WorldBuilder
         edge = from + Mathf.Repeat(edge - from, 360f);
         float yTop = top - SeamLift, yBottom = top - TowerFloorThick;
         Vector3 Dir(float a) => Quaternion.Euler(0f, a, 0f) * Vector3.forward;
-        int slices = Mathf.Max(1, Mathf.CeilToInt((edge - from) / 3f));
+        int slices = Mathf.Max(1, CeilSteps((edge - from) / 3f));
         float span = (edge - from) / slices;
         for (int i = 0; i < slices; i++)
         {
@@ -996,7 +997,8 @@ public static partial class WorldBuilder
             Vector3 right = frame.right, forward = frame.forward;
             // Tranche mince au milieu de l'épaisseur du cadre : elle ne touche pas le mur du dos, seulement ce qui traverse le tableau.
             var half = new Vector3(halfW, halfH, 0.02f);
-            bool Fits(Vector3 c)
+            bool Fits(Vector3 c) => Say(FitsHere(c));
+            bool FitsHere(Vector3 c)
             {
                 foreach (var col in Physics.OverlapBox(c, half, frame.rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                     if (col.transform.IsChildOf(structure)) return false;
@@ -1057,7 +1059,7 @@ public static partial class WorldBuilder
             if (m.keepClear.Contains(cell) || !HasWall(m, cell.x, cell.y, d) || m.HasWallHole(cell.x, cell.y, d)) continue;
             Vector3 n = new Vector3(DI[d], 0f, DJ[d]), side = new Vector3(DJ[d], 0f, DI[d]);
             Vector3 p = m.Center(cell.x, cell.y) + n * (Cell * 0.5f - Wall * 0.5f) + side * Rand(rnd, -1.2f, 1.2f) + Vector3.up * (room.floor + 2.4f);
-            if (placed.Exists(q => Flat(q - p) < 1.4f)) continue;
+            if (Say(placed.Exists(q => Flat(q - p) < 1.4f))) continue;
             placed.Add(p);
             AddTorch(props, p, -n, true, rnd);
             torches--;
@@ -1599,6 +1601,16 @@ public static partial class WorldBuilder
     // Le point est à moins de 2,2 m d'une ouverture de la salle (côté de sa cellule sans mur, ou mur percé, donnant hors de la salle).
     static bool NearOpening(Maze m, Room room, Vector2Int cell, Vector3 pos)
     {
+        if (Known(100007, out bool said))
+            return said;
+        learning++;
+        said = NearOpeningHere(m, room, cell, pos);
+        learning--;
+        return Say(said, 100007);
+    }
+
+    static bool NearOpeningHere(Maze m, Room room, Vector2Int cell, Vector3 pos)
+    {
         Vector3 c = m.Center(cell.x, cell.y);
         for (int d = 0; d < 4; d++)
         {
@@ -1621,7 +1633,8 @@ public static partial class WorldBuilder
         float inner = tower.stairInner - 0.2f;
         if (inner < 2.5f) return;
         var placed = new List<(Vector3 p, float r)>();
-        bool Free(Vector3 p, float r)
+        bool Free(Vector3 p, float r) => Say(FreeHere(p, r));
+        bool FreeHere(Vector3 p, float r)
         {
             Vector3 v = p - c;
             float angle = Mathf.Atan2(v.x, v.z) * Mathf.Rad2Deg;
@@ -1693,7 +1706,7 @@ public static partial class WorldBuilder
             int ni = cell.x + DI[d], nj = cell.y + DJ[d];
             return !m.InGrid(ni, nj) || m.RoomAt(ni, nj) != room || HasWall(m, cell.x, cell.y, d);
         }
-        if (Closed(0) && Closed(1) && wb.size.x > lim * 2f || Closed(2) && Closed(3) && wb.size.z > lim * 2f) return false;
+        if (Say(Closed(0) && Closed(1) && wb.size.x > lim * 2f || Closed(2) && Closed(3) && wb.size.z > lim * 2f)) return false;
         if (Closed(0) && wb.max.x > c.x + lim) shift.x -= wb.max.x - (c.x + lim);
         if (Closed(1) && wb.min.x + shift.x < c.x - lim) shift.x += (c.x - lim) - (wb.min.x + shift.x);
         if (Closed(2) && wb.max.z > c.z + lim) shift.z -= wb.max.z - (c.z + lim);
@@ -1720,7 +1733,7 @@ public static partial class WorldBuilder
     {
         Vector3 c = m.Center(cell.x, cell.y);
         Vector3 p = new Vector3(c.x + Rand(rnd, -1f, 1f), y, c.z + Rand(rnd, -1f, 1f));
-        if (placed.Exists(q => Flat(q - p) < 1.6f)) return false;
+        if (Say(placed.Exists(q => Flat(q - p) < 1.6f))) return false;
         go.transform.SetPositionAndRotation(p, Quaternion.Euler(0f, yaw, 0f));
         placed.Add(p);
         return true;
@@ -1745,7 +1758,7 @@ public static partial class WorldBuilder
         float wallPlane = Cell * 0.5f - Wall * 0.5f;
         float along = Rand(rnd, -reach, reach);
         Vector3 p = c + n * (wallPlane - gap - depth - centerN) + side * (along - centerS) + Vector3.up * (floorY + y);
-        if (placed.Exists(q => Flat(q - p) < Mathf.Max(1.2f, width * 2f))) return false;
+        if (Say(placed.Exists(q => Flat(q - p) < Mathf.Max(1.2f, width * 2f)))) return false;
         go.transform.position = p;
         placed.Add(p);
         return true;
@@ -1837,10 +1850,9 @@ public static partial class WorldBuilder
         {
             if (rnd.NextDouble() > 0.35) continue;
             Vector3 p = m.Center(c.x, c.y) + new Vector3(Rand(rnd, -1.5f, 1.5f), 0f, Rand(rnd, -1.5f, 1.5f));
-            if (!Physics.Raycast(p + Vector3.up * 2.5f, Vector3.down, out RaycastHit hit, 8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
-            if (hit.normal.y < 0.95f || !hit.transform.IsChildOf(refs.structure)) continue;
-            if (hit.point.y > m.origin.y + 0.3f) continue;   // V0.7.17 : pas sur le mobilier (puits, tonneaux...)
-            refs.itemSpots.Add(hit.point);
+            if (!Say(Physics.Raycast(p + Vector3.up * 2.5f, Vector3.down, out RaycastHit hit, 8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                && hit.normal.y >= 0.95f && hit.transform.IsChildOf(refs.structure) && hit.point.y <= m.origin.y + 0.3f)) continue;   // V0.7.17 : pas sur le mobilier (puits, tonneaux...)
+            refs.itemSpots.Add(new Vector3(p.x, Say(hit.point.y), p.z));
         }
     }
 }

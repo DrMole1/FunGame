@@ -49,6 +49,37 @@ public static partial class WorldBuilder
         chalkColumns.Clear();
     }
 
+    // Traits du décor trouvés par l'hôte, dans l'ordre (WorldBuilder.Decisions).
+    const int ChalkTag = 200002;
+
+    static ChalkSegment SaySegment(ChalkSegment s)
+    {
+        s.from = Say(s.from, ChalkTag);
+        s.dir = Say(s.dir, ChalkTag);
+        s.length = Say(s.length, ChalkTag);
+        s.ring = Say(s.ring, ChalkTag);
+        s.angle = Say(s.angle, ChalkTag);
+        return s;
+    }
+
+    static void NoteChalk(List<ChalkSegment> segments, int first)
+    {
+        Say((float)(segments.Count - first), ChalkTag);
+        for (int k = first; k < segments.Count; k++) segments[k] = SaySegment(segments[k]);
+    }
+
+    static bool CopyChalk(List<ChalkSegment> segments)
+    {
+        if (!Replaying) return false;
+        var copy = new List<ChalkSegment>();
+        int count = Mathf.RoundToInt(Say(0f, ChalkTag));
+        for (int k = 0; k < count && Replaying; k++)
+            copy.Add(SaySegment(new ChalkSegment { seed = (segments.Count + k) * 7 % 97 + 1 }));
+        if (!decisions.Current.Finished) return false;
+        segments.AddRange(copy);
+        return true;
+    }
+
     // Angles entre les six faces d'un cube (même penché ou en partie enfoncé) et les faces du bâti qu'il touche.
     static void BlockCreases(Dictionary<(Vector3Int, Vector3Int, Vector3Int), ChalkCrease> creases, ChalkWork work, Transform block, Vector3 origin)
     {

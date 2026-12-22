@@ -165,7 +165,7 @@ public class NetworkGame : MonoBehaviour
             }
         }
 
-        // Le navigateur fige un onglet en arrière-plan : chez l'hôte, La Dame et le relais s'arrêtent pour tous.
+        // Le navigateur fige un onglet en arrière-plan : chez l'hôte, La Reine et le relais s'arrêtent pour tous.
         if (isHost && roster.Count > 1 && Time.unscaledDeltaTime > HostStallWarning)
             session.Toast(Loc.T("Votre onglet était en arrière-plan : la partie était figée pour les autres joueurs. Gardez-le au premier plan."));
 

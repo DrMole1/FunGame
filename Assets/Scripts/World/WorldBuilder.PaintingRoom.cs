@@ -177,7 +177,7 @@ public static partial class WorldBuilder
         float W = PaintingStairWidth;
         Vector3 foot = PaintPoint(x, yFoot, 0f), head = PaintPoint(x, yHead, 0f);
         Vector3 dir = (head - foot).normalized;
-        int steps = Mathf.RoundToInt((to - from) / PaintingStepRise);
+        int steps = RoundSteps((to - from) / PaintingStepRise);
         float run = Vector3.Distance(foot, head), depth = run / steps, rise = (to - from) / steps;
         bool alongX = Mathf.Abs(dir.x) > 0.5f;
         Vector3 Oriented(float along, float height, float acrossW) => alongX ? new Vector3(along, height, acrossW) : new Vector3(acrossW, height, along);

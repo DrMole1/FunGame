@@ -105,7 +105,7 @@ public static partial class WorldBuilder
         if (min < 0 || maxHeight < GameRules.HighRoomMinHeight) return;
         var rnd = new System.Random(seed * 149 + zone * 1031);
         m.tallTarget = rnd.Next(min, max + 1);
-        int wanted = Mathf.FloorToInt(m.tallTarget * GameRules.HighRoomShare + 0.5f);
+        int wanted = FloorSteps(m.tallTarget * GameRules.HighRoomShare + 0.5f);
         var schemas = new List<int>();
         for (int k = 0; k < HighSchemaData.Length; k++) schemas.Add(k);
         for (int k = schemas.Count - 1; k > 0; k--) { int r = rnd.Next(k + 1); (schemas[k], schemas[r]) = (schemas[r], schemas[k]); }
@@ -119,7 +119,7 @@ public static partial class WorldBuilder
                 rect = new RectInt(i0, j0, HighCells, HighCells),
                 schema = schemas[m.highRooms.Count],
                 rot = rnd.Next(4),
-                ceil = Mathf.Round(Rand(rnd, GameRules.HighRoomMinHeight, maxHeight)),
+                ceil = RoundSteps(Rand(rnd, GameRules.HighRoomMinHeight, maxHeight)),
             };
             // 1 ou 2 des 4 emplacements de Super Monticules.
             int supers = 1 + rnd.Next(2), crosses = HighSchemas[hr.schema].crosses.Count;
@@ -184,6 +184,16 @@ public static partial class WorldBuilder
     // Le point du schéma est-il sur une dalle de ce niveau (ponts compris) ?
     static bool OnHighSlab(HighSchema s, Vector2 p, int level, bool bridgesOnly = false)
     {
+        if (Known(100012, out bool said))
+            return said;
+        learning++;
+        said = OnHighSlabHere(s, p, level, bridgesOnly);
+        learning--;
+        return Say(said, 100012);
+    }
+
+    static bool OnHighSlabHere(HighSchema s, Vector2 p, int level, bool bridgesOnly)
+    {
         foreach (var slab in s.slabs)
             if (slab.level == level && (!bridgesOnly || slab.bridge) && p.x >= slab.r.xMin - 0.02f && p.x <= slab.r.xMax + 0.02f && p.y >= slab.r.yMin - 0.02f && p.y <= slab.r.yMax + 0.02f) return true;
         return false;
@@ -200,6 +210,16 @@ public static partial class WorldBuilder
     }
 
     static bool InHighStairs(HighSchema s, Vector2 p, float side, float ends)
+    {
+        if (Known(100013, out bool said))
+            return said;
+        learning++;
+        said = InHighStairsHere(s, p, side, ends);
+        learning--;
+        return Say(said, 100013);
+    }
+
+    static bool InHighStairsHere(HighSchema s, Vector2 p, float side, float ends)
     {
         foreach (var st in s.stairs) if (HighStairArea(st, side, ends).Contains(p)) return true;
         return false;
@@ -333,7 +353,7 @@ public static partial class WorldBuilder
         float W = PaintingStairWidth, from = HighLevel(st.from), to = HighLevel(st.to);
         Vector3 foot = PaintPoint(st.foot.x, st.foot.y, 0f), head = PaintPoint(st.head.x, st.head.y, 0f);
         Vector3 dir = (head - foot).normalized;
-        int steps = Mathf.RoundToInt((to - from) / PaintingStepRise);
+        int steps = RoundSteps((to - from) / PaintingStepRise);
         float run = Vector3.Distance(foot, head), depth = run / steps, rise = (to - from) / steps;
         bool alongX = Mathf.Abs(dir.x) > 0.5f;
         Vector3 Oriented(float along, float height, float acrossW) => alongX ? new Vector3(along, height, acrossW) : new Vector3(acrossW, height, along);

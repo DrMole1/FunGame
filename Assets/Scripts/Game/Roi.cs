@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Le Roi (entité ID 8, type Cauchemar, V0.4.7) : grande entité bipède et mince, long cou dressé, dents pointues, drap sur
-// les yeux et couronne, une longue épée bâtarde à la main ; de la taille de La Dame.
+// les yeux et couronne, une longue épée bâtarde à la main ; de la taille de La Reine.
 // "En recherche", il arpente le terrain sans un bruit (x0,7), s'arrête parfois 2 à 5 s, immobile (toutes les 7 à 15 s),
 // puis repart (20 % : demi-tour). S'il voit une Balise, il s'y rend (puis 40 s sans s'en soucier). Toutes les lumières à
 // moins de 30 m de lui clignotent frénétiquement (géré chez chaque joueur). Un joueur repéré à 20 m devant lui est

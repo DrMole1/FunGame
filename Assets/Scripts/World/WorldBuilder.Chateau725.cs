@@ -56,8 +56,8 @@ public static partial class WorldBuilder
         size = Mathf.Min(size * CandleScale, Mathf.Min(b.size.x, b.size.z) * 0.8f);
         Vector3 at = new Vector3(b.center.x + offset.x * b.extents.x, b.max.y, b.center.z + offset.y * b.extents.z);
         // Sur la surface réelle du dessus (la collision de l'objet, sinon sa boîte englobante).
-        if (Physics.Raycast(at + Vector3.up * 0.6f, Vector3.down, out RaycastHit hit, 1.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-            && hit.transform.IsChildOf(under.transform)) at.y = hit.point.y;
+        if (Say(Physics.Raycast(at + Vector3.up * 0.6f, Vector3.down, out RaycastHit hit, 1.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            && hit.transform.IsChildOf(under.transform))) at.y = Say(hit.point.y);
         return PlaceCandle(parent, at, rnd, size);
     }
 
@@ -71,7 +71,17 @@ public static partial class WorldBuilder
     // V0.7.26 (Note 02) : caisses creuses (Caisse1 et Caisse3, ouvertes en haut) : ni enclume, ni bougie, ni Rasput Prototype dessus.
     public static bool HollowCrate(GameObject crate) => crate != null && (crate.name == "Caisse1" || crate.name == "Caisse3");
 
-    static bool CandleRoom(Vector3 p, float radius = 0.3f) =>
+    static bool CandleRoom(Vector3 p, float radius = 0.3f)
+    {
+        if (Known(100010, out bool said))
+            return said;
+        learning++;
+        said = CandleRoomHere(p, radius);
+        learning--;
+        return Say(said, 100010);
+    }
+
+    static bool CandleRoomHere(Vector3 p, float radius) =>
         !Physics.CheckSphere(p + Vector3.up * (radius + 0.05f), radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
 
     // Étage intermédiaire : complète jusqu'à 10 bougies (celles des caisses comprises), au sol, contre les amas, loin de l'escalier.
@@ -84,7 +94,7 @@ public static partial class WorldBuilder
             float a = Rand(rnd, 0f, 360f);
             if (Mathf.Abs(Mathf.DeltaAngle(a, access)) < StorageAccessClear) continue;
             Vector3 p = c + Quaternion.Euler(0f, a, 0f) * Vector3.forward * (disc - Rand(0.6f, 1.6f, rnd));
-            if (placed.Exists(q => Flat(q.p - p) < q.r + 0.25f) || !CandleRoom(p)) continue;
+            if (Say(placed.Exists(q => Flat(q.p - p) < q.r + 0.25f)) || !CandleRoom(p)) continue;
             if (PlaceCandle(props, p, rnd) != null) { placed.Add((p, 0.25f)); wanted--; }
         }
     }
@@ -160,7 +170,7 @@ public static partial class WorldBuilder
                 {
                     Vector3 p = m.Center(cell.x, cell.y) + n * (Cell * 0.5f - Wall * 0.5f - Rand(rnd, 1.1f, 1.6f)) + side * Rand(rnd, -2f, 2f);
                     p.y = -CemeteryDepth;
-                    if (plan.rounds.Exists(r => Flat(r.center - p) < r.radius + 0.6f) || !CandleRoom(p)) continue;
+                    if (Say(plan.rounds.Exists(r => Flat(r.center - p) < r.radius + 0.6f)) || !CandleRoom(p)) continue;
                     if (PlaceCandle(props, p, rnd, 0f, true) != null) k++;
                 }
             }
@@ -178,7 +188,7 @@ public static partial class WorldBuilder
         {
             float gap = Mathf.Rad2Deg * (1.4f / Mathf.Max(1f, rr));
             float from = access + gap, span = 360f - 2f * gap;
-            int n = Mathf.Max(2, Mathf.CeilToInt(span * Mathf.Deg2Rad * rr / RailUnit));
+            int n = Mathf.Max(2, CeilSteps(span * Mathf.Deg2Rad * rr / RailUnit));
             for (int k = 0; k < n; k++)
             {
                 float a0 = from + span * k / n, a1 = from + span * (k + 1) / n;
@@ -212,7 +222,7 @@ public static partial class WorldBuilder
         Vector3 dir = Quaternion.Euler(0f, angle, 0f) * Vector3.forward;
         Vector3 into = Quaternion.Euler(0f, angle + 90f * inward, 0f) * Vector3.forward * 0.22f;
         Vector3 a = floor + dir * r0 + into, b = floor + dir * r1 + into;
-        int n = Mathf.Max(1, Mathf.CeilToInt((r1 - r0) / RailUnit));
+        int n = Mathf.Max(1, CeilSteps((r1 - r0) / RailUnit));
         for (int k = 0; k < n; k++) RailSegment(parent, Vector3.Lerp(a, b, k / (float)n), Vector3.Lerp(a, b, (k + 1) / (float)n));
     }
 
@@ -240,7 +250,7 @@ public static partial class WorldBuilder
             Material marble = GameArt.Lit("RambardeMarbre", new Color(0.88f, 0.88f, 0.86f), GameArt.Noise("concrete", 64, 0.92f, 0.1f, 3), 0.4f);
             GameArt.Prim(PrimitiveType.Cube, holder, new Vector3(0f, TowerRailHeight - 0.05f, 0f), new Vector3(len, 0.1f, 0.25f), marble);
             GameArt.Prim(PrimitiveType.Cube, holder, new Vector3(0f, 0.05f, 0f), new Vector3(len, 0.1f, 0.25f), marble);
-            int posts = Mathf.Max(2, Mathf.RoundToInt(len / 0.35f));
+            int posts = Mathf.Max(2, RoundSteps(len / 0.35f));
             for (int k = 0; k < posts; k++)
                 GameArt.Prim(PrimitiveType.Cylinder, holder, new Vector3(-len * 0.5f + (k + 0.5f) * len / posts, TowerRailHeight * 0.5f, 0f), new Vector3(0.12f, TowerRailHeight * 0.4f, 0.12f), marble);
         }
@@ -280,7 +290,7 @@ public static partial class WorldBuilder
             float r = Mathf.Max(lb.extents.x, lb.extents.z) * go.transform.lossyScale.x;
             Vector3 dir = Quaternion.Euler(0f, a, 0f) * Vector3.forward;
             Vector3 p = floor + dir * (wallIn - r - 0.15f);
-            if (placed.Exists(q => Flat(q.p - p) < q.r + r + 0.1f)) { Object.Destroy(go); continue; }
+            if (Say(placed.Exists(q => Flat(q.p - p) < q.r + r + 0.1f))) { Object.Destroy(go); continue; }
             go.transform.SetPositionAndRotation(p, Quaternion.Euler(0f, a + Rand(rnd, -15f, 15f), 0f));
             AddPropCollider(go);
             placed.Add((p, r));
@@ -294,7 +304,7 @@ public static partial class WorldBuilder
             float a = put < 4 ? back + Rand(rnd, -22f, 22f) : Rand(rnd, 0f, 360f);
             if (InSector(a, round.arrivalFrom - 10f, round.arrivalTo + 25f)) continue;
             Vector3 p = floor + Quaternion.Euler(0f, a, 0f) * Vector3.forward * (wallIn - Rand(rnd, 0.6f, put < 4 ? 1.8f : 1.3f));
-            if (placed.Exists(q => Flat(q.p - p) < q.r + 0.2f) || !CandleRoom(p)) continue;
+            if (Say(placed.Exists(q => Flat(q.p - p) < q.r + 0.2f)) || !CandleRoom(p)) continue;
             if (PlaceCandle(holder, p, rnd) != null) { placed.Add((p, 0.2f)); put++; }
         }
         candleTint = Color.white;

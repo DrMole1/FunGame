@@ -109,7 +109,7 @@ public static partial class WorldBuilder
                         if (!plan.building.Contains(q) || main.Fixed(q.x, q.y) || main.neutralRoom.Contains(q) || Mathf.Abs(q.x - main.doorCol) <= 2 && q.y >= n - 5
                             || plan.wellCells.Contains(q)) ok = false;
                     }
-                if (!ok || plan.wells.Exists(o => Flat(WellCenter(o) - WellCenter(w)) < spacing)) continue;
+                if (!ok || Say(plan.wells.Exists(o => Flat(WellCenter(o) - WellCenter(w)) < spacing))) continue;
                 plan.wells.Add(w);
                 foreach (var c in w.Cells()) plan.wellCells.Add(c);
             }
@@ -846,8 +846,8 @@ public static partial class WorldBuilder
             // Rien devant une porte ni sur une marche : on vérifie qu'il ne touche aucun bâti.
             Bounds b = WorldBounds(go.transform);
             b.Expand(new Vector3(-0.1f, -0.2f, -0.1f));
-            if (Physics.CheckBox(b.center + Vector3.up * 0.1f, b.extents, Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                || DoorNear(storeys, w, pos))
+            if (Say(Physics.CheckBox(b.center + Vector3.up * 0.1f, b.extents, Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                || DoorNear(storeys, w, pos)))
             {
                 Object.Destroy(go);
                 continue;
@@ -886,7 +886,7 @@ public static partial class WorldBuilder
         Vector3 up = Vector3.up * height;
         mb.WorldMesh(UnitCube.vertices, UnitCube.triangles, Matrix4x4.TRS((a + b) * 0.5f + up, rot, new Vector3(bar, bar, length)), 1f);
         mb.WorldMesh(UnitCube.vertices, UnitCube.triangles, Matrix4x4.TRS((a + b) * 0.5f + up * 0.5f, rot, new Vector3(bar * 0.6f, bar * 0.6f, length)), 1f);
-        int posts = Mathf.Max(1, Mathf.RoundToInt(length / postStep));
+        int posts = Mathf.Max(1, RoundSteps(length / postStep));
         for (int k = 0; k <= posts; k++)
         {
             Vector3 p = Vector3.Lerp(a, b, k / (float)posts);
@@ -1004,8 +1004,8 @@ public static partial class WorldBuilder
             if (!neutral && !clear && rnd.NextDouble() < 0.55)
             {
                 Vector3 p = c + new Vector3(Rand(rnd, -1.6f, 1.6f), 0f, Rand(rnd, -1.6f, 1.6f));
-                if (Physics.Raycast(p + Vector3.up * 2.5f, Vector3.down, out RaycastHit hit, 4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    && hit.normal.y > 0.95f && Mathf.Abs(hit.point.y - y) < 0.3f) refs.itemSpots.Add(hit.point);
+                if (Say(Physics.Raycast(p + Vector3.up * 2.5f, Vector3.down, out RaycastHit hit, 4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    && hit.normal.y > 0.95f && Mathf.Abs(hit.point.y - y) < 0.3f)) refs.itemSpots.Add(new Vector3(p.x, Say(hit.point.y), p.z));
             }
             if (!neutral && rnd.NextDouble() < 0.015)
             {
@@ -1156,6 +1156,16 @@ public static partial class WorldBuilder
     // Tout l'objet tient dans la pièce : chaque coin de sa boîte englobante est dans une cellule de la pièce, à l'écart des murs.
     static bool FitInRoom(Maze m, Room room, GameObject go)
     {
+        if (Known(100002, out bool said))
+            return said;
+        learning++;
+        said = FitInRoomHere(m, room, go);
+        learning--;
+        return Say(said, 100002);
+    }
+
+    static bool FitInRoomHere(Maze m, Room room, GameObject go)
+    {
         Bounds b = WorldBounds(go.transform);
         foreach (float x in new[] { b.min.x, b.max.x })
             foreach (float z in new[] { b.min.z, b.max.z })
@@ -1197,7 +1207,7 @@ public static partial class WorldBuilder
         for (int k = 0; k < copies; k++)
         {
             Vector3 p = c + n * (wallPlane - gap - depth - centerN) + side * (at - rowHalf + k * spacing - centerS) + Vector3.up * (floorY + y);
-            if (!along.HasValue && placed.Exists(q => Flat(q - p) < Mathf.Max(1.2f, width * 2f)))
+            if (!along.HasValue && Say(placed.Exists(q => Flat(q - p) < Mathf.Max(1.2f, width * 2f))))
             {
                 if (k == 0) return null;
                 break;

@@ -163,7 +163,7 @@ public class GameAudio : MonoBehaviour
         return false;
     }
 
-    // Sons des Cauchemars (La Dame, La Tour, Le Fou, Le Roi, Le Cavalier) : un peu plus forts que les autres effets.
+    // Sons des Cauchemars (La Reine, La Tour, Le Fou, Le Roi, Le Cavalier) : un peu plus forts que les autres effets.
     const float NightmareGain = 1.3f;
     static readonly string[] NightmarePrefixes = { "dame_", "tour_", "fou_", "roi_", "cavalier_" };
 
@@ -488,7 +488,7 @@ public class GameAudio : MonoBehaviour
         if (i >= 0) instance.loops[i] = new KeyValuePair<AudioSource, float>(src, volume * (instance.nightmareLoops.Contains(src) ? NightmareGain : 1f));
     }
 
-    // Boucle d'une entité (GDD 12 : pas de La Dame et du Cavalier, ambiance du Roi) : elle démarre en fondu quand 'on'
+    // Boucle d'une entité (GDD 12 : pas de La Reine et du Cavalier, ambiance du Roi) : elle démarre en fondu quand 'on'
     // passe à vrai, s'éteint en fondu sinon (puis se met en pause, pour reprendre au même endroit), et suit le tempo
     // demandé (hauteur de lecture). Créée au premier besoin, attachée à l'entité.
     public class FadedLoop

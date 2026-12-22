@@ -378,9 +378,10 @@ public class Pion : Entity
                     curiousTimer = CuriousDelay();
                 }
                 // Il garde ses distances : il suit le joueur jusqu'à 5 m, sans s'approcher plus.
-                if (d > GameRules.PionWatchDistance) Pursue(target, dt);
+                // V0.9.2 : le Pion Nerveux, lui, s'approche aussi tant qu'un mur lui cache le joueur.
+                if (d > GameRules.PionWatchDistance || Breed == Variant.Nerveux && Current == State.Curious && LostSight(target, dt)) Pursue(target, dt);
                 else Face(target.Position, dt);
-                if (Current == State.Curious) UpdateCurious(target, dt);
+                if (Current == State.Curious) UpdateCurious(players, target, dt);
                 break;
             }
 
@@ -535,9 +536,22 @@ public class Pion : Entity
 
     // ---------- Pion Nerveux (V0.7.29, 8.13) ----------
 
+    // Du canon de son arme à la poitrine du joueur : la ligne de tir.
+    bool HasShot(PlayerPresence target) => ClearLine(transform.position + Vector3.up * 0.55f, target.Position + Vector3.up * 0.3f);
+
+    // Un mur lui cache le joueur : il avance vers lui jusqu'à l'avoir en vue un court instant (sinon il s'arrêterait au ras du coin
+    // et le reperdrait au moindre pas).
+    float hiddenFor;
+
+    bool LostSight(PlayerPresence target, float dt)
+    {
+        hiddenFor = HasShot(target) ? Mathf.Max(0f, hiddenFor - dt) : GameRules.NerveuxSightHold;
+        return hiddenFor > 0f;
+    }
+
     // État curieux : à la fin du délai, il attaque ; le Pion Nerveux, contre un autre joueur que le dernier visé au fusil, sort
     // plutôt son fusil, reste curieux 4 à 8 s, puis tire si le joueur est à moins de 7 m (et en vue), et range son arme.
-    void UpdateCurious(PlayerPresence target, float dt)
+    void UpdateCurious(IReadOnlyList<PlayerPresence> players, PlayerPresence target, float dt)
     {
         if (holsterTimer >= 0f)
         {
@@ -552,8 +566,7 @@ public class Pion : Entity
         if (gunOut)
         {
             aimTimer -= dt;
-            Vector3 muzzle = transform.position + Vector3.up * 0.55f;
-            bool inReach = HorizontalDistance(target) < GameRules.NerveuxRange && ClearLine(muzzle, target.Position + Vector3.up * 0.3f);
+            bool inReach = HorizontalDistance(target) < GameRules.NerveuxRange && HasShot(target);
             // V0.9.2 : peu avant le tir (s'il peut toucher), le joueur visé est immobilisé et regarde le Pion malgré lui, jusqu'au tir.
             if (!aimLocked && aimTimer <= GameRules.NerveuxLockTime && inReach)
             {
@@ -586,6 +599,10 @@ public class Pion : Entity
             gunOut = true;
             aimLocked = false;
             aimTimer = Range(GameRules.NerveuxAimMin, GameRules.NerveuxAimMax);
+            // V0.9.2 : l'arme sortie attire le regard de tous les joueurs à moins de 8 m (même derrière un mur).
+            foreach (var p in players)
+                if (Valid(p) && Vector3.Distance(p.Position, transform.position) < GameRules.NerveuxGlanceRange)
+                    Host?.LockLook(this, p.PlayerId, GameRules.NerveuxGlanceMax, true);
         }
         else if (Breed == Variant.Hypnotiseur) BeginHypnosis(target.PlayerId);
         else BeginRush(target.PlayerId);

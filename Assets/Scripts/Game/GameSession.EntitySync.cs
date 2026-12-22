@@ -154,7 +154,7 @@ public partial class GameSession
                 if (removedEntities.Contains(id)) continue;
                 // V0.8.3 : jusqu'à Baba Yaga (20) ; un numéro inconnu (11 à 15) n'est pas une entité.
                 int rawKind = NetworkGame.I(p[1]);
-                if (rawKind < (int)EntityKind.Dame || rawKind > (int)EntityKind.BabaYaga || rawKind > (int)EntityKind.TeteDeCloche && rawKind < (int)EntityKind.ClocheAilee) continue;
+                if (rawKind < (int)EntityKind.Reine || rawKind > (int)EntityKind.BabaYaga || rawKind > (int)EntityKind.TeteDeCloche && rawKind < (int)EntityKind.ClocheAilee) continue;
                 var kind = (EntityKind)rawKind;
                 var pos = new Vector3(NetworkGame.P(p[2]), NetworkGame.P(p[3]), NetworkGame.P(p[4]));
                 float yaw = NetworkGame.P(p[5]);

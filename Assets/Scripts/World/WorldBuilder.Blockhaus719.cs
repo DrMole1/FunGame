@@ -220,6 +220,16 @@ public static partial class WorldBuilder
 
     static bool FreeSpace(StoreyFurnish f, Bounds b)
     {
+        if (Known(100001, out bool said))
+            return said;
+        learning++;
+        said = FreeSpaceHere(f, b);
+        learning--;
+        return Say(said, 100001);
+    }
+
+    static bool FreeSpaceHere(StoreyFurnish f, Bounds b)
+    {
         b.Expand(new Vector3(-0.05f, -0.05f, -0.05f));
         foreach (var t in f.taken) if (t.Intersects(b)) return false;
         return true;

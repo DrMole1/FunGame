@@ -4,21 +4,21 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 
-// Prépare La Dame à partir des fichiers Meshy de Assets/Models/Dame/ : import Humanoid, textures, os des griffes,
-// Animator (Idle, Walk, Run, Attack) et asset Resources/DameArt lu par le jeu.
-public static class DameSetup
+// Prépare La Reine à partir des fichiers Meshy de Assets/Models/Dame/ : import Humanoid, textures, os des griffes,
+// Animator (Idle, Walk, Run, Attack) et asset Resources/ReineArt lu par le jeu.
+public static class ReineSetup
 {
     const string Dir = "Assets/Models/Dame/";
     const float TargetHeight = 2.66f; // plus grande que les personnages (1,7 m)
 
-    [MenuItem("FunGame/Installer La Dame")]
+    [MenuItem("FunGame/Installer La Reine")]
     public static void Setup()
     {
         string riggedPath = Dir + "Dame_Rigged.fbx";
         var rigged = AssetImporter.GetAtPath(riggedPath) as ModelImporter;
         if (rigged == null)
         {
-            Debug.LogWarning("La Dame : " + riggedPath + " introuvable, le jeu utilisera une silhouette en primitives.");
+            Debug.LogWarning("La Reine : " + riggedPath + " introuvable, le jeu utilisera une silhouette en primitives.");
             return;
         }
         rigged.animationType = ModelImporterAnimationType.Human;
@@ -37,7 +37,7 @@ public static class DameSetup
         rigged.SaveAndReimport();
 
         Avatar avatar = AssetDatabase.LoadAllAssetsAtPath(riggedPath).OfType<Avatar>().First();
-        if (!avatar.isValid || !avatar.isHuman) Debug.LogError("La Dame : avatar Humanoid invalide.");
+        if (!avatar.isValid || !avatar.isHuman) Debug.LogError("La Reine : avatar Humanoid invalide.");
 
         AnimationClip walk = CharacterSetup.ImportClip(Dir + "Dame_Walk.fbx", "Walk", avatar, true, true);
         AnimationClip run = CharacterSetup.ImportClip(Dir + "Dame_Run.fbx", "Run", avatar, true, true);
@@ -57,11 +57,11 @@ public static class DameSetup
         sm.defaultState = idle;
         CauchemarSetup.AddTurnStates(controller); // V0.7.28 : demi-tour
 
-        const string artPath = "Assets/Resources/DameArt.asset";
-        var art = AssetDatabase.LoadAssetAtPath<DameArt>(artPath);
+        const string artPath = "Assets/Resources/ReineArt.asset";
+        var art = AssetDatabase.LoadAssetAtPath<ReineArt>(artPath);
         if (art == null)
         {
-            art = ScriptableObject.CreateInstance<DameArt>();
+            art = ScriptableObject.CreateInstance<ReineArt>();
             AssetDatabase.CreateAsset(art, artPath);
         }
         art.model = BuildFingerRig(riggedPath) ?? AssetDatabase.LoadAssetAtPath<GameObject>(riggedPath);
@@ -69,13 +69,13 @@ public static class DameSetup
         art.scale = TargetHeight / CharacterSetup.MeasureHeight(art.model);
         EditorUtility.SetDirty(art);
         AssetDatabase.SaveAssets();
-        Debug.Log("La Dame installée (échelle " + art.scale.ToString("0.###") + ").");
+        Debug.Log("La Reine installée (échelle " + art.scale.ToString("0.###") + ").");
     }
 
     // ================= Doigts articulés (V0.7.28, 19 Note 01) =================
     // Le rig Meshy s'arrête au poignet : les griffes en métal suivent la main d'un bloc. On ajoute deux os par griffe
     // (base et pointe), enfants de la main, et on redistribue sur eux les poids de la main. Les griffes sont repérées
-    // comme des îlots de maillage au-delà des jointures ; le jeu les plie ensuite en flexions régulières (Dame.cs).
+    // comme des îlots de maillage au-delà des jointures ; le jeu les plie ensuite en flexions régulières (Reine.cs).
     // Résultat : Dame.prefab (avatar et squelette du FBX + os "Doigt_<L|R><n>_<a|b>") et son maillage Dame_Mesh.asset.
     const float KnuckleDistance = 0.12f;   // au-delà, le long de l'avant-bras : les griffes
     const float BlendStart = 0.04f;        // entre 0,04 et 0,12 m : transition progressive main -> base de griffe
@@ -113,7 +113,7 @@ public static class DameSetup
                 string handName = side == "L" ? "LeftHand" : "RightHand";
                 int hi = bones.FindIndex(b => b.name == handName);
                 int fi = bones.FindIndex(b => b.name == (side == "L" ? "LeftForeArm" : "RightForeArm"));
-                if (hi < 0 || fi < 0) { Debug.LogWarning("La Dame : " + handName + " introuvable, pas de doigts."); continue; }
+                if (hi < 0 || fi < 0) { Debug.LogWarning("La Reine : " + handName + " introuvable, pas de doigts."); continue; }
                 Transform hand = bones[hi];
                 Matrix4x4 handMesh = bindposes[hi].inverse;
                 Vector3 h = handMesh.MultiplyPoint3x4(Vector3.zero);
@@ -208,7 +208,7 @@ public static class DameSetup
             // Rechargé depuis le disque : sinon la référence au maillage réécrit peut rester vide en mémoire.
             AssetDatabase.ImportAsset(Dir + "Dame.prefab", ImportAssetOptions.ForceUpdate);
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Dir + "Dame.prefab");
-            Debug.Log("La Dame : " + added + " os de doigts ajoutés.");
+            Debug.Log("La Reine : " + added + " os de doigts ajoutés.");
             return prefab;
         }
         finally

@@ -36,7 +36,8 @@ public partial class GameSession
     void StartNextZone()
     {
         int index = zones.Count + 1;
-        zoneBuild = WorldBuilder.StartZoneBuild(worldRoot, seed, index, index > 1 ? zones[index - 2] : null);
+        hostChoices.TryGetValue(index, out string choices);
+        zoneBuild = WorldBuilder.StartZoneBuild(worldRoot, seed, index, index > 1 ? zones[index - 2] : null, choices);
     }
 
     // À chaque image : avance la génération des zones qui manquent (les joueurs sont encore loin d'elles).
@@ -44,7 +45,7 @@ public partial class GameSession
     {
         if (zoneBuild == null)
         {
-            if (zones.Count >= zoneCount) return;
+            if (zones.Count >= zoneCount || !HostChoicesReady(zones.Count + 1)) return;
             StartNextZone();
         }
         // Chargement : du temps est laissé à la navigation et au décor, s'il leur reste du travail.
@@ -75,6 +76,7 @@ public partial class GameSession
     void CompleteZoneBuild()
     {
         WorldBuilder.ZoneRefs zone = zoneBuild.Refs;
+        WorldBuilder.Decisions choices = zoneBuild.Decisions;
         int index = zones.Count + 1;
         zoneBuild = null;
         // Étapes de cette zone : estimation pour la barre de chargement de la suivante.
@@ -90,6 +92,8 @@ public partial class GameSession
             HubZero.Dress(zone.hubZero);
             UpdateScreens();
         }
+        SyncZoneSpots(zone);
+        ShareChoices(zone, choices);
         if (itemsRound == round) SpawnZoneItems(zone);
         RefreshGlyphPaws();
     }
@@ -107,6 +111,7 @@ public partial class GameSession
             if (z.root != null) Destroy(z.root);
         }
         zones.Clear();
+        ClearWorldSync();
         for (int i = hubs.Count - 1; i >= 1; i--)
         {
             if (hubs[i].root != null) Destroy(hubs[i].root.gameObject);
@@ -895,6 +900,22 @@ public partial class GameSession
             case "BL" when f.Length >= 7:
                 if (f[1] != net.MyId && HubBall.All.TryGetValue(NetworkGame.I(f[2]), out var kicked) && kicked != null)
                     kicked.Apply(NetworkGame.P(f[3]), NetworkGame.P(f[4]), NetworkGame.P(f[5]), NetworkGame.P(f[6]));
+                return true;
+            // Emplacements des monticules (GameSession.SpotSync).
+            case "ZV" when host && f.Length >= 4:
+                AnswerSpotCheck(from, NetworkGame.I(f[1]), NetworkGame.I(f[2]), f[3]);
+                return true;
+            case "ZD" when host && f.Length >= 3:
+                AnswerChoices(from, NetworkGame.I(f[1]), NetworkGame.I(f[2]));
+                return true;
+            case "ZL" when !host && f.Length >= 6:
+                ReceiveChoices(NetworkGame.I(f[1]), NetworkGame.I(f[2]), NetworkGame.I(f[3]), NetworkGame.I(f[4]), f[5]);
+                return true;
+            case "ZF" when host && f.Length >= 4:
+                CheckPrint(from, NetworkGame.I(f[1]), NetworkGame.I(f[2]), f[3]);
+                return true;
+            case "ZS" when !host && f.Length >= 6:
+                ReceiveSpots(NetworkGame.I(f[1]), NetworkGame.I(f[2]), NetworkGame.I(f[3]), NetworkGame.I(f[4]), f[5]);
                 return true;
             case "SN" when host:
                 SpawnTete(from);

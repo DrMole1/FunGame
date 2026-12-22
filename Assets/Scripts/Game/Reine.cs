@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// La Dame (entité ID 2, type Cauchemar, V0.4.6). Elle rôde au hasard dans le labyrinthe à la vitesse normale des joueurs ;
+// La Reine (entité ID 2, type Cauchemar, V0.4.6). Elle rôde au hasard dans le labyrinthe à la vitesse normale des joueurs ;
 // ses pas résonnent en écho jusqu'à 30 m. Dès qu'elle voit un personnage à 20 m (ou qu'il passe à moins de 4 m d'elle),
 // elle crie et le prend en chasse (x1,05 ; x2,2 tant qu'il la regarde) pendant 12 à 15 secondes, et attaque à moins
 // de 1,3 m (100 de dégâts ; V0.9.0 : le survivant n'est plus repoussé). Elle ne saute pas, ne tombe pas et ne flotte pas : elle suit la grille de
@@ -10,11 +10,11 @@ using UnityEngine;
 // à 12 secondes d'intervalle au moins.
 // V0.7.28 (19, Note 01) : nouveau modèle Meshy (masque, couronne, voile, cou et griffes en métal). Le cou reste droit et
 // stable ; la tête penche de 20° à gauche, attend 2 s, puis de 20° à droite, attend 2 s, et ainsi de suite. Les griffes
-// (os ajoutés par "FunGame/Installer La Dame") ne restent jamais figées : flexions régulières d'avant en arrière, plus
+// (os ajoutés par "FunGame/Installer La Reine") ne restent jamais figées : flexions régulières d'avant en arrière, plus
 // amples à la marche et en chasse ; elles s'ouvrent puis se referment sur le coup.
 // À moins de 1,3 m d'un joueur, elle l'immobilise le temps de son geste et le frappe, puis repart en recherche
 // (ce joueur est ignoré pendant IgnoreAfterChase secondes).
-public class Dame : Entity
+public class Reine : Entity
 {
     public enum State : byte { Wander = 0, Chase = 1, Attack = 2 }
 
@@ -31,8 +31,8 @@ public class Dame : Entity
     const float SenseRadius = 4f;
     const float IgnoreAfterChase = 5f;   // 8.2 (V0.7.33, avant : 6)
 
-    public override EntityKind Kind => EntityKind.Dame;
-    public override string DisplayName => "La Dame";
+    public override EntityKind Kind => EntityKind.Reine;
+    public override string DisplayName => "La Reine";
     public override float ChestHeight => 1.4f * GameRules.BigEntityScale;
     protected override float ModelScale => GameRules.BigEntityScale;
     public override bool Nightmare => true;
@@ -45,11 +45,11 @@ public class Dame : Entity
     readonly Dictionary<string, float> ignoreUntil = new Dictionary<string, float>();
     float attackClipLength = AttackDuration;
 
-    protected override void Init() => wailTimer = Range(GameRules.DameWailMin, GameRules.DameWailMax);
+    protected override void Init() => wailTimer = Range(GameRules.ReineWailMin, GameRules.ReineWailMax);
 
     protected override void BuildVisual()
     {
-        var art = Resources.Load<DameArt>("DameArt");
+        var art = Resources.Load<ReineArt>("ReineArt");
         if (art != null && art.model != null)
         {
             var model = Instantiate(art.model, transform);
@@ -79,9 +79,9 @@ public class Dame : Entity
         else
         {
             // Repli : robe, voile et couronne en primitives.
-            Material robe = GameArt.Lit("DameRobe", new Color(0.55f, 0.55f, 0.56f), GameArt.Noise("concrete", 128, 0.75f, 0.2f, 11), 0.05f);
-            Material mask = GameArt.Lit("DameMask", new Color(0.85f, 0.84f, 0.8f), null, 0.6f);
-            Material iron = GameArt.Lit("DameCrown", new Color(0.12f, 0.12f, 0.13f), null, 0.7f);
+            Material robe = GameArt.Lit("ReineRobe", new Color(0.55f, 0.55f, 0.56f), GameArt.Noise("concrete", 128, 0.75f, 0.2f, 11), 0.05f);
+            Material mask = GameArt.Lit("ReineMask", new Color(0.85f, 0.84f, 0.8f), null, 0.6f);
+            Material iron = GameArt.Lit("ReineCrown", new Color(0.12f, 0.12f, 0.13f), null, 0.7f);
             GameArt.Prim(PrimitiveType.Cylinder, transform, new Vector3(0f, 0.8f, 0f), new Vector3(0.9f, 0.8f, 0.7f), robe);
             GameArt.Prim(PrimitiveType.Sphere, transform, new Vector3(0f, 1.62f, 0f), new Vector3(0.95f, 0.5f, 0.75f), robe);
             GameArt.Prim(PrimitiveType.Sphere, transform, new Vector3(0f, 1.85f, 0f), new Vector3(0.36f, 0.44f, 0.38f), robe);
@@ -104,7 +104,7 @@ public class Dame : Entity
                 {
                     hitDone = true;
                     var target = Find(players, TargetId);
-                    if (target != null && InReach(target, HitDistance)) Host?.Hit(this, TargetId, GameRules.DameDamage, 0f);
+                    if (target != null && InReach(target, HitDistance)) Host?.Hit(this, TargetId, GameRules.ReineDamage, 0f);
                 }
                 // Son geste fini, elle lâche sa proie et repart en recherche.
                 if (attackTimer >= AttackDuration) StopChase();
@@ -115,7 +115,7 @@ public class Dame : Entity
                 chaseTimer -= dt;
                 var target = Find(players, TargetId);
                 if (chaseTimer <= 0f || !Valid(target)) { StopChase(); break; }
-                Speed = GameRules.BaseSpeed * (Watched ? GameRules.DameWatchedMultiplier : GameRules.DameChaseMultiplier);
+                Speed = GameRules.BaseSpeed * (Watched ? GameRules.ReineWatchedMultiplier : GameRules.ReineChaseMultiplier);
                 Pursue(target, dt);
                 if (InReach(target, AttackStartDistance)) StartAttack(target.PlayerId);
                 break;
@@ -133,13 +133,13 @@ public class Dame : Entity
                     if (ignoreUntil.TryGetValue(p.PlayerId, out float until) && Time.time < until) continue;
                     if (InReach(p, AttackStartDistance)) { BeginChase(p); StartAttack(p.PlayerId); return; }
                     if (Senses(p)) { BeginChase(p); return; }
-                    if (Sees(p, EyeHeight, GameRules.DameSightRange, FieldOfView)) { BeginChase(p); return; }
+                    if (Sees(p, EyeHeight, GameRules.ReineSightRange, FieldOfView)) { BeginChase(p); return; }
                 }
                 // Cri de souffrance, de temps en temps (au moins 12 s d'écart).
                 wailTimer -= dt;
                 if (wailTimer <= 0f)
                 {
-                    wailTimer = Range(GameRules.DameWailMin, GameRules.DameWailMax);
+                    wailTimer = Range(GameRules.ReineWailMin, GameRules.ReineWailMax);
                     Pulse++;
                 }
                 Wander(dt);
@@ -156,7 +156,7 @@ public class Dame : Entity
     {
         Current = State.Chase;
         TargetId = p.PlayerId;
-        chaseTimer = Range(GameRules.DameChaseMin, GameRules.DameChaseMax);
+        chaseTimer = Range(GameRules.ReineChaseMin, GameRules.ReineChaseMax);
         Watched = false;
         repathTimer = 0f;
         BeginTurn(p.Position);
@@ -201,7 +201,7 @@ public class Dame : Entity
         // Elle crie en repérant un joueur (Dame_Cri), pitché au hasard. GDD 12 (V0.5.2) : Dame_Cri et Dame_Attaque
         // ne sont entendus que par le joueur visé.
         if ((State)next == State.Chase && (State)previous == State.Wander && TargetIsLocal)
-            GameAudio.Play3DSmooth("dame_scream", transform.position + Vector3.up * 1.7f, 1f, GameRules.DameScreamRange, RandomPitch());
+            GameAudio.Play3DSmooth("dame_scream", transform.position + Vector3.up * 1.7f, 1f, GameRules.ReineScreamRange, RandomPitch());
         if ((State)next == State.Attack && TargetIsLocal) GameAudio.Play3D("dame_attack", transform.position + Vector3.up * 1.4f, 1f, 25f, 0f);
         if ((State)next == State.Attack) attackShownAt = Time.time;
     }
@@ -215,7 +215,7 @@ public class Dame : Entity
     protected override void OnPulse()
     {
         wailShownAt = Time.time;
-        GameAudio.Play3DSmooth("dame_wail", transform.position + Vector3.up * 1.7f, 1f, GameRules.DameScreamRange, RandomPitch());
+        GameAudio.Play3DSmooth("dame_wail", transform.position + Vector3.up * 1.7f, 1f, GameRules.ReineScreamRange, RandomPitch());
     }
 
     void LateUpdate()
@@ -231,9 +231,9 @@ public class Dame : Entity
 
         // Cri de souffrance : le buste se cambre, la tête bascule en arrière et tremble.
         float t = Time.time - wailShownAt;
-        if (t < GameRules.DameWailDuration && Current == State.Wander)
+        if (t < GameRules.ReineWailDuration && Current == State.Wander)
         {
-            float w = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / GameRules.DameWailDuration));
+            float w = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / GameRules.ReineWailDuration));
             float shake = Mathf.Sin(t * 47f) * 4f + Mathf.Sin(t * 31f) * 3f;
             Vector3 side = transform.right;
             if (chestBone != null) chestBone.rotation = Quaternion.AngleAxis(-14f * w, side) * chestBone.rotation;
@@ -268,7 +268,7 @@ public class Dame : Entity
     // ---------- Tête : 20° à gauche, 2 s, 20° à droite, 2 s ----------
     const float HeadTilt = 20f, HeadHold = 2f, HeadSwing = 0.5f;
     Quaternion neckRest;
-    // Chaque Dame a son propre rythme.
+    // Chaque Reine a son propre rythme.
     float tiltOffset;
 
     // Roulis de la tête (positif : vers sa gauche).
@@ -347,7 +347,7 @@ public class Dame : Entity
         clawTip[i].localRotation = clawTipRest[i] * Quaternion.AngleAxis(tipAngle, Vector3.right);
     }
 
-    readonly GameAudio.FadedLoop steps = new GameAudio.FadedLoop("dame_step", 0.7f, GameRules.DameStepRange, 0.35f);
+    readonly GameAudio.FadedLoop steps = new GameAudio.FadedLoop("dame_step", 0.7f, GameRules.ReineStepRange, 0.35f);
 
     protected override void Animate(float dt)
     {

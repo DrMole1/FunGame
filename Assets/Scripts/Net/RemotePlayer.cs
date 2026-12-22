@@ -88,7 +88,7 @@ public class RemotePlayer : MonoBehaviour
         LastHeardAt = Time.unscaledTime;
         if (!smoother.Push(time, pos, yaw)) return;
         lookPitch = pitch;
-        // La logique de jeu (La Dame, détection...) utilise la position la plus récente, pas celle affichée.
+        // La logique de jeu (La Reine, détection...) utilise la position la plus récente, pas celle affichée.
         presence.HasNetPosition = true;
         presence.NetPosition = pos;
         LastYaw = yaw;

@@ -62,7 +62,8 @@ public class OrbitCamera : MonoBehaviour
         FixedView = null;
         ForcedLook = null;
         MetronomeTilt = 0f;
-        HypnoZoom = 0f;
+        HypnoZoom = glanceZoom = 0f;
+        GlanceZoom = false;
         Dread = 0f;
         Dying = false;
         shake = 0f;
@@ -384,6 +385,9 @@ public class OrbitCamera : MonoBehaviour
         lobbyZoom = Mathf.MoveTowards(lobbyZoom, skinZoom ? 1f : 0f, Time.deltaTime / (skinZoom ? LobbyZoomIn : LobbyZoomOut));
         wanted *= Mathf.Lerp(1f, LobbyZoomFov, Mathf.SmoothStep(0f, 1f, lobbyZoom));
         wanted *= Mathf.Lerp(1f, GameRules.HypnoZoomFov, Mathf.SmoothStep(0f, 1f, HypnoZoom));
+        glanceZoom = Mathf.MoveTowards(glanceZoom, GlanceZoom ? 1f : 0f,
+            Time.deltaTime / (GlanceZoom ? GameRules.NerveuxGlanceZoomIn : GameRules.NerveuxGlanceZoomOut));
+        wanted *= Mathf.Lerp(1f, GameRules.NerveuxGlanceFov, Mathf.SmoothStep(0f, 1f, glanceZoom));
         cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, wanted + shake * CameraMotion.Shake * 12f, 1f - Mathf.Exp(-10f * Time.deltaTime));
         if (zoomPunch >= 0f)
         {
@@ -629,6 +633,9 @@ public class OrbitCamera : MonoBehaviour
     public static float MetronomeTilt;
     // V0.7.30 (8.14) : zoom de l'hypnose (0 à 1) : le champ de vision se resserre jusqu'à GameRules.HypnoZoomFov.
     public static float HypnoZoom;
+    // V0.9.2 : Pion Nerveux qui sort son arme : léger zoom tant que le regard est tiré vers lui, puis retour en douceur.
+    public static bool GlanceZoom;
+    static float glanceZoom;
 
     Vector3 HeadBob(PlayerController controller, Quaternion rot, out float roll, out float nod)
     {

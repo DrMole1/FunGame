@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// La Tête de Cloche (entité ID 11, type Sanction, V0.6) : grande entité bipède (taille de La Dame), une cloche de bronze à
+// La Tête de Cloche (entité ID 11, type Sanction, V0.6) : grande entité bipède (taille de La Reine), une cloche de bronze à
 // la place de la tête, armée d'un marteau gravé "WOOF". Elle n'apparaît qu'en cas de Sanction (ordre d'un glyphe non
 // respecté), à 30 m du joueur sanctionné, et ne poursuit que lui : à sa vitesse les 7 premières secondes, puis elle
 // accélère chaque seconde jusqu'à 2,5x au bout de 20 secondes. À moins de 1,4 m, elle l'immobilise et le tue. Elle s'éloigne
@@ -194,7 +194,7 @@ public class TeteDeCloche : Entity
 
     // ================= Modèle =================
 
-    // Modèle Meshy animé (cloche de bronze pour tête), le marteau Meshy dans la main droite. Sans lui : le corps de La Dame
+    // Modèle Meshy animé (cloche de bronze pour tête), le marteau Meshy dans la main droite. Sans lui : le corps de La Reine
     // coiffé de la Cloche Décorative, puis une silhouette en primitives.
     Transform headBone, armBone, foreBone, handBone, hammer;
     float strikeAt = -10f;
@@ -208,7 +208,7 @@ public class TeteDeCloche : Entity
             AddChain();
             return;
         }
-        var art = Resources.Load<DameArt>("DameArt");
+        var art = Resources.Load<ReineArt>("ReineArt");
         if (art != null && art.model != null)
         {
             var model = Instantiate(art.model, transform);
@@ -222,7 +222,7 @@ public class TeteDeCloche : Entity
             animator.runtimeAnimatorController = art.controller;
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
-            // Haillons gris-vert, plus ternes que La Dame.
+            // Haillons gris-vert, plus ternes que La Reine.
             var tint = new MaterialPropertyBlock();
             tint.SetColor("_Color", new Color(0.62f, 0.66f, 0.6f));
             foreach (var r in model.GetComponentsInChildren<Renderer>()) r.SetPropertyBlock(tint);

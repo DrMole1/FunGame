@@ -195,7 +195,7 @@ public static partial class WorldBuilder
                 float from = crease.spans[k].x, to = crease.spans[k].y;
                 for (k++; k < crease.spans.Count && crease.spans[k].x < to + 0.03f; k++) to = Mathf.Max(to, crease.spans[k].y);
                 if (to - from < minLength) continue;
-                int count = Mathf.CeilToInt((to - from) / (decor ? ChalkBlockSample : ChalkSample));
+                int count = CeilSteps((to - from) / (decor ? ChalkBlockSample : ChalkSample));
                 float step = (to - from) / count;
                 int start = -1;
                 for (int s = 0; s <= count; s++)
@@ -208,6 +208,7 @@ public static partial class WorldBuilder
                             && !Physics.CheckSphere(p, 0.02f, ~0, QueryTriggerInteraction.Ignore);
                         tests++;
                     }
+                    if (!decor) seen = Say(seen);
                     if (seen && start < 0) start = s;
                     if (seen || start < 0) continue;
                     float a = Mathf.Max(from, from + (start - 0.5f) * step), b = Mathf.Min(to, from + (s + 0.5f) * step);
