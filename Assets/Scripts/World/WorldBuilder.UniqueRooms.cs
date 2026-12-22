@@ -126,6 +126,9 @@ public static partial class WorldBuilder
             strips[side] = AddNeonStrip(props, p, span, alongX, side % 2 == 0 ? 1 : -1);
         }
         FlickerLight.Link(strips);
+        // V0.9.2 : salles uniques de l'Échiquier : leurs néons respirent comme les autres (FlickerLight.Breathe).
+        if (m.TerrainAt(room.cells[0].x, room.cells[0].y) == TerrainKind.Echiquier)
+            foreach (var strip in strips) strip.Breathe();
 
         // Le damier de 12 x 12 cases dans la salle de 15 m : les cases du sol (1 m) sont bordées par les mètres entiers du monde ; la salle
         // en a 14 entières (un demi-mètre de part et d'autre, l'origine de la zone tombant sur un demi-mètre). Le schéma est décalé de 1

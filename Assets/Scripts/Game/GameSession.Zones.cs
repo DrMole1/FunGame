@@ -135,7 +135,7 @@ public partial class GameSession
         var skip = SkipButton.Create(h.skipAnchor, h.index);
         skip.gameObject.SetActive(CanSkipRound);
         skipButtons.Add(skip);
-        TerminalStation.Create(h.terminalAnchor);
+        TerminalStation.Create(h.terminalAnchor, h.index);
         var p = Rasput.Create(h.rasputAnchor);
         rasputs.Add(p);
         if (h.index > 1)
@@ -336,13 +336,20 @@ public partial class GameSession
             foreach (var (pos, chain) in z.bellSpots)
                 PlaceDevice((DeviceKind)((int)DeviceKind.BellZone + z.index), pos, (float)rnd.NextDouble() * 360f, "", false, chain);
         }
+        // V0.9.2 : la Cloche Décorative de chaque puits du Château (une Cloche de la zone, comme celles suspendues en hauteur).
+        foreach (var z in zones)
+        {
+            if (z.wellBellSpots.Count == 0 || !wellBellZones.Add(z.index)) continue;
+            var kind = z.index >= 2 && z.index <= Items.MaxBellZone ? (DeviceKind)((int)DeviceKind.BellZone + z.index) : DeviceKind.Bell;
+            foreach (var (pos, chain, yaw) in z.wellBellSpots) PlaceDevice(kind, pos, yaw, "", false, chain);
+        }
         // V0.7.19 (11.4) : deux Télévisions ramassables sur des commodes de chaque Blockhaus, une fois par partie.
         foreach (var z in zones)
         {
             if (z.tvSpots.Count == 0 || !tvZones.Add(z.index)) continue;
             foreach (var (pos, yaw) in z.tvSpots) PlaceDevice(DeviceKind.Television, pos, yaw, "");
         }
-        // V0.8.9 : Peluches Lapin au sol d'un étage intermédiaire sur deux des Tours et du Donjon du Château, une fois par partie.
+        // V0.8.9 : Peluches Lapin au sol d'un étage sur deux des Tours et du Donjon du Château (V0.9.2 : dernier étage compris), une fois par partie.
         foreach (var z in zones)
         {
             if (z.rabbitSpots.Count == 0 || !rabbitZones.Add(z.index)) continue;
@@ -350,7 +357,7 @@ public partial class GameSession
         }
     }
 
-    readonly HashSet<int> tvZones = new HashSet<int>(), rabbitZones = new HashSet<int>();
+    readonly HashSet<int> tvZones = new HashSet<int>(), rabbitZones = new HashSet<int>(), wellBellZones = new HashSet<int>();
 
     // V0.7.30 (Note 01) : plus de fermeture des zones trop en arrière (6 zones seulement, Hub VII en cul-de-sac).
 

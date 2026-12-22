@@ -126,6 +126,14 @@ var PeerNetLib = {
       return (~(sign | (exp << 4) | man)) & 0xFF;
     },
 
+    // Lecture de la ligne à retard d'une voix ('delay' échantillons en arrière, interpolée).
+    voiceTap: function (sh, delay) {
+      var at = sh.w - delay;
+      if (at < 0) at += 2048;
+      var i = Math.floor(at), f = at - i;
+      return sh.buf[i & 2047] * (1 - f) + sh.buf[(i + 1) & 2047] * f;
+    },
+
     muDecode: function (b) {
       var u = ~b & 0xFF;
       var sign = u & 0x80, exp = (u >> 4) & 0x07, man = u & 0x0F;
@@ -303,11 +311,27 @@ var PeerNetLib = {
       var g = ctx.createGain();
       g.gain.value = 0;
       g.connect(ctx.destination);
-      p = V.players[id] = { gain: g, next: 0 };
+      p = V.players[id] = { gain: g, next: 0, shift: { buf: new Float32Array(2048), w: 0, ph: 0 } };
     }
     var buf = ctx.createBuffer(1, bin.length, 8000);
     var data = buf.getChannelData(0);
-    for (var i = 0; i < bin.length; i++) data[i] = PN.muDecode(bin.charCodeAt(i));
+    // GDD 3.7 (V0.9.2, effet 6) : voix plus graves sous 20 de sérénité (même calcul que VoicePitchShift, VoiceChat.cs).
+    var ratio = V.pitch || 1, sh = p.shift, W = 800;
+    for (var i = 0; i < bin.length; i++) {
+      var x = PN.muDecode(bin.charCodeAt(i)), y = x;
+      sh.buf[sh.w] = x;
+      if (ratio < 0.999) {
+        sh.ph += 1 - ratio;
+        if (sh.ph >= W) sh.ph -= W;
+        var other = sh.ph + W * 0.5;
+        if (other >= W) other -= W;
+        var g = Math.sin(Math.PI * sh.ph / W);
+        g *= g;
+        y = PN.voiceTap(sh, sh.ph + 1) * g + PN.voiceTap(sh, other + 1) * (1 - g);
+      } else sh.ph = 0;
+      sh.w = (sh.w + 1) & 2047;
+      data[i] = y;
+    }
     var now = ctx.currentTime;
     // Lecture continue ; trop de retard (ou un trou) : on repart avec 120 ms d'avance.
     if (p.next < now + 0.02 || p.next > now + 0.5) p.next = now + 0.12;
@@ -316,6 +340,11 @@ var PeerNetLib = {
     node.connect(p.gain);
     node.start(p.next);
     p.next += buf.duration;
+  },
+
+  PeerNet_VoicePitch: function (ratio) {
+    var V = PN.voice || (PN.voice = { players: {} });
+    V.pitch = ratio;
   },
 
   PeerNet_VoiceGain: function (idPtr, gain) {

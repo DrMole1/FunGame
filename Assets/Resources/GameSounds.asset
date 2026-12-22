@@ -343,3 +343,12 @@ MonoBehaviour:
   - key: zone_door
     clip: {fileID: 8300000, guid: 86e53f7e29fee2e4697b4e0bca766e53, type: 3}
     envelope: []
+  - key: generator_off
+    clip: {fileID: 8300000, guid: e3a060454e6a87540b71abe931f57d07, type: 3}
+    envelope: []
+  - key: degat_etat
+    clip: {fileID: 8300000, guid: 2b73743524a88f34db8c276a1e253cf2, type: 3}
+    envelope: []
+  - key: rasput_tuer
+    clip: {fileID: 8300000, guid: 27b1fada88bd6f249988932ce41f6845, type: 3}
+    envelope: []

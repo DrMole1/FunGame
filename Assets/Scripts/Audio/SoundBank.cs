@@ -85,6 +85,8 @@ public static class SoundBank
         // V0.8.8 (14) : mort lointaine d'un autre joueur, Canon arrivé contre une surface, entrée dans le Canon (enregistrés
         // seulement). Canon_Tir remplace le "cannon_fire" synthétisé (GameSetup).
         "chien_mort_lointain", "cannon_arrive", "cannon_charge",
+        // V0.9.2 (14) : dégâts de faim ou de sérénité à zéro, coup mortel de Rasput (enregistrés seulement).
+        "degat_etat", "rasput_tuer",
     };
 
     // Volume du son enregistré 'name' (GameSounds.EnvelopeRate fois par seconde, de 0 à 1), ou null s'il n'a pas été relevé.

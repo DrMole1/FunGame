@@ -115,6 +115,9 @@ public class SuperBall : MonoBehaviour
     Rigidbody playerBody;
     PlayerPresence bodyOwner;
     readonly RaycastHit[] hits = new RaycastHit[8];
+    // V0.9.2 : sa sphère de collision, et le décor qu'elle chevauche (voir Depenetrate).
+    SphereCollider solid;
+    static readonly Collider[] overlaps = new Collider[16];
 
     public int Id => device != null ? device.Id : 0;
     public float Speed => new Vector2(velocity.x, velocity.z).magnitude;
@@ -141,6 +144,7 @@ public class SuperBall : MonoBehaviour
         var solid = go.AddComponent<SphereCollider>();
         solid.center = Vector3.up * ball.radius;
         solid.radius = ball.radius * 0.95f;
+        ball.solid = solid;
         return ball;
     }
 
@@ -166,9 +170,10 @@ public class SuperBall : MonoBehaviour
     {
         float dt = Time.fixedDeltaTime;
         TryKick();
-        if (velocity == Vector3.zero) { Settle(dt); return; }
+        if (velocity == Vector3.zero) { Settle(dt); Depenetrate(); return; }
         Roll(velocity * dt);
         Settle(dt);
+        Depenetrate();
         BumpBalls();
         HitPlayer();
         BumpPlayers();
@@ -253,6 +258,41 @@ public class SuperBall : MonoBehaviour
         if (Time.time - lastSend < SendInterval) return;
         lastSend = Time.time;
         session.SendSuperBallKick(this);
+    }
+
+    // V0.9.2 : poussée dans un coin (contre deux murs à la fois) ou rattrapée par le réseau, elle pouvait s'enfoncer dans un mur et
+    // passer au travers (le lancer de sphère de Roll ignore un contact déjà engagé). Après chaque pas, elle est sortie de tout le
+    // décor qu'elle chevauche (murs, sol, plafond, parois des fosses), et rebondit sur un mur qui la repousse. Même calcul chez tous.
+    bool Blocks(Collider c) => c != null && !c.isTrigger && !c.transform.IsChildOf(transform) && c.GetComponentInParent<PlayerPresence>() == null
+        && c.GetComponentInParent<Entity>() == null && c.GetComponentInParent<SuperBall>() == null;
+
+    void Depenetrate()
+    {
+        if (solid == null) return;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            Vector3 center = transform.position + Vector3.up * radius;
+            int count = Physics.OverlapSphereNonAlloc(center, solid.radius, overlaps, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            bool moved = false;
+            for (int i = 0; i < count; i++)
+            {
+                Collider c = overlaps[i];
+                if (!Blocks(c)) continue;
+                if (!Physics.ComputePenetration(solid, solid.transform.position, solid.transform.rotation, c, c.transform.position, c.transform.rotation,
+                        out Vector3 direction, out float depth) || depth <= 0.001f) continue;
+                transform.position += direction * (depth + 0.005f);
+                moved = true;
+                // Repoussée par un mur : elle rebondit (le sol et le plafond ne changent que sa hauteur).
+                Vector3 normal = new Vector3(direction.x, 0f, direction.z);
+                if (normal.sqrMagnitude > 0.25f)
+                {
+                    normal.Normalize();
+                    if (Vector3.Dot(velocity, normal) < 0f) velocity = Vector3.Reflect(velocity, normal) * Bounce;
+                }
+                else if (direction.y < 0f && fall < 0f) fall = 0f;
+            }
+            if (!moved) break;
+        }
     }
 
     void Roll(Vector3 step)

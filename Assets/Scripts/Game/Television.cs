@@ -154,8 +154,25 @@ public class TvScreen : MonoBehaviour
     int lastFrame = -1;
     float cassetteUntil = -1f;
     AudioSource cassetteVoice;
+    // Langue de l'enregistrement diffusé chez ce joueur (celle de ses sous-titres).
+    bool cassetteFr;
     Texture2D blank;
     public bool PlayingCassette => cassetteUntil > 0f;
+
+    // Sous-titre de l'enregistrement que le joueur entend (la Télévision la plus proche qui lit la Cassette, à portée de voix),
+    // calé sur la position de lecture du son ; null si aucune.
+    public static string CassetteSubtitle(Vector3 ear)
+    {
+        TvScreen best = null;
+        float bestDist = GameRules.CassetteRange * GameRules.CassetteRange;
+        foreach (var tv in All)
+        {
+            if (tv == null || tv.cassetteVoice == null || !tv.cassetteVoice.isPlaying) continue;
+            float d = (tv.cassetteVoice.transform.position - ear).sqrMagnitude;
+            if (d <= bestDist) { bestDist = d; best = tv; }
+        }
+        return best != null ? CassetteSubtitles.At(best.cassetteFr, best.cassetteVoice.time) : null;
+    }
 
     Transform screen;
     Material screenMat;
@@ -245,7 +262,8 @@ public class TvScreen : MonoBehaviour
         screenMat.mainTexture = blank;
         screenMat.SetTexture("_EmissionMap", blank);
         if (cassetteVoice != null) Destroy(cassetteVoice.gameObject);
-        cassetteVoice = GameAudio.Loop3D(Loc.Current == Lang.Fr ? "cassette_fr" : "cassette_en", transform, screen.localPosition, 1f, GameRules.CassetteRange);
+        cassetteFr = Loc.Current == Lang.Fr;
+        cassetteVoice = GameAudio.Loop3D(cassetteFr ? "cassette_fr" : "cassette_en", transform, screen.localPosition, 1f, GameRules.CassetteRange);
         if (cassetteVoice != null)
         {
             cassetteVoice.loop = false;

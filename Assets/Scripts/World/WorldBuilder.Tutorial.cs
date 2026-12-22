@@ -31,11 +31,16 @@ public static partial class WorldBuilder
         public readonly ReflectionProbe[] rowProbes = new ReflectionProbe[3];
     }
 
-    // R3, R4, R5 : demi-largeur, hauteur sous plafond (à l'entrée), et distance du centre du cercle au mur du fond.
-    const float TutoStairHalf = 3f, TutoStairCeiling = 7f, TutoCircleGap = 2f;
+    // R3, R4, R5 : demi-largeur, hauteur sous plafond (à l'entrée), et distance du centre du cercle au mur du fond : celle de la
+    // porte de sortie, pour que le cercle soit au croisement des axes des deux portes de sa salle.
+    const float TutoStairHalf = 3f, TutoStairCeiling = 7f, TutoCircleGap = TutoStairHalf;
     const float TutoStairs = 1f, TutoRun = 5 * StepDepth;
     // La niche est entre le centre du Hub II et son fond, comme sur le plan.
     const float TutorialKennelDistance = 4.8f;
+    // Ouverture des murs aux portes blindées entre deux salles : l'encastrement noir entoure toute la porte, qui s'y enfonce sans
+    // traverser ses bandes. Côté Hub, le mur garde l'ouverture du passage du chapiteau.
+    static readonly Vector2 TutoDoorHole = ZoneDoor.RecessSize(DoorWidth, DoorHeight);
+    static float TutoDoorHalf(bool hub) => (hub ? DoorWidth : TutoDoorHole.x) * 0.5f;
 
     // Construit la carte étape par étape. Les salles et leurs collisions sont faites dès le premier MoveNext.
     public static IEnumerator BuildTutorial(Transform parent, TutorialRefs refs)
@@ -47,27 +52,29 @@ public static partial class WorldBuilder
         Vector3 hub = HubCenter(TutorialHubIndex);
         float south = hub.z - HubRadius - 0.5f, north = hub.z + HubRadius + 0.5f;
 
-        // ---------- R1 (10 x 16 x 5,5 m) et R2 (10 x 10 x 5,5 m) ----------
-        float r2N = south - H, r2S = r2N - 10f, r12 = r2S - H, r1N = r12 - H, r1S = r1N - 16f;
+        // ---------- R1 (10 x 16 x 5,5 m) et R2 (12 x 12 x 5,5 m) ----------
+        const float R1Half = 5f, R2Half = 6f;
+        float r2N = south - H, r2S = r2N - 12f, r12 = r2S - H, r1N = r12 - H, r1S = r1N - 16f;
         refs.spawn = new Vector3(0f, 0.95f, (r1N + r1S) * 0.5f);
-        TutoFloor(root, -5f - H, 5f + H, r1S - H, r12, 0f);
-        TutoFloor(root, -5f - H, 5f + H, r12, south, 0f);
-        TutoCeiling(root, -5f, 5f, r1S, r12, 5.5f);
-        TutoCeiling(root, -5f, 5f, r12, r2N, 5.5f);
-        foreach (float x in new[] { -5f - H, 5f + H })
+        TutoFloor(root, -R1Half - H, R1Half + H, r1S - H, r12, 0f);
+        TutoFloor(root, -R2Half - H, R2Half + H, r12, south, 0f);
+        TutoCeiling(root, -R1Half, R1Half, r1S, r12, 5.5f);
+        TutoCeiling(root, -R2Half, R2Half, r12, r2N, 5.5f);
+        foreach (int s in new[] { -1, 1 })
         {
-            TutoWall(root, new Vector3(x, 0f, r1S - Wall), new Vector3(x, 0f, r12), 0f, 5.5f);
-            TutoWall(root, new Vector3(x, 0f, r12), new Vector3(x, 0f, south + H), 0f, 5.5f);
+            TutoWall(root, new Vector3(s * (R1Half + H), 0f, r1S - Wall), new Vector3(s * (R1Half + H), 0f, r1N), 0f, 5.5f);
+            TutoWall(root, new Vector3(s * (R2Half + H), 0f, r1N), new Vector3(s * (R2Half + H), 0f, south + H), 0f, 5.5f);
         }
-        TutoWall(root, new Vector3(-5f, 0f, r1S - H), new Vector3(5f, 0f, r1S - H), 0f, 5.5f);
-        TutoWall(root, new Vector3(-5f, 0f, r12), new Vector3(5f, 0f, r12), 0f, 5.5f, 0f);
-        TutoWall(root, new Vector3(-5f, 0f, south), new Vector3(5f, 0f, south), 0f, 5.5f, 0f);
-        refs.mounds[0] = new Vector3(3.05f, 0f, r2S + 4.7f);
-        refs.mounds[1] = new Vector3(0.8f, 0f, r2S + 6.8f);
-        refs.mounds[2] = new Vector3(-2.7f, 0f, r2S + 5.6f);
+        TutoWall(root, new Vector3(-R1Half, 0f, r1S - H), new Vector3(R1Half, 0f, r1S - H), 0f, 5.5f);
+        // Mur entre R1 et R2 : aussi large que R2, il rejoint les murs de R1, plus étroite.
+        TutoWall(root, new Vector3(-R2Half, 0f, r12), new Vector3(R2Half, 0f, r12), 0f, 5.5f, 0f);
+        TutoWall(root, new Vector3(-R2Half, 0f, south), new Vector3(R2Half, 0f, south), 0f, 5.5f, 0f, hubDoor: true);
+        refs.mounds[0] = new Vector3(3.65f, 0f, r2S + 5.6f);
+        refs.mounds[1] = new Vector3(1f, 0f, r2S + 8.2f);
+        refs.mounds[2] = new Vector3(-3.25f, 0f, r2S + 6.7f);
 
         // ---------- R3, R4, R5 (6 x 12 x 7 m), chacune avec un escalier d'un mètre à mi-longueur ----------
-        // Portes au milieu du palier du haut ; cercles à TutoCircleGap du mur du fond.
+        // Portes au milieu du palier du haut ; cercles au croisement des axes des deux portes.
         const float W = TutoStairHalf, C = TutoStairCeiling;
         float r3S = north + H, r3N = r3S + 12f, r3Door = r3N - W;
         float r4W = W + Wall, r4E = r4W + 12f, r5X = r4E - W;
@@ -75,7 +82,7 @@ public static partial class WorldBuilder
         TutoStairRoom(root, new Vector3(0f, 0f, r3S), Vector3.forward, 0f);
         TutoStairRoom(root, new Vector3(r4W, 0f, r3Door), Vector3.right, 1f);
         TutoStairRoom(root, new Vector3(r5X, 0f, r5S), Vector3.forward, 2f);
-        TutoWall(root, new Vector3(-W, 0f, north), new Vector3(W, 0f, north), 0f, C, 0f);
+        TutoWall(root, new Vector3(-W, 0f, north), new Vector3(W, 0f, north), 0f, C, 0f, hubDoor: true);
         TutoWall(root, new Vector3(-W - H, 0f, north - H), new Vector3(-W - H, 0f, r3N + Wall), 0f, C);
         TutoWall(root, new Vector3(W + H, 0f, north - H), new Vector3(W + H, 0f, r3N), 0f, C + 1f, r3Door, 1f);
         TutoWall(root, new Vector3(-W, 0f, r3N + H), new Vector3(W + Wall, 0f, r3N + H), 0f, C + 1f);
@@ -94,7 +101,7 @@ public static partial class WorldBuilder
         var edges = new[] { r6E + H, r6E - 8f - H, r6E - 16f - Wall - H, r6E - 24f - Wall * 2f - H };
         TutoWall(root, new Vector3(edges[0], 0f, r5S), new Vector3(edges[0], 0f, rowN), 2f, C + 2f, rowZ, 3f);
         for (int k = 1; k < 4; k++)
-            TutoWall(root, new Vector3(edges[k], 0f, rowS), new Vector3(edges[k], 0f, rowN), 3f, 8.5f, rowZ, 3f);
+            TutoWall(root, new Vector3(edges[k], 0f, rowS), new Vector3(edges[k], 0f, rowN), 3f, 8.5f, rowZ, 3f, k == 3);
         for (int k = 0; k < 3; k++)
         {
             float east = edges[k], west = edges[k + 1];
@@ -106,7 +113,7 @@ public static partial class WorldBuilder
 
         // ---------- Portes blindées, tournées vers la salle d'où vient le joueur ----------
         void Door(TutorialDoor door, Vector3 at, Vector3 back) =>
-            refs.doors[(int)door] = ZoneDoor.Create(root, at, Quaternion.LookRotation(back), DoorWidth, DoorHeight);
+            refs.doors[(int)door] = ZoneDoor.Create(root, at, Quaternion.LookRotation(back), DoorWidth, DoorHeight, door != TutorialDoor.R2Hub && door != TutorialDoor.R8Hub);
         Door(TutorialDoor.R1R2, new Vector3(0f, 0f, r12), Vector3.back);
         Door(TutorialDoor.R2Hub, new Vector3(0f, 0f, south), Vector3.back);
         Door(TutorialDoor.R3R4, new Vector3(W + H, 1f, r3Door), Vector3.left);
@@ -121,15 +128,23 @@ public static partial class WorldBuilder
         // ---------- Lampes, yeux ----------
         var rnd = new System.Random(18);
         float Mid(int k) => (edges[k] + edges[k + 1]) * 0.5f;
+        // V0.9.2 : néons sans coupures au hasard ; leur lumière monte et descend lentement, comme ceux de l'Échiquier.
+        FlickerLight AddLamp(Transform parent, Vector3 at, float range, float intensity, System.Random r)
+        {
+            var lamp = WorldBuilder.AddLamp(parent, at, range, intensity, r);
+            lamp.Steady();
+            lamp.Breathe();
+            return lamp;
+        }
         foreach (float z in new[] { r1S + 4f, r1N - 4f }) AddLamp(root, new Vector3(0f, 5.5f, z), 11f, 2f, rnd);
-        AddLamp(root, new Vector3(0f, 5.5f, r2S + 5f), 12f, 2.2f, rnd);
+        AddLamp(root, new Vector3(0f, 5.5f, r2S + 6f), 13f, 2.3f, rnd);
         foreach (Vector3 at in new[] { new Vector3(0f, C, r3S + 3f), new Vector3(0f, C, r3Door), new Vector3(r4W + 3f, C + 1f, r3Door),
             new Vector3(r5X, C + 1f, r3Door), new Vector3(r5X, C + 2f, r5S + 3f), new Vector3(r5X, C + 2f, rowZ) })
             AddLamp(root, at, 12f, 2.2f, rnd);
         for (int k = 0; k < 3; k++) refs.rowLamps[k] = AddLamp(root, new Vector3(Mid(k), 8.5f, rowZ), 11f, 2.1f, rnd);
         AddEye(root, new Vector3(-5f, 2.4f, r1S + 2.2f), Vector3.right, 0.8f);
         AddEye(root, new Vector3(5f, 1.9f, r1N - 3.4f), Vector3.left, 0.6f);
-        AddEye(root, new Vector3(5f, 2.6f, r2S + 1.6f), Vector3.left, 0.9f);
+        AddEye(root, new Vector3(R2Half, 2.6f, r2S + 1.9f), Vector3.left, 0.9f);
         AddEye(root, new Vector3(-W, 2.2f, r3S + 4f), Vector3.right, 0.6f);
         AddEye(root, new Vector3(r4W + 4.2f, 3.4f, r3N), Vector3.back, 0.7f);
         AddEye(root, new Vector3(r4E, 4.6f, r5S + 4.5f), Vector3.left, 0.7f);
@@ -176,8 +191,8 @@ public static partial class WorldBuilder
         // ---------- Craie : angles gris de l'Échiquier, cercles et flèches blancs ----------
         var grey = new List<ChalkSegment>();
         TutoBoxChalk(grey, -5f, 5f, r1S, r1N, 0f, 5.5f, north: 0f);
-        TutoBoxChalk(grey, -5f, 5f, r2S, r2N, 0f, 5.5f, south: 0f, north: 0f);
-        for (int k = 0; k < 3; k++) TutoBoxChalk(grey, edges[k + 1] + H, edges[k] - H, rowS, rowN, 3f, 8.5f, west: rowZ, east: rowZ);
+        TutoBoxChalk(grey, -R2Half, R2Half, r2S, r2N, 0f, 5.5f, south: 0f, north: 0f, southHub: true);
+        for (int k = 0; k < 3; k++) TutoBoxChalk(grey, edges[k + 1] + H, edges[k] - H, rowS, rowN, 3f, 8.5f, west: rowZ, east: rowZ, westHub: k == 2);
         TutoStairChalk(grey, new Vector3(0f, 0f, r3S), Vector3.forward, 0f, 1);
         TutoStairChalk(grey, new Vector3(r4W, 0f, r3Door), Vector3.right, 1f, 1);
         TutoStairChalk(grey, new Vector3(r5X, 0f, r5S), Vector3.forward, 2f, -1);
@@ -192,7 +207,7 @@ public static partial class WorldBuilder
 
         // ---------- Reflets du damier ----------
         TutoProbe(root, new Vector3(0f, 2.75f, refs.spawn.z), new Vector3(10.4f, 5.7f, 16.4f));
-        TutoProbe(root, new Vector3(0f, 2.75f, r2S + 5f), new Vector3(10.4f, 5.7f, 10.4f));
+        TutoProbe(root, new Vector3(0f, 2.75f, r2S + 6f), new Vector3(12.4f, 5.7f, 12.4f));
         TutoProbe(root, new Vector3(0f, 3.8f, r3S + 6f), new Vector3(6.4f, 7.6f, 12.4f));
         TutoProbe(root, new Vector3(r4W + 6f, 4.8f, r3Door), new Vector3(12.4f, 7.6f, 6.4f));
         TutoProbe(root, new Vector3(r5X, 5.8f, r5S + 6f), new Vector3(6.4f, 7.6f, 12.4f));
@@ -229,7 +244,8 @@ public static partial class WorldBuilder
     }
 
     // Mur d'axe 'a'-'b' (le long de X ou de Z), de y0 à y1. 'door' : position du passage le long de l'axe, son seuil à 'doorY'.
-    static void TutoWall(Transform root, Vector3 a, Vector3 b, float y0, float y1, float? door = null, float doorY = 0f)
+    // 'hubDoor' : passage d'un Hub (sinon, ouverture de l'encastrement d'une porte blindée, TutoDoorHole).
+    static void TutoWall(Transform root, Vector3 a, Vector3 b, float y0, float y1, float? door = null, float doorY = 0f, bool hubDoor = false)
     {
         bool alongX = Mathf.Abs(b.x - a.x) > Mathf.Abs(b.z - a.z);
         float from = alongX ? a.x : a.z, to = alongX ? b.x : b.z, axis = alongX ? a.z : a.x;
@@ -245,10 +261,10 @@ public static partial class WorldBuilder
         }
         if (door.HasValue)
         {
-            float s = door.Value - DoorWidth * 0.5f, e = door.Value + DoorWidth * 0.5f;
+            float half = TutoDoorHalf(hubDoor), s = door.Value - half, e = door.Value + half;
             Piece(from, s, y0, y1);
             Piece(e, to, y0, y1);
-            Piece(s, e, doorY + DoorHeight, y1);
+            Piece(s, e, doorY + (hubDoor ? DoorHeight : TutoDoorHole.y), y1);
             Piece(s, e, y0, doorY - 0.5f);
         }
         else Piece(from, to, y0, y1);
@@ -321,11 +337,11 @@ public static partial class WorldBuilder
     }
 
     // Trait coupé par un passage ('door' : sa position le long de l'axe).
-    static void TutoLineWithDoor(List<ChalkSegment> list, Vector3 a, Vector3 b, float? door)
+    static void TutoLineWithDoor(List<ChalkSegment> list, Vector3 a, Vector3 b, float? door, bool hub = false)
     {
         if (!door.HasValue) { TutoLine(list, a, b); return; }
         bool alongX = Mathf.Abs(b.x - a.x) > Mathf.Abs(b.z - a.z);
-        float half = DoorWidth * 0.5f + 0.12f;
+        float half = TutoDoorHalf(hub) + 0.12f;
         Vector3 At(float v) => alongX ? new Vector3(v, a.y, a.z) : new Vector3(a.x, a.y, v);
         TutoLine(list, a, At(door.Value - half));
         TutoLine(list, At(door.Value + half), b);
@@ -333,16 +349,16 @@ public static partial class WorldBuilder
 
     // Les douze arêtes d'une salle ; le trait du sol s'arrête aux portes.
     static void TutoBoxChalk(List<ChalkSegment> list, float x0, float x1, float z0, float z1, float y0, float y1,
-        float? south = null, float? north = null, float? west = null, float? east = null)
+        float? south = null, float? north = null, float? west = null, float? east = null, bool southHub = false, bool westHub = false)
     {
         x0 += ChalkGap; x1 -= ChalkGap; z0 += ChalkGap; z1 -= ChalkGap; y0 += ChalkGap; y1 -= ChalkGap;
         for (int k = 0; k < 2; k++)
         {
             bool floor = k == 0;
             float y = floor ? y0 : y1;
-            TutoLineWithDoor(list, new Vector3(x0, y, z0), new Vector3(x1, y, z0), floor ? south : null);
+            TutoLineWithDoor(list, new Vector3(x0, y, z0), new Vector3(x1, y, z0), floor ? south : null, southHub);
             TutoLineWithDoor(list, new Vector3(x0, y, z1), new Vector3(x1, y, z1), floor ? north : null);
-            TutoLineWithDoor(list, new Vector3(x0, y, z0), new Vector3(x0, y, z1), floor ? west : null);
+            TutoLineWithDoor(list, new Vector3(x0, y, z0), new Vector3(x0, y, z1), floor ? west : null, westHub);
             TutoLineWithDoor(list, new Vector3(x1, y, z0), new Vector3(x1, y, z1), floor ? east : null);
         }
         foreach (float x in new[] { x0, x1 })
@@ -362,7 +378,7 @@ public static partial class WorldBuilder
             TutoLine(list, At(ChalkGap, half * s, y0), At(s0, half * s, y0));
             if (s == doorSide)
             {
-                float gap = DoorWidth * 0.5f + 0.12f;
+                float gap = TutoDoorHalf(false) + 0.12f;
                 TutoLine(list, At(s1, half * s, yHigh), At(door - gap, half * s, yHigh));
                 TutoLine(list, At(door + gap, half * s, yHigh), At(end, half * s, yHigh));
             }
@@ -461,6 +477,9 @@ public static partial class WorldBuilder
         mesh.SetUVs(0, uv);
         mesh.SetUVs(1, ids);
         mesh.SetUVs(2, weights);
+        // V0.9.2 : seuil d'apparition (shader ChalkLine) : 0, toujours visible. Sans ce canal, le shader lit une valeur quelconque
+        // et cachait les traits du Tutoriel (cercles, flèches, angles).
+        mesh.SetUVs(3, new List<Vector4>(new Vector4[v.Count]));
         mesh.SetTriangles(t, 0);
         mesh.RecalculateBounds();
         Bounds bounds = mesh.bounds;

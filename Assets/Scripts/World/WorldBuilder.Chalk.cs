@@ -18,6 +18,9 @@ public static partial class WorldBuilder
     // Tranche d'un mur qui s'arrête dans le vide (ou côté d'une porte) : face étroite (30 cm) et haute, au sol et au plafond. Un angle
     // aussi court n'est dessiné que là : pas au bord de chaque marche d'un escalier.
     const float ChalkEndMinWidth = 0.2f, ChalkEndMinHeight = 1.2f;
+    // V0.9.2 : la tranche d'un mur est faite de deux moitiés (WorldBuilder.PostBox : chacune avec le mur qu'elle prolonge) ; chaque
+    // moitié (15 cm) compte comme une tranche, et leurs morceaux de trait, réunis, doivent encore faire ChalkEndMinWidth.
+    const float ChalkEndMinPiece = 0.12f;
     // Un point d'éclairage tous les mètres le long d'un trait (ChalkLight).
     const float ChalkLightStep = 1f;
     // Deux faces presque dans le prolongement l'une de l'autre (facettes d'une arche) ne forment pas un angle.
@@ -35,6 +38,7 @@ public static partial class WorldBuilder
         public Vector3 from, dir;   // début du trait (déjà écarté des parois) et direction
         public float length, seed;
         public float ring, angle;   // arc de cercle (colonne) : rayon et angle de départ, 'from' au centre ; 0 : trait droit
+        public float reveal;        // V0.9.2 : seuil d'apparition (carreaux du damier, WorldBuilder.ChalkTiles) ; 0 : toujours visible
 
         public Vector3 At(float t) => ring > 0f ? from + Around(t) * ring : from + dir * t;
         public Vector3 Along(float t) => ring > 0f ? Vector3.Cross(Vector3.down, Around(t)) : dir;
@@ -295,7 +299,7 @@ public static partial class WorldBuilder
         if (Mathf.Abs(wall.normal.y) > 0.01f || Mathf.Abs(ground.normal.y) < 0.99f || wall.max.y - wall.min.y < ChalkEndMinHeight) return false;
         float a = Vector3.Dot(wall.a, dir), b = Vector3.Dot(wall.b, dir), c = Vector3.Dot(wall.c, dir);
         float width = Mathf.Max(a, Mathf.Max(b, c)) - Mathf.Min(a, Mathf.Min(b, c));
-        return width >= ChalkEndMinWidth && width < ChalkMinLength;
+        return width >= ChalkEndMinPiece && width < ChalkMinLength;
     }
 
     // Morceau de la droite couvert par la face 'f', si elle avance assez devant la face 'g'.
@@ -336,7 +340,7 @@ public static partial class WorldBuilder
         if (material == null || segments.Count == 0) yield break;
         var parent = new GameObject("Craie").transform;
         parent.SetParent(root, false);
-        var chunks = new Dictionary<Vector2Int, (List<Vector3> v, List<Vector3> n, List<Vector4> uv, List<Vector4> ids, List<Vector4> weights, List<int> t)>();
+        var chunks = new Dictionary<Vector2Int, (List<Vector3> v, List<Vector3> n, List<Vector4> uv, List<Vector4> ids, List<Vector4> weights, List<Vector4> extra, List<int> t)>();
 
         // Lampes de la zone et de la précédente (de part et d'autre du mur commun), rangées par blocs de 10 m.
         var lamps = new Dictionary<Vector2Int, List<(FlickerLight lamp, Vector3 pos, float range, float power)>>();
@@ -393,7 +397,7 @@ public static partial class WorldBuilder
                 float a = start + total * k / pieces, b = start + total * (k + 1) / pieces;
                 Vector3 middle = s.At((a + b) * 0.5f) - m.origin;
                 var key = new Vector2Int(Mathf.FloorToInt(middle.x / ChalkChunk), Mathf.FloorToInt(middle.z / ChalkChunk));
-                if (!chunks.TryGetValue(key, out var c)) chunks[key] = c = (new List<Vector3>(), new List<Vector3>(), new List<Vector4>(), new List<Vector4>(), new List<Vector4>(), new List<int>());
+                if (!chunks.TryGetValue(key, out var c)) chunks[key] = c = (new List<Vector3>(), new List<Vector3>(), new List<Vector4>(), new List<Vector4>(), new List<Vector4>(), new List<Vector4>(), new List<int>());
                 int first = c.v.Count;
                 int steps = Mathf.Max(1, Mathf.CeilToInt((b - a) / (s.ring > 0f ? ChalkRingStep : ChalkLightStep)));
                 for (int q = 0; q <= steps; q++)
@@ -408,6 +412,7 @@ public static partial class WorldBuilder
                         c.uv.Add(new Vector4(t, side, s.seed, s.length));
                         c.ids.Add(ids);
                         c.weights.Add(weights);
+                        c.extra.Add(new Vector4(s.reveal, 0f, 0f, 0f));
                     }
                     if (q == steps) continue;
                     int f = first + q * 2;
@@ -426,6 +431,7 @@ public static partial class WorldBuilder
             mesh.SetUVs(0, pair.Value.uv);
             mesh.SetUVs(1, pair.Value.ids);
             mesh.SetUVs(2, pair.Value.weights);
+            mesh.SetUVs(3, pair.Value.extra);
             mesh.SetTriangles(pair.Value.t, 0);
             mesh.RecalculateBounds();
             // Les rubans sont élargis par le shader.

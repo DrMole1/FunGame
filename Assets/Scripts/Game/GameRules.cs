@@ -4,7 +4,7 @@
 public static class GameRules
 {
     // Version du jeu, affichée en bas à droite du lobby.
-    public const string Version = "V0.9.1";
+    public const string Version = "V0.9.2";
 
     // V0.7.11 (9.1) : les Hubs sont numérotés en chiffres romains (Hub I, Hub II...).
     public static string Roman(int n)
@@ -314,6 +314,8 @@ public static class GameRules
     public const int RoiCanardsDamage = 60, RallyPions = 8, RoiCanardsJumps = 3;
     public const float RoiCanardsCuriousDelay = 10f, RallyDistance = 20f, RallyChaseTime = 12f, RollingDuckRange = 4f;
     public const float NerveuxKnockback = 7f, NerveuxHolsterDelay = 0.8f;
+    // V0.9.2 : 0,4 s avant le tir, le joueur visé est immobilisé et sa caméra, qu'il ne contrôle plus, se tourne vite vers le Pion.
+    public const float NerveuxLockTime = 0.4f;
 
     // ---------- La Cloche (entité ID 5, Normal) ----------
 

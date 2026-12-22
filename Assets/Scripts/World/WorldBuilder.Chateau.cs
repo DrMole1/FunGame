@@ -49,6 +49,7 @@ public static partial class WorldBuilder
         public int kind;                       // 0 Tour, 1 Donjon
         public float doorAngle, stairInner;
         public float arrivalFrom, arrivalTo;   // V0.7.21 : secteur (degrés) de l'arrivée de l'escalier au dernier étage
+        public float topY, topRadius;          // V0.9.2 : hauteur et rayon (au mur) du sol du dernier étage
         public bool dark;                      // V0.7.21 : dernier étage dans le noir
         public bool red;                       // V0.7.25 : Tour (ou Donjon) rouge (lumières rouges, mannequin, Tour temporaire)
         public int index;                      // V0.7.25 : rang dans le Château (identifiant du piège de la Tour rouge)
@@ -75,8 +76,10 @@ public static partial class WorldBuilder
     // Avant l'Échiquier : structure, douve, rempart, entrées, Tours et Donjon, puis les salles et corridors du Château.
     // Hall (cimetière) autour d'une Tour ; V0.8.9 : écart minimal entre le mur d'une Tour et une tour décorative.
     const float TowerPlotMargin = 2f, TowerDecoGap = 0.5f;
-    // Rayon d'une Tour (avant de rétrécir faute de place) ; V0.8.9 : taille du Donjon.
-    const float TowerMinRadius = 7.5f, TowerMaxRadius = 10f, KeepScale = 0.85f;
+    // Rayon d'une Tour (avant de rétrécir faute de place). V0.9.2 (11.3) : hauteur et diamètre du Donjon 40 % plus grands que ceux
+    // d'une Tour (avant : 50 %, puis le rayon réduit de 15 % en V0.8.9).
+    const float TowerMinRadius = 7.5f, TowerMaxRadius = 10f;
+    public const float KeepGrowth = 1.4f;
     static ChateauPlan PlanChateau(Maze m, int seed, int zone)
     {
         var plan = new ChateauPlan { seed = seed, rnd = new System.Random(seed * 37 + zone * 6151) };
@@ -189,13 +192,13 @@ public static partial class WorldBuilder
             return false;
         }
         // Le Donjon d'abord. V0.7.21 (Note 01) : placé au hasard dans la structure (avant : au centre de la zone de préférence) ;
-        // plus petit s'il le faut. V0.8.9 : 15 % plus petit (rayon de 9,6 à 12,75 m), et jamais plus petit qu'une Tour : il ne
+        // plus petit s'il le faut. V0.9.2 : rayon de 10,5 à 14 m (40 % de plus qu'une Tour), et jamais plus petit qu'une Tour : il ne
         // rétrécit pas sous le plus petit rayon d'une Tour, et les Tours du Château ne le dépassent pas.
         float keepRadius = float.MaxValue;
         {
-            float radius = Rand(rnd, 15f, 20f) * 1.5f * 0.5f * KeepScale;
+            float radius = Rand(rnd, 15f, 20f) * KeepGrowth * 0.5f;
             foreach (float shrink in new[] { 1f, 0.85f, 0.7f })
-                if (TryRound(Mathf.Max(radius * shrink, TowerMinRadius), TowerHeight * 1.5f, 1, null, 300))
+                if (TryRound(Mathf.Max(radius * shrink, TowerMinRadius), TowerHeight * KeepGrowth, 1, null, 300))
                 {
                     keepRadius = plan.rounds[plan.rounds.Count - 1].radius;
                     break;
@@ -408,9 +411,9 @@ public static partial class WorldBuilder
             round.index = plan.rounds.IndexOf(round);
             var (topFloor, roofAbove) = BuildTower(kit, round, rnd, root);
             DressTowerTop(m, round, topFloor, roofAbove, root, refs, zone, rnd);
-            // Cloche Décorative au dernier étage (chapitre 7.6), suspendue sous le toit ; c'est l'endroit le plus haut atteignable.
-            Vector3 aside = Quaternion.Euler(0f, Rand(rnd, 0f, 360f), 0f) * Vector3.forward * Mathf.Min(2.5f, round.radius * 0.3f);
-            refs.bellSpots.Insert(0, HangingBell(topFloor + aside, roofAbove));
+            // V0.9.2 : plus de Cloche Décorative suspendue au dernier étage (avant : sous le toit, chapitre 7.6). Le tirage qui la
+            // plaçait est gardé : le reste du Château ne change pas pour une même graine.
+            Rand(rnd, 0f, 360f);
             m.perches.Add((topFloor + Vector3.right * 2f, 0f, 3f));
             kit.Flush(GameArt.BrickWall);
             yield return null;
@@ -737,6 +740,8 @@ public static partial class WorldBuilder
         KitDisc(kit, c, slabR, top, TowerFloorThick, sides, end - arrivalSpan, end + 2f, 0f);
         plan.arrivalFrom = end - arrivalSpan;
         plan.arrivalTo = end + 2f;
+        plan.topY = c.y + top;
+        plan.topRadius = R - 1f;
         if (landing) TowerArrivalLanding(kit, c, rIn, slabR, top, landingFrom, slabEdge);
         KitDisc(kit, c, R - 0.5f, H + 0.5f, 0.5f, sides);
         KitRoundMerlons(kit, c, R, H + 0.5f, sides);
@@ -866,7 +871,7 @@ public static partial class WorldBuilder
             case "Tonneau": return 1.1f;
             case "TonneauGros": return 1.7f;
             case "Enclume": return 0.9f;
-            case "Puit": return 2.8f * VolumeX2;     // V0.7.20 (Note 08) : volume doublé
+            case "Puit": return 2.8f * VolumeX2 * WellGrow;     // V0.7.20 (Note 08) : volume doublé ; V0.9.2 : 1,5 fois plus grand (Cloche Décorative)
             case "Seau": return 0.45f;
             default: return 1f;
         }
@@ -963,10 +968,13 @@ public static partial class WorldBuilder
         DressCastle(m, root, plan, refs, props);
         // V0.7.25 : bougies des autels, des puits, des chapelles et des cimetières ; cible humaine truquée (EE3).
         DressCastleCandles(m, plan, props, rnd);
+        // V0.9.2 : la Cloche Décorative de chaque puits, sous sa traverse.
+        WellBells(props, refs);
         RigOneTarget(m, props, rnd);
         KeepPaintingsClearOfWalls(props, refs.structure);
         // V0.8.9 : une Peluche Lapin au sol d'un étage sur deux des Tours et du Donjon (tout le reste est déjà posé).
-        TowerRabbitSpots(plan, refs, new System.Random(plan.seed * 389 + m.zone * 7919));
+        // V0.9.2 : dernier étage compris (tirage à part, voir TowerRabbitSpots).
+        TowerRabbitSpots(plan, refs, new System.Random(plan.seed * 389 + m.zone * 7919), new System.Random(plan.seed * 613 + m.zone * 7919));
     }
 
     // Aucun mur ne doit couper un tableau : un tableau large (image en paysage, cadre étiré) peut déborder de sa case jusque dans un
@@ -1512,6 +1520,7 @@ public static partial class WorldBuilder
                     go = GameArt.SpawnModelFloor(model, props, size);
                     if (go == null) continue;
                     DressProp(go, model, rnd);
+                    if (model == "Puit") PrepareWell(go);
                     if (model == "Cadre") painting = PreparePainting(ref go, props, rnd, paintings);
                     if (sym == "C")
                     {
@@ -1636,6 +1645,7 @@ public static partial class WorldBuilder
             var well = Put("Puit", c, Rand(rnd, 0f, 360f));
             if (well != null)
             {
+                PrepareWell(well);
                 // Le puits ne déborde pas sur le passage au pied de l'escalier.
                 Bounds b = WorldBounds(well.transform);
                 float r = Mathf.Max(b.extents.x, b.extents.z), max = inner * 0.45f;

@@ -125,9 +125,11 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     string logsText, logsTextLast;
     int logsTextCount;
     Lang logsTextLang;
-    string terminalUser = "";
-    // Moment où l'hôte a confié le Terminal : le temps que l'état « Terminal ouvert » du joueur lui parvienne.
-    float terminalGrantedAt = -100f;
+    // Occupant du Terminal de chaque Hub (numéro du Hub -> joueur) : un joueur par Terminal, mais un Terminal par Hub (avant : un
+    // seul occupant pour tous les Hubs, un joueur au Hub 1 bloquait le Terminal du Hub 2).
+    readonly Dictionary<int, string> terminalUsers = new Dictionary<int, string>();
+    // Moment où l'hôte a confié le Terminal d'un Hub : le temps que l'état « Terminal ouvert » du joueur lui parvienne.
+    readonly Dictionary<int, float> terminalGrantedAt = new Dictionary<int, float>();
     const float TerminalGrantGrace = 1.5f;
     // Tableau de Manche : golds gagnés et morts de chaque joueur depuis le début de la partie (toutes manches confondues).
     class RoundStats { public int golds, deaths; }
@@ -283,7 +285,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         ClearProgress();
         picked.Clear();
         logs.Clear();
-        terminalUser = "";
+        terminalUsers.Clear();
         roundStats.Clear();
         statsRound = 1;
         noteMessages.Clear();
@@ -310,6 +312,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         bellZones.Clear();
         tvZones.Clear();
         rabbitZones.Clear();
+        wellBellZones.Clear();
         ClearNightmareKills();
         beacons.Clear();
         bellObsession = -1;
@@ -442,7 +445,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         ClearProgress();
         ResetRejoinSession();
         logs.Clear();
-        terminalUser = "";
+        terminalUsers.Clear();
         roundStats.Clear();
         statsRound = 1;
         noteMessages.Clear();
@@ -938,6 +941,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         {
             // V0.8.4 : le son du Bouton Rouge (BoutonRouge) est joué à chaque appui (message BS), plus au lancement de la partie.
             if (phase == Phase.Running && round > soundRound) GameAudio.Play2D("fanfare", 0.8f);
+            // V0.9.2 (14, Generateur_OFF) : entendu de tous les joueurs, dans un Hub ou non.
             if (curfew && !soundCurfew) GameAudio.Play2D("generator_off", 1f);
         }
         soundRound = round;
@@ -1046,7 +1050,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         despairTimer += Time.deltaTime;
         if (despairTimer < 1f) return;
         despairTimer -= 1f;
-        DamageLocal(GameRules.DespairDamagePerSecond, "le Couvre Feu");
+        DamageLocal(GameRules.DespairDamagePerSecond, "le Couvre Feu", null, false, true);
     }
 
     // Un joueur mort voit la caméra d'un autre joueur (clic pour changer).
@@ -1303,9 +1307,20 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         player.Teleport(SpawnPoint(), InTutorial ? 0f : Random.Range(0f, 360f));
     }
 
+    // GDD 3.7 (V0.9.2) : niveau visé des effets du manque de sérénité (SerenityFx) : 0 (aucun) à 1 (0 de sérénité). Aucun dans le
+    // Tutoriel, mort (même en regardant un allié : 'status' reste celui du joueur local), en fin de partie, ni pendant les 10 secondes
+    // qui suivent une réanimation.
+    const float SerenityFxReviveCalm = 10f;
+    float serenityFxCalmUntil = -100f;
+
+    public float SerenityFxTarget =>
+        InTutorial || status == null || status.Dead || phase == Phase.GameOver || Time.time < serenityFxCalmUntil
+            ? 0f : 1f - Mathf.Clamp01(status.Serenity / (float)GameRules.MaxSerenity);
+
     // Non précisé dans le GDD : un personnage réanimé retrouve toute sa sérénité.
     void ReviveLocal(Vector3 position, int hp)
     {
+        serenityFxCalmUntil = Time.time + SerenityFxReviveCalm;
         deathAt = -100f;
         deathFxAt = -1f;
         OrbitCamera.DeathView = -1f;
@@ -1373,15 +1388,16 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     bool Invincible => Time.time < invincibleUntil || Godmode || CannonFlying || InCannon || InKennel || Sliding;
 
     // Dégâts reçus par le personnage local. Le Hub est un endroit sûr (sauf face au Réveil, 'inHub') ; juste après un /tp,
-    // aucun dégât.
-    public void DamageLocal(int amount, string cause, Entity by = null, bool inHub = false)
+    // aucun dégât. 'state' : dégâts de faim ou de sérénité à zéro (V0.9.2, 14 : son Degat_Etat, joueur concerné seulement).
+    public void DamageLocal(int amount, string cause, Entity by = null, bool inHub = false, bool state = false)
     {
         // 18 : aucun dégât dans le Tutoriel.
         if (InTutorial || status.Dead || phase == Phase.GameOver || !net.InGame) return;
         if (WorldBuilder.IsInHub(player.transform.position) && !inHub || Invincible || Teleporting) return;
         status.SetHp(status.Hp - amount);
         hud.FlashDamage();
-        GameAudio.Play2D("hurt", 0.9f, 0.08f);
+        if (state) GameAudio.Play2D("degat_etat", 1f, 0.05f);
+        else GameAudio.Play2D("hurt", 0.9f, 0.08f);
         // Son de l'entité qui blesse sans tuer (Pion, Araignée). GDD 12 (V0.5.2) : entendu par tous (l'hôte le relaie)
         // ou seulement par le joueur touché, selon l'entité.
         if (status.Hp > 0)
@@ -1475,7 +1491,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     {
         if (!net.InGame || status.Dead || player == null) return;
         Vector3 me = player.transform.position;
-        if (WorldBuilder.IsInHub(me) || WorldBuilder.InHubZero(me)) return;
+        if (InAnyHub(me)) return;
         Vector3 ear = ListenerPosition;
         Vector3 d = at - ear;
         float dist = d.magnitude;
@@ -1483,6 +1499,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         float volume = Mathf.Lerp(1f, DistantDeathMinVolume, Mathf.Clamp01(dist / DistantDeathFar));
         GameAudio.Play3D("chien_mort_lointain", source, volume, DistantDeathEar * 3f, 0.03f);
     }
+
+    static bool InAnyHub(Vector3 at) => WorldBuilder.IsInHub(at) || WorldBuilder.InHubZero(at);
 
     float deathFxAt = -1f, zeroHpAt;
     bool deathFxSound;
@@ -2117,6 +2135,24 @@ public partial class GameSession : MonoBehaviour, IEntityHost
 
     public void Alert(Entity entity, string targetId) => net.ToPeer(targetId, "TA");
 
+    // V0.9.2 : Pion Nerveux qui va tirer : le regard du joueur visé est tiré vers lui (message NV : entité, durée).
+    public void LockLook(Entity entity, string targetId, float seconds) =>
+        net.ToPeer(targetId, "NV|" + entity.Id + "|" + NetworkGame.F(seconds));
+
+    int lockLookEntity = -1;
+    float lockLookUntil;
+
+    // Point regardé de force (les yeux de l'entité), tant que dure le verrou ; null sinon.
+    Vector3? LockedLook()
+    {
+        if (lockLookEntity < 0 || Time.time >= lockLookUntil || status.Dead || !entities.TryGetValue(lockLookEntity, out var e) || e == null)
+        {
+            lockLookEntity = -1;
+            return null;
+        }
+        return e.transform.TransformPoint(e.EyesLocal);
+    }
+
     // RC|roi|1|appuis : chaîne accrochée (appuis sur Espace pour la rompre : 3, puis 2 dans la même agression, V0.6.12).
     public void Chain(Entity entity, string targetId, bool on) => net.ToPeer(targetId, "RC|" + entity.Id + "|" + (on ? 1 : 0)
         + "|" + (entity is Roi roi ? roi.BreakPresses : GameRules.RoiBreakPresses));
@@ -2360,6 +2396,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         FilmGrain.Obsessed = OrbitCamera.ForcedLook.HasValue;
         // Note 13 (V0.6.13) : l'attention attirée par un double aboiement passe après les Cloches.
         if (!OrbitCamera.ForcedLook.HasValue) OrbitCamera.ForcedLook = AttentionLook();
+        // V0.9.2 : le Pion Nerveux qui va tirer passe avant tout le reste (le grain d'obnubilation n'en dépend pas).
+        Vector3? locked = LockedLook();
+        if (locked.HasValue) OrbitCamera.ForcedLook = locked;
     }
 
     // ================= Attirer l'attention (note 13 du chapitre 3, V0.6.13) =================
@@ -2743,20 +2782,27 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         BroadcastState();
     }
 
-    public void RequestTerminal()
+    public void RequestTerminal(int hub)
     {
-        // L'hôte vérifie au moment de la demande si un autre joueur a réellement le Terminal ouvert.
-        net.ToHost("TU|1");
+        // L'hôte vérifie au moment de la demande si un autre joueur a réellement le Terminal de ce Hub ouvert.
+        net.ToHost("TU|1|" + hub);
     }
 
-    // Côté hôte : le Terminal n'est occupé que si son utilisateur est encore là et l'a vraiment ouvert,
+    // Côté hôte : le Terminal d'un Hub n'est occupé que si son utilisateur est encore là et l'a vraiment ouvert,
     // ou vient de le recevoir (son état « Terminal ouvert » n'est peut-être pas encore arrivé).
-    bool TerminalBusyFor(string requester)
+    bool TerminalBusyFor(string requester, int hub)
     {
-        if (terminalUser.Length == 0 || terminalUser == requester || !net.Roster.ContainsKey(terminalUser)) return false;
-        if (Time.time - terminalGrantedAt < TerminalGrantGrace) return true;
-        if (terminalUser == net.MyId) return TerminalUI.IsOpen;
-        return net.Remotes.TryGetValue(terminalUser, out var rp) && rp.InTerminal && !rp.Dead;
+        if (!terminalUsers.TryGetValue(hub, out string user) || user.Length == 0 || user == requester || !net.Roster.ContainsKey(user)) return false;
+        if (terminalGrantedAt.TryGetValue(hub, out float granted) && Time.time - granted < TerminalGrantGrace) return true;
+        if (user == net.MyId) return TerminalUI.IsOpen;
+        return net.Remotes.TryGetValue(user, out var rp) && rp.InTerminal && !rp.Dead;
+    }
+
+    // Côté hôte : Terminal (Hub) occupé par ce joueur, ou -1.
+    int TerminalHubOf(string user)
+    {
+        foreach (var kv in terminalUsers) if (kv.Value == user) return kv.Key;
+        return -1;
     }
 
     public void ReleaseTerminal() => net.ToHost("TU|0");
@@ -3022,7 +3068,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         net.ToPeer(to, "ML|" + round + "|" + dug);
         net.ToPeer(to, "IL|" + round + "|" + ids);
         foreach (string line in logs) net.ToPeer(to, "LG|" + line);
-        net.ToPeer(to, "TS|" + terminalUser);
+        net.ToPeer(to, "TS|");
+        foreach (var kv in terminalUsers) net.ToPeer(to, "TS|" + kv.Key + "|" + kv.Value);
         net.ToPeer(to, StatsMsg());
         foreach (string note in noteMessages.Values) net.ToPeer(to, note);
         // Appareils déjà posés : sans animation de pose ni tintement.
@@ -3072,7 +3119,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         if (net.IsHost)
         {
             Log("Le sujet {0} est déconnecté.", playerName);
-            if (terminalUser == id) net.ToAll("TS|");
+            foreach (var kv in terminalUsers) if (kv.Value == id) { net.ToAll("TS|" + kv.Key + "|"); break; }
         }
         OnRosterChanged();
     }
@@ -3487,25 +3534,38 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 break;
             }
             case "TU" when host && f.Length >= 2:
+            {
+                int held = TerminalHubOf(from);
                 if (f[1] == "1")
                 {
-                    if (!TerminalBusyFor(from))
+                    int hub = f.Length >= 3 ? NetworkGame.I(f[2]) : 0;
+                    if (!TerminalBusyFor(from, hub))
                     {
-                        terminalGrantedAt = Time.time;
-                        net.ToAll("TS|" + from);
+                        // Un joueur n'occupe qu'un Terminal à la fois.
+                        if (held >= 0 && held != hub) net.ToAll("TS|" + held + "|");
+                        terminalGrantedAt[hub] = Time.time;
+                        net.ToAll("TS|" + hub + "|" + from);
                         net.ToPeer(from, "TG|1");
                     }
                     else net.ToPeer(from, "TG|0");
                 }
-                else if (terminalUser == from) net.ToAll("TS|");
+                else if (held >= 0) net.ToAll("TS|" + held + "|");
                 break;
+            }
             case "TG" when f.Length >= 2:
                 if (f[1] == "1" && !status.Dead && phase != Phase.GameOver) terminal.Open();
                 else if (f[1] == "1") ReleaseTerminal();
                 else hud.Toast(Loc.T("Un autre sujet utilise déjà le Terminal"));
                 break;
+            // "TS|" : tous les Terminaux libres ; "TS|hub|joueur" : occupant du Terminal d'un Hub (vide : libre).
             case "TS" when f.Length >= 2:
-                terminalUser = f[1];
+                if (f.Length >= 3)
+                {
+                    int hub = NetworkGame.I(f[1]);
+                    if (f[2].Length > 0) terminalUsers[hub] = f[2];
+                    else terminalUsers.Remove(hub);
+                }
+                else terminalUsers.Clear();
                 UpdateScreens();
                 break;
             case "RV" when host && f.Length >= 2:
@@ -3715,6 +3775,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                     // Droit dans les yeux de Rasput, puis la mort (la caméra ne quitte le corps qu'après).
                     OrbitCamera.StartJumpscare(NearestRasput().Head, Rasput.EyesLocal);
                     KillLocal("Rasput");
+                    // V0.9.2 (14) : Rasput_Tuer, entendu du joueur tué seulement.
+                    GameAudio.Play2D("rasput_tuer", 1f);
                     deathAt = Time.time + 2f;
                 }
                 break;
@@ -3909,6 +3971,13 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                     player.Teleport(feet + Vector3.up * 0.95f, player.transform.eulerAngles.y);
                     OrbitCamera.ZoomPunch();
                     Fx.CircusConfetti(feet);
+                }
+                break;
+            case "NV" when f.Length >= 3:
+                if (!status.Dead && !Invincible && !Teleporting)
+                {
+                    lockLookEntity = NetworkGame.I(f[1]);
+                    lockLookUntil = Time.time + NetworkGame.P(f[2]);
                 }
                 break;
             case "DF" when f.Length >= 2:

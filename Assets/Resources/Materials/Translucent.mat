@@ -25,7 +25,13 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
+    - _Age: 0
+    - _Breath: 0.025
     - _Glossiness: 0.85
+    - _RimPower: 2.2
+    - _Seed: 0
+    - _Volute: 0
+    - _Wisps: 1.6
     m_Colors:
     - _Color: {r: 0.9, g: 0.9, b: 0.9, a: 0.45}
   m_BuildTextureStacks: []

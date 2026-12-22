@@ -17,6 +17,8 @@ public interface IEntityHost
     void Hit(Entity entity, string targetId, int damage, float knockback);
     // Le joueur visé ne peut plus bouger pendant 'seconds'.
     void Immobilize(Entity entity, string targetId, float seconds);
+    // V0.9.2 : la caméra du joueur visé se tourne vers l'entité pendant 'seconds', sans qu'il puisse la contrôler (Pion Nerveux).
+    void LockLook(Entity entity, string targetId, float seconds);
     // Son d'alerte joué uniquement chez ce joueur (La Tour l'a repéré).
     void Alert(Entity entity, string targetId);
     // Le Pion vole un objet ramassable au joueur touché ; 'done' reçoit l'objet (None : rien à voler).

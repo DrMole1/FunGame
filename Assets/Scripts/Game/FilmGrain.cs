@@ -202,7 +202,8 @@ public class FilmGrain : MonoBehaviour
         if (Value <= 0f && dim <= 0f) return;
         if (material == null) material = GameArt.FilmGrain;
         if (material == null) return;
-        material.SetFloat(IntensityId, Value * MaxIntensity * Mathf.Lerp(1f, ObsessedGrain, obsession));
+        // GDD 3.7 (V0.9.2, effet 1) : jusqu'à +200 % à 0 de sérénité ; l'obnubilation (300 %) n'y ajoute rien : le plus fort l'emporte.
+        material.SetFloat(IntensityId, Value * MaxIntensity * Mathf.Max(Mathf.Lerp(1f, ObsessedGrain, obsession), SerenityFx.GrainBoost));
         float k = Mathf.SmoothStep(0f, 1f, dim);
         material.SetFloat(BrightnessId, Mathf.Lerp(1f, Mathf.Lerp(MenuBrightness, SpotBrightness, spot), k));
         material.SetVector(SpotId, spotRect);

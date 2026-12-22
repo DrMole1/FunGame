@@ -6,12 +6,15 @@ using UnityEngine.UI;
 // quelques fois par seconde, et seulement pour les textes affichés.
 public class TextShake : BaseMeshEffect
 {
-    const float Rate = 7f, Amplitude = 0.4f;
+    public const float Rate = 7f;
+    const float Amplitude = 0.4f;
     static readonly List<UIVertex> stream = new List<UIVertex>();
 
     int shownStep = -1;
 
-    public static int Step => Mathf.FloorToInt(Time.unscaledTime * Rate);
+    // GDD 3.7 (V0.9.2, effet 3) : moins de sérénité, plus les lettres saccadent (plus vite et plus loin : SerenityFx).
+    public static int Step => Mathf.FloorToInt(Time.unscaledTime * Rate + SerenityFx.TextClock);
+    static float Reach => Amplitude * (1f + SerenityFx.TextAmplitudeBoost * SerenityFx.Level);
 
     // Décalage (composantes entre -1 et 1) d'un élément à un instant donné.
     public static Vector2 Jitter(int seed, int step) => new Vector2(Hash(seed, step, 1), Hash(seed, step, 2));
@@ -51,7 +54,7 @@ public class TextShake : BaseMeshEffect
         for (int i = 0; i < stream.Count; i++)
         {
             UIVertex vertex = stream[i];
-            vertex.position += (Vector3)(Jitter(i / 6, shownStep) * Amplitude);
+            vertex.position += (Vector3)(Jitter(i / 6, shownStep) * Reach);
             stream[i] = vertex;
         }
         mesh.Clear();

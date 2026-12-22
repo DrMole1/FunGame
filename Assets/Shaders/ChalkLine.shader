@@ -37,6 +37,9 @@ Shader "FunGame/ChalkLine"
             sampler2D_float _ChalkLevels;
             float4 _ChalkPlayer;
             float _ChalkPlayerRange;
+            // GDD 3.7 (V0.9.2, effet 2, SerenityFx) : avance de l'horloge des dessins (traits plus agités), manque de sérénité (0 à 1 :
+            // brins en plus), et sous 50 de sérénité (0 à 1) : traits des carreaux du damier qui apparaissent.
+            float _ChalkExtraTime, _ChalkDread, _ChalkReveal;
 
             struct appdata
             {
@@ -45,6 +48,7 @@ Shader "FunGame/ChalkLine"
                 float4 uv : TEXCOORD0;       // x : distance le long du trait (m), y : côté (-1 ou 1), z : graine, w : longueur du trait
                 float4 ids : TEXCOORD1;      // cases des quatre lampes les plus fortes
                 float4 weights : TEXCOORD2;  // et leur force à cet endroit
+                float4 extra : TEXCOORD3;    // x : seuil d'apparition (carreaux du damier, 0 à 1 ; 0 : toujours visible)
             };
 
             struct v2f
@@ -53,6 +57,7 @@ Shader "FunGame/ChalkLine"
                 float4 uv : TEXCOORD0;       // y : écart au milieu du ruban (m, à l'échelle du trait)
                 float3 scale : TEXCOORD1;    // x : élargissement de loin, y : taille d'un pixel (m), z : visibilité selon la lumière
                 UNITY_FOG_COORDS(2)
+                float shown : TEXCOORD3;     // apparition (carreaux du damier)
             };
 
             float Hash(float2 p)
@@ -88,6 +93,18 @@ Shader "FunGame/ChalkLine"
             v2f vert(appdata v)
             {
                 v2f o;
+                // Trait d'un carreau pas encore apparu : rien à dessiner (sommets rassemblés hors de l'écran).
+                // (Le bas du fondu ne descend jamais sous 0 : sans manque de sérénité, aucun carreau ne reste visible.)
+                float shown = v.extra.x > 0.0 ? smoothstep(max(v.extra.x - 0.12, 0.0), v.extra.x, _ChalkReveal) : 1.0;
+                o.shown = shown;
+                if (shown <= 0.0)
+                {
+                    o.pos = float4(0.0, 0.0, -2.0, 1.0);
+                    o.uv = 0;
+                    o.scale = 0;
+                    UNITY_TRANSFER_FOG(o, o.pos);
+                    return o;
+                }
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 float visible = Visibility(world, v.ids, v.weights);
                 float3 dir = normalize(mul((float3x3)unity_ObjectToWorld, v.normal));
@@ -132,7 +149,7 @@ Shader "FunGame/ChalkLine"
                 float along = i.uv.x, across = i.uv.y, still = i.uv.z, len = i.uv.w;
                 float k = i.scale.x;
                 // Numéro du dessin : chaque trait change à son propre instant.
-                float drawing = fmod(floor(_Time.y * _Fps + Hash(float2(still, 2.1))), 61.0);
+                float drawing = fmod(floor((_Time.y + _ChalkExtraTime) * _Fps + Hash(float2(still, 2.1))), 61.0);
                 float seed = still + drawing * 3.137;
                 float aa = max(i.scale.y / k * 0.75, 0.0012);
                 float detail = saturate(1.5 - i.scale.y * 150.0);   // le grain disparaît de loin
@@ -141,6 +158,14 @@ Shader "FunGame/ChalkLine"
                 // Second trait, gris, qui ne suit le premier que par endroits.
                 float ghost = Stroke(along, across, len, still + 23.0, seed + 41.0, _Stroke * 0.7, aa, detail);
                 ghost *= 0.6 * smoothstep(-0.25, 0.35, Noise1(along * 0.9, seed + 29.0));
+                // Manque de sérénité : deux brins de plus, l'un après l'autre.
+                float more = 0.0;
+                if (_ChalkDread > 0.001)
+                {
+                    float third = Stroke(along, across, len, still + 47.0, seed + 67.0, _Stroke * 0.85, aa, detail);
+                    float fourth = Stroke(along, across, len, still + 71.0, seed + 89.0, _Stroke * 0.75, aa, detail);
+                    more = max(third * saturate(_ChalkDread * 2.0), fourth * saturate(_ChalkDread * 2.0 - 1.0));
+                }
 
                 // Grain de la craie : petits manques.
                 // (stries allongées dans le sens du trait)
@@ -149,8 +174,10 @@ Shader "FunGame/ChalkLine"
                 float gaps = 1.0 - detail * 0.6 * smoothstep(0.25, 0.75, streak) - detail * 0.3 * saturate(Noise1(along * 9.0, seed + 31.0) - 0.35);
                 main *= gaps;
                 ghost *= gaps;
+                more *= gaps;
+                ghost = max(ghost, more * 0.85);
 
-                float alpha = main + ghost * (1.0 - main);
+                float alpha = (main + ghost * (1.0 - main)) * i.shown;
                 clip(alpha - 0.004);
                 float3 col = _Color.rgb * lerp(0.6, 1.0, main / max(alpha, 0.001)) * lerp(0.4, 1.0, i.scale.z);
                 // De loin, le trait est élargi : il s'estompe d'autant.

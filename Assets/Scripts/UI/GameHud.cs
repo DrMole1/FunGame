@@ -37,6 +37,10 @@ public class GameHud : MonoBehaviour
     Gauge health, hunger, serenity, perfume;
     GameObject perfumeFrame;
     Text promptText, toastText, spectateText, gameOverText;
+    // Sous-titres de la Cassette, en bas de l'écran (au-dessus de l'inventaire), sur un bandeau sombre.
+    Text subtitleText;
+    Image subtitleBack;
+    string subtitleShown;
     // V0.7.9 (9.3) : icône de l'ordre en cours, en bas à droite de l'écran (Resources/Art/Ordres, d'après Assets/Sprite/Order01 à
     // 03), d'un blanc modérément lumineux. Elle clignote 3 fois en apparaissant, reste jusqu'à la fin de l'ordre, puis s'efface.
     RawImage orderIcon;
@@ -218,6 +222,15 @@ public class GameHud : MonoBehaviour
         toastText = Floating(r, new Vector2(0.5f, 1f), new Vector2(0, -96), new Vector2(900, 34), 20);
         toastText.color = new Color(1f, 0.85f, 0.45f);
         spectateText = Floating(r, new Vector2(0.5f, 0f), new Vector2(0, 196), new Vector2(1000, 54), 18, shake: true);
+        subtitleBack = UiKit.Panel(r, "BandeauSousTitres", new Vector2(100, 40), new Color(0f, 0f, 0f, 0.55f)).GetComponent<Image>();
+        UiKit.Place(subtitleBack.gameObject, new Vector2(0.5f, 0f), new Vector2(0, SubtitleY - 5f));
+        subtitleBack.raycastTarget = false;
+        subtitleText = Floating(r, new Vector2(0.5f, 0f), new Vector2(0, SubtitleY), new Vector2(SubtitleWidth, 64), 21);
+        subtitleText.fontStyle = FontStyle.Normal;
+        subtitleText.color = new Color(0.95f, 0.95f, 0.9f);
+        subtitleText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        subtitleBack.gameObject.SetActive(false);
+        subtitleText.gameObject.SetActive(false);
         var orderGo = new GameObject("IconeOrdre", typeof(RectTransform), typeof(RawImage));
         orderGo.transform.SetParent(r, false);
         ((RectTransform)orderGo.transform).sizeDelta = new Vector2(OrderIconSize, OrderIconSize);
@@ -538,6 +551,7 @@ public class GameHud : MonoBehaviour
     }
 
     const float SlotSize = 72f, SlotGap = 8f;
+    const float SubtitleY = 142f, SubtitleWidth = 1000f;
     int slotsShown;
 
     // V0.7.31 (O20) : 5 cases, 6 avec la Sacoche ; la barre reste centrée à l'écran.
@@ -798,6 +812,24 @@ public class GameHud : MonoBehaviour
         wipeButton.interactable = wipeButton.blocksRaycasts = b > 0.5f;
     }
 
+    void RefreshSubtitle()
+    {
+        string line = root.activeSelf && Camera.main != null ? TvScreen.CassetteSubtitle(Camera.main.transform.position) : null;
+        if (line == subtitleShown) return;
+        subtitleShown = line;
+        bool on = !string.IsNullOrEmpty(line);
+        subtitleText.gameObject.SetActive(on);
+        subtitleBack.gameObject.SetActive(on);
+        if (!on) return;
+        subtitleText.text = line;
+        // Bandeau à la taille du texte (une ou deux lignes).
+        var gen = subtitleText.GetGenerationSettings(new Vector2(SubtitleWidth, 0f));
+        float w = Mathf.Min(SubtitleWidth, subtitleText.cachedTextGeneratorForLayout.GetPreferredWidth(line, gen) / subtitleText.pixelsPerUnit);
+        float h = subtitleText.cachedTextGeneratorForLayout.GetPreferredHeight(line, gen) / subtitleText.pixelsPerUnit;
+        subtitleText.rectTransform.sizeDelta = new Vector2(SubtitleWidth, h + 4f);
+        subtitleBack.rectTransform.sizeDelta = new Vector2(w + 32f, h + 14f);
+    }
+
     void Update()
     {
         float dread = root.activeSelf ? Mathf.Sqrt(OrbitCamera.HeartTension) : 0f;
@@ -848,6 +880,7 @@ public class GameHud : MonoBehaviour
         }
 
         RefreshOrderIcon();
+        RefreshSubtitle();
 
         if (toastTimer > 0f)
         {

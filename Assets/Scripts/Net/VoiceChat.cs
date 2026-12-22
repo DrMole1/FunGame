@@ -81,6 +81,8 @@ public class VoiceChat : MonoBehaviour
         }
         if (active) VoiceIO.PumpCapture(this);
         UpdateGains(active);
+        // GDD 3.7 (V0.9.2, effet 6) : sous 20 de sérénité, les voix des autres joueurs deviennent plus graves (SerenityFx).
+        VoicePlayback.SetPitch(SerenityFx.VoicePitch);
     }
 
     void OnDestroy()
@@ -322,6 +324,18 @@ public class VoicePlayback
     readonly string id;
     float gain = -1f;
 
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern void PeerNet_VoicePitch(float ratio);
+
+    static float pitch = 1f;
+
+    // Rapport de hauteur de toutes les voix (1 : inchangées ; plus petit : plus graves), appliqué dans PeerNet.jslib.
+    public static void SetPitch(float ratio)
+    {
+        if (Mathf.Abs(ratio - pitch) < 0.003f) return;
+        pitch = ratio;
+        PeerNet_VoicePitch(ratio);
+    }
+
     public VoicePlayback(string speaker, Transform parent) => id = speaker;
     public void Push(string data) => PeerNet_VoicePlay(id, data);
 
@@ -340,6 +354,11 @@ public class VoicePlayback
     int write, read, buffered;
     bool started;
     readonly AudioSource source;
+    readonly VoicePitchShift shift = new VoicePitchShift();
+    static float pitch = 1f;
+
+    // Rapport de hauteur de toutes les voix (1 : inchangées ; plus petit : plus graves).
+    public static void SetPitch(float ratio) => pitch = ratio;
 
     public VoicePlayback(string speaker, Transform parent)
     {
@@ -363,7 +382,7 @@ public class VoicePlayback
             if (buffered > MaxDelay) { read = (write - StartDelay + Capacity) % Capacity; buffered = StartDelay; }
             foreach (byte b in bytes)
             {
-                ring[write] = VoiceChat.MuLawToLinear(b);
+                ring[write] = shift.Process(VoiceChat.MuLawToLinear(b), pitch);
                 write = (write + 1) % Capacity;
                 if (buffered < Capacity) buffered++; else read = (read + 1) % Capacity;
             }
@@ -403,4 +422,44 @@ public class VoicePlayback
         Object.Destroy(source.gameObject);
     }
 #endif
+}
+
+// GDD 3.7 (V0.9.2, effet 6) : décaleur de hauteur en temps réel, sans changer la durée (la voix ne traîne ni n'accélère) : deux
+// lectures d'une ligne à retard dont le retard grandit peu à peu, l'une prenant le relais de l'autre en fondu (fenêtre de 100 ms).
+// Même calcul dans PeerNet.jslib pour le navigateur. Rapport 1 : le son passe tel quel.
+public class VoicePitchShift
+{
+    const int Size = 2048;
+    const float Window = VoiceChat.SampleRate * 0.1f;
+    readonly float[] buffer = new float[Size];
+    int write;
+    float phase;
+
+    public float Process(float x, float ratio)
+    {
+        buffer[write] = x;
+        float y = x;
+        if (ratio < 0.999f)
+        {
+            phase += 1f - ratio;
+            if (phase >= Window) phase -= Window;
+            float other = phase + Window * 0.5f;
+            if (other >= Window) other -= Window;
+            float g = Mathf.Sin(Mathf.PI * phase / Window);
+            g *= g;
+            y = Tap(phase + 1f) * g + Tap(other + 1f) * (1f - g);
+        }
+        else phase = 0f;
+        write = (write + 1) & (Size - 1);
+        return y;
+    }
+
+    float Tap(float delay)
+    {
+        float at = write - delay;
+        if (at < 0f) at += Size;
+        int i = (int)at;
+        float f = at - i;
+        return buffer[i & (Size - 1)] * (1f - f) + buffer[(i + 1) & (Size - 1)] * f;
+    }
 }

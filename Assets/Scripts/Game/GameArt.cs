@@ -232,6 +232,17 @@ public static class GameArt
         }
     }
 
+    // V0.9.2 : la même lueur, pour un néon qui respire (FlickerLight.Breathe) : elle grandit et s'intensifie avec lui.
+    public static Material BreathingGlow(Material glow)
+    {
+        if (glow == null || !glow.HasProperty("_Breathes")) return glow;
+        string key = "Respire" + glow.name;
+        if (cache.TryGetValue(key, out var m) && m != null) return m;
+        m = new Material(glow) { name = glow.name + "Respire" };
+        m.SetFloat("_Breathes", 1f);
+        return cache[key] = m;
+    }
+
     // Lueur qui se voit dans le noir (ni lumière ni brouillard) : yeux de La Tour.
     public static Material Glow(string key, Color color, float intensity)
     {
@@ -665,4 +676,90 @@ public static class GameArt
     // Petites parties d'un œil (iris, pupille, paupière) : répétées par centaines dans chaque zone.
     static Mesh tinySphere;
     public static Mesh TinySphere => tinySphere != null ? tinySphere : (tinySphere = MeshBuilder.UvSphere(8, 5));
+
+    // ---------- V0.9.2 (GDD 3.7, effets 4 et 5) : pupilles et miasme des yeux, selon la sérénité du joueur (SerenityFx) ----------
+
+    // Pupille : plus de sommets sur le pourtour, pour que son contour puisse se déformer (shader SlimePupil).
+    static Mesh pupilMesh;
+    public static Mesh PupilMesh => pupilMesh != null ? pupilMesh : (pupilMesh = MeshBuilder.UvSphere(20, 10));
+
+    public static Material SlimePupil => FromTemplate("SlimePupil", () =>
+    {
+        var shader = Shader.Find("FunGame/SlimePupil");
+        return shader != null ? new Material(shader) { name = "SlimePupil", enableInstancing = true } : Lit("EyePupil", new Color(0.01f, 0.01f, 0.01f), null, 0.95f);
+    });
+
+    // Miasme : sans le shader, aucun (null).
+    public static Material Miasma => FromTemplate("Miasma", () =>
+    {
+        var shader = Shader.Find("FunGame/Miasma");
+        return shader != null ? new Material(shader) { name = "Miasma", enableInstancing = true } : null;
+    });
+
+    // Bulles de miasme autour d'un œil, dans son repère (Z : hors de la paroi, Y : haut ; unité : la taille de l'œil). Une flaque
+    // autour de l'orbite et quelques coulures vers le bas ; chaque bulle garde son centre et son seuil d'apparition (uv2) : plus loin
+    // de l'œil, plus tard. 'MiasmaReach' : distance au centre de la bulle la plus éloignée (bord compris).
+    public const int MiasmaVariants = 3;
+    public const float MiasmaReach = 2f;
+    static readonly Mesh[] miasmaMeshes = new Mesh[MiasmaVariants];
+
+    public static Mesh MiasmaMesh(int variant)
+    {
+        variant = Mathf.Clamp(variant, 0, MiasmaVariants - 1);
+        if (miasmaMeshes[variant] != null) return miasmaMeshes[variant];
+        var rnd = new System.Random(9157 + variant * 211);
+        float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+        Mesh unit = MeshBuilder.UvSphere(7, 4);
+        Vector3[] uv = unit.vertices, un = unit.normals;
+        int[] ut = unit.triangles;
+        var verts = new List<Vector3>();
+        var normals = new List<Vector3>();
+        var centers = new List<Vector4>();
+        var tris = new List<int>();
+        void Bubble(Vector2 at, float size, float threshold)
+        {
+            int first = verts.Count;
+            var center = new Vector3(at.x, at.y, 0f);
+            for (int k = 0; k < uv.Length; k++)
+            {
+                // Bulle aplatie contre la paroi (à peine un tiers de sa largeur en épaisseur), son dos dans la paroi.
+                Vector3 v = uv[k] * size;
+                v.z = v.z * 0.6f + size * 0.05f;
+                verts.Add(center + v);
+                normals.Add(new Vector3(un[k].x, un[k].y, un[k].z * 1.6f).normalized);
+                centers.Add(new Vector4(center.x, center.y, center.z, Mathf.Clamp01(threshold)));
+            }
+            foreach (int t in ut) tris.Add(first + t);
+        }
+        // Flaque : de l'orbite (0,6) vers l'extérieur ; les plus proches apparaissent les premières.
+        for (int k = 0; k < 60; k++)
+        {
+            float angle = R(0f, Mathf.PI * 2f), u = R(0f, 1f);
+            float r = 0.58f + 0.95f * Mathf.Pow(u, 0.8f);
+            float size = Mathf.Lerp(0.42f, 0.2f, u) * R(0.75f, 1.25f);
+            Bubble(new Vector2(Mathf.Cos(angle), Mathf.Sin(angle) * 0.85f) * r, size, 0.04f + 0.78f * u + R(0f, 0.12f));
+        }
+        // Coulures : sous l'œil, des chapelets de bulles de plus en plus petites, qui descendent de plus en plus bas.
+        int drips = 3 + rnd.Next(2);
+        for (int d = 0; d < drips; d++)
+        {
+            float x = R(-0.45f, 0.45f), y = -0.55f;
+            int beads = 4 + rnd.Next(3);
+            for (int k = 0; k < beads; k++)
+            {
+                float f = (k + 1f) / beads;
+                y -= R(0.12f, 0.18f);
+                x += R(-0.04f, 0.04f);
+                if (-y + 0.12f > MiasmaReach) break;
+                Bubble(new Vector2(x, y), Mathf.Lerp(0.26f, 0.12f, f) * R(0.85f, 1.15f), 0.12f + 0.8f * f);
+            }
+        }
+        var mesh = new Mesh { name = "Miasme" + variant };
+        mesh.SetVertices(verts);
+        mesh.SetNormals(normals);
+        mesh.SetUVs(1, centers);
+        mesh.SetTriangles(tris, 0);
+        mesh.RecalculateBounds();
+        return miasmaMeshes[variant] = mesh;
+    }
 }

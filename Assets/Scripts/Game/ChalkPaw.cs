@@ -98,6 +98,8 @@ public static class ChalkPaw
         mesh.SetVertices(v);
         mesh.SetNormals(n);
         mesh.SetUVs(0, uv);
+        // V0.9.2 : seuil d'apparition du shader ChalkLine : 0, toujours visible (sans ce canal, valeur quelconque).
+        mesh.SetUVs(3, new List<Vector4>(new Vector4[v.Count]));
         mesh.SetTriangles(t, 0);
         // Les rubans sont élargis par le shader.
         mesh.bounds = new Bounds(Vector3.zero, new Vector3(1.2f, 1.2f, 0.2f));

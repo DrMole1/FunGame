@@ -117,6 +117,7 @@ public class NetworkGame : MonoBehaviour
         Instance = this;
         gameObject.name = ObjectName;
         VoiceChat.Attach(this);
+        SerenityFx.Attach(gameObject);
         Application.runInBackground = true;
 
         localPlayer = FindObjectOfType<PlayerController>(true);

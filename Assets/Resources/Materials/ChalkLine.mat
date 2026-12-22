@@ -25,10 +25,11 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Fps: 7
-    - _HalfWidth: 0.08
-    - _FullLight: 0.15
     - _Dark: 0.04
+    - _Fps: 7
+    - _FullLight: 0.15
+    - _HalfWidth: 0.08
+    - _Pull: 0
     - _Stroke: 0.015
     - _Wobble: 0.03
     m_Colors:

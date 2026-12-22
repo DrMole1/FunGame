@@ -56,6 +56,13 @@ public partial class CharacterAvatar
     // (côté dos) collé au dos. Position du sac par rapport à l'os du torse, dans le repère du personnage (hauteur, avant).
     const int PrincessSkin = 2;
     bool bagFitted, bagOk;   // ajustement tenté (une fois), réussi
+    // Image où le skin a été posé : le sac attend que l'animation ait placé le corps. Sur la première image, le modèle est encore
+    // dans sa pose de base (Peepoo : épaules 6 cm plus haut qu'au repos), et les bretelles, ajustées dessus, flottaient ensuite
+    // au-dessus des épaules, dans la tête, et devant le torse. L'ajustement attend aussi que le personnage soit au repos
+    // ('idleFrames' images de suite) : ramassé en courant, le sac se calait sur le corps en pleine course. En attendant, il est
+    // porté à sa place habituelle.
+    int extrasFrame, idleFrames;
+    const int BagPoseFrames = 2, BagIdleFrames = 10;
     // Place du sac dans le repère de l'os du torse (fixée une fois le sac posé) : il suit les gestes et l'animation.
     bool bagAnchored;
     Vector3 bagAnchorLocal;
@@ -122,6 +129,7 @@ public partial class CharacterAvatar
         snoutMeasured = false;
         faceMeasured = megaphoneFitted = false;
         bagFitted = bagOk = bagAnchored = false;
+        extrasFrame = Time.frameCount;
         glassesFitted = false;
         backMeasured = backTried = false;
         glassesWidth = -1f;
@@ -172,9 +180,12 @@ public partial class CharacterAvatar
         Transform back = chest != null ? chest : spine;
         if (back != null)
         {
-            if (!backTried) MeasureBack(m, back);
+            bool loaded = Time.frameCount > extrasFrame + BagPoseFrames;
+            idleFrames = State == AnimState.Idle && !seated ? Mathf.Min(idleFrames + 1, BagIdleFrames) : 0;
+            bool posed = loaded && idleFrames >= BagIdleFrames;
+            if (!backTried && posed) MeasureBack(m, back);
             float bagSize = Mathf.Max(armLength * 0.8f, torsoHalf * 1.5f) * BagScale(CharacterIndex);
-            if (Show(ref bag, wearBag, "SacOs", bagSize, ExtraKind.Bag))
+            if (Show(ref bag, wearBag && loaded, "SacOs", bagSize, ExtraKind.Bag))
             {
                 Vector3 bagPos;
                 // V0.7.14 : une fois posé, le sac est accroché à l'os du torse : il suit les gestes et l'animation.
@@ -187,8 +198,8 @@ public partial class CharacterAvatar
                 }
                 bag.transform.SetPositionAndRotation(bagPos, bagAnchored ? back.rotation * bagAnchorRot : Quaternion.LookRotation(-m.forward, m.up));
             }
-            if (!bagFitted && bag != null && bag.activeSelf && CharacterIndex != PrincessSkin) FitBag(m, back);
-            if (!bagAnchored && bag != null && bag.activeSelf && (bagFitted || CharacterIndex == PrincessSkin))
+            if (!bagFitted && posed && bag != null && bag.activeSelf && CharacterIndex != PrincessSkin) FitBag(m, back);
+            if (!bagAnchored && posed && bag != null && bag.activeSelf && (bagFitted || CharacterIndex == PrincessSkin))
             {
                 // V0.7.14 : sac ajusté (tous les skins sauf Princess) : bretelles sur les épaules, sac collé au dos.
                 Vector3 at = bagOk && CharacterIndex != PrincessSkin ? back.position + m.up * bagUp + m.forward * bagFwd : bag.transform.position;
@@ -329,18 +340,41 @@ public partial class CharacterAvatar
         float shoulderU = Vector3.Dot(shoulders - back.position, m.up);
         float shoulderHalf = rs != null && ls != null ? Mathf.Abs(Vector3.Dot(rs.position - ls.position, m.right)) * 0.5f : torsoHalf;
         float up = shoulderU - bodyTop;
-        // Maillage du skin au repos, dans le repère du personnage (côté, hauteur, avant) depuis l'os du torse.
+        // Maillage du skin au repos, dans le repère du personnage (côté, hauteur, avant) depuis l'os du torse. Sans la tête (sommets
+        // portés surtout par l'os de la tête ou ses enfants) : très grosse, elle déborde sur les épaules. Sans les bras non plus (os
+        // du bras et ses enfants) : une main devant le torse écartait le bas de la bretelle.
+        // 'skinTris' : ses triangles (indices dans 'skin'), pour couper le maillage exactement là où passe une bretelle.
         var skin = new List<Vector3>();
+        var skinTris = new List<int>();
         var baked = new Mesh();
         foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>())
         {
             // Sans l'échelle du renderer, replacé avec sa position et sa rotation (juste aussi pour un modèle à l'échelle 0,01).
             smr.BakeMesh(baked);
             Matrix4x4 toWorld = Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one);
-            foreach (Vector3 local in baked.vertices)
+            Transform[] bones = smr.bones;
+            BoneWeight[] weights = smr.sharedMesh != null ? smr.sharedMesh.boneWeights : null;
+            bool[] ignoredBone = new bool[bones.Length];
+            for (int i = 0; i < bones.Length; i++)
+                ignoredBone[i] = bones[i] != null && (head != null && bones[i].IsChildOf(head)
+                    || upperArm != null && bones[i].IsChildOf(upperArm) || leftUpperArm != null && bones[i].IsChildOf(leftUpperArm));
+            Vector3[] vertices = baked.vertices;
+            bool weighted = weights != null && weights.Length == vertices.Length;
+            int[] index = new int[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++)
             {
-                Vector3 d = toWorld.MultiplyPoint3x4(local) - back.position;
+                index[i] = -1;
+                if (weighted && weights[i].boneIndex0 < ignoredBone.Length && ignoredBone[weights[i].boneIndex0]) continue;
+                Vector3 d = toWorld.MultiplyPoint3x4(vertices[i]) - back.position;
+                index[i] = skin.Count;
                 skin.Add(new Vector3(Vector3.Dot(d, m.right), Vector3.Dot(d, m.up), Vector3.Dot(d, m.forward)));
+            }
+            int[] triangles = baked.triangles;
+            for (int i = 0; i + 2 < triangles.Length; i += 3)
+            {
+                int a = index[triangles[i]], b = index[triangles[i + 1]], c = index[triangles[i + 2]];
+                if (a < 0 || b < 0 || c < 0) continue;
+                skinTris.Add(a); skinTris.Add(b); skinTris.Add(c);
             }
         }
         Destroy(baked);
@@ -359,7 +393,7 @@ public partial class CharacterAvatar
         foreach (float sgn in new[] { -1f, 1f })
         {
             float xs = sgn * Mathf.Min(shoulderHalf * StrapSpread, width * 0.9f);
-            var path = StrapPath(skin, xs, new Vector2(bagUp + bodyTop - h * 0.06f, bagFwd + panelFwd), shoulderU);
+            var path = StrapPath(skin, skinTris, xs, width * StrapWidth * 0.5f, new Vector2(bagUp + bodyTop - h * 0.06f, bagFwd + panelFwd), shoulderU);
             if (path != null) BuildStrap(m, path, xs, back.position, pivotNew, width * StrapWidth);
         }
     }
@@ -406,14 +440,45 @@ public partial class CharacterAvatar
     // Trajet d'une bretelle dans le plan (hauteur, avant) à la position latérale xs : depuis le haut du panneau du sac ('start'),
     // autour du profil du skin (balayage angulaire depuis un centre dans l'épaule), par-dessus l'épaule et jusqu'au-devant du
     // torse, un peu sous l'aisselle. Points (côté, hauteur, avant) depuis l'os du torse.
-    List<Vector3> StrapPath(List<Vector3> skin, float xs, Vector2 start, float shoulderU)
+    // Le profil est la coupe exacte du maillage (triangles 'tris') au milieu et aux deux bords de la bretelle ('halfWidth'), en plus
+    // des sommets proches : avec les seuls sommets, un maillage peu dense laissait des trous au-dessus de l'épaule, comblés avec le
+    // rayon du dos et du torse (Peepoo : bretelles en arc, haut dans la tête, qui ressortaient du visage).
+    List<Vector3> StrapPath(List<Vector3> skin, List<int> tris, float xs, float halfWidth, Vector2 start, float shoulderU)
     {
-        const float SliceHalf = 0.02f;
+        const float SliceHalf = 0.02f, CutStep = 0.004f;
         // Corps seulement : rien au-dessus de la base du cou (la tête, très grosse, déborde sur les épaules).
+        // Peepoo : la base de son cou est plus bas que ses épaules ; la limite passe au-dessus d'elles (et de sa collerette), sans quoi
+        // le dessus des épaules manquerait et la bretelle monterait dans la tête.
         float neckU = neck != null ? Vector3.Dot(neck.position - (chest != null ? chest : spine).position, model.transform.up)
             : shoulderU + armLength * 0.25f;
+        if (neckU <= shoulderU) neckU = shoulderU + armLength * 0.25f;
         var slice = new List<Vector2>();
         foreach (var v in skin) if (Mathf.Abs(v.x - xs) < SliceHalf && v.y < neckU) slice.Add(new Vector2(v.y, v.z));
+        foreach (float cut in new[] { xs - halfWidth, xs, xs + halfWidth })
+            for (int t = 0; t + 2 < tris.Count; t += 3)
+            {
+                Vector3 p0 = skin[tris[t]], p1 = skin[tris[t + 1]], p2 = skin[tris[t + 2]];
+                if ((p0.x - cut) * (p1.x - cut) > 0f && (p1.x - cut) * (p2.x - cut) > 0f) continue;
+                if (p0.y >= neckU && p1.y >= neckU && p2.y >= neckU) continue;
+                // Segment où le triangle coupe le plan x = cut.
+                Vector2 h0 = default, h1 = default;
+                int hits = 0;
+                for (int e = 0; e < 3 && hits < 2; e++)
+                {
+                    Vector3 a = e == 0 ? p0 : e == 1 ? p1 : p2, b = e == 0 ? p1 : e == 1 ? p2 : p0;
+                    float da = a.x - cut, db = b.x - cut;
+                    if ((da < 0f) == (db < 0f)) continue;
+                    Vector3 q = Vector3.Lerp(a, b, da / (da - db));
+                    if (hits++ == 0) h0 = new Vector2(q.y, q.z); else h1 = new Vector2(q.y, q.z);
+                }
+                if (hits < 2) continue;
+                int n = Mathf.Clamp(Mathf.CeilToInt(Vector2.Distance(h0, h1) / CutStep), 1, 50);
+                for (int k = 0; k <= n; k++)
+                {
+                    Vector2 q = Vector2.Lerp(h0, h1, k / (float)n);
+                    if (q.x < neckU) slice.Add(q);
+                }
+            }
         if (slice.Count < 10) return null;
         // Centre : à mi-épaisseur du torse, un peu sous l'épaule.
         float cu = shoulderU - armLength * 0.1f, fMin = float.MaxValue, fMax = float.MinValue;
@@ -425,7 +490,8 @@ public partial class CharacterAvatar
         float startAngle = Mathf.Atan2(start.x - o.x, start.y - o.y) * Mathf.Rad2Deg;
         if (startAngle < 0f) startAngle += 360f;
         startAngle = Mathf.Clamp(startAngle, 120f, 230f);
-        const float EndAngle = -55f;
+        // Le balayage s'arrête à l'horizontale, devant ; la bretelle descend ensuite le long du torse (plus bas).
+        const float EndAngle = 0f;
         var angles = new List<float>();
         for (float a = startAngle; a >= EndAngle; a -= Step) angles.Add(a);
         var radius = new float[angles.Count];
@@ -439,14 +505,33 @@ public partial class CharacterAvatar
                 if (Mathf.Abs(Mathf.DeltaAngle(a, angles[i])) <= Step * 0.75f) radius[i] = Mathf.Max(radius[i], d.magnitude);
             }
         }
-        // Trous (maillage peu dense) : valeur voisine.
+        // Trous (rien dans le secteur : Peepoo, dont le dessus des épaules appartient à la tête, ignorée) : la bretelle passe en ligne
+        // droite entre les deux points du profil qui bordent le trou. Avant : valeur voisine, soit un arc du rayon du dos et du
+        // torse, haut dans la tête. Trou au bout du balayage : valeur voisine.
         for (int i = 0; i < radius.Length; i++)
-            if (radius[i] < 0f)
-                for (int k = 1; k < radius.Length && radius[i] < 0f; k++)
+        {
+            if (radius[i] >= 0f) continue;
+            int i0 = i - 1, i1 = i;
+            while (i1 < radius.Length && radius[i1] < 0f) i1++;
+            if (i0 >= 0 && i1 < radius.Length)
+            {
+                Vector2 Dir(float deg) => new Vector2(Mathf.Sin(deg * Mathf.Deg2Rad), Mathf.Cos(deg * Mathf.Deg2Rad));
+                Vector2 p0 = Dir(angles[i0]) * radius[i0], p1 = Dir(angles[i1]) * radius[i1], chord = p1 - p0;
+                for (int k = i; k < i1; k++)
                 {
-                    if (i - k >= 0 && radius[i - k] >= 0f) radius[i] = radius[i - k];
-                    else if (i + k < radius.Length && radius[i + k] >= 0f) radius[i] = radius[i + k];
+                    // Rayon où la direction du secteur coupe la corde p0-p1.
+                    Vector2 d = Dir(angles[k]);
+                    float den = d.x * chord.y - d.y * chord.x;
+                    radius[k] = Mathf.Abs(den) > 1e-6f ? Mathf.Max(0f, (p0.x * chord.y - p0.y * chord.x) / den) : Mathf.Min(radius[i0], radius[i1]);
                 }
+            }
+            else
+            {
+                float near = i0 >= 0 ? radius[i0] : i1 < radius.Length ? radius[i1] : -1f;
+                for (int k = i; k < i1; k++) radius[k] = near;
+            }
+            i = i1 - 1;
+        }
         // Lissage (la bretelle ne suit pas chaque creux du maillage : elle passe sur les bosses).
         var bumps = new float[radius.Length];
         for (int i = 0; i < radius.Length; i++)
@@ -469,6 +554,36 @@ public partial class CharacterAvatar
             if (smooth[i] < 0f) continue;
             float a = angles[i] * Mathf.Deg2Rad, r = smooth[i] + StrapLift + StrapThick * 0.5f;
             path.Add(new Vector3(xs, o.x + Mathf.Sin(a) * r, o.y + Mathf.Cos(a) * r));
+        }
+        // Devant : à chaque hauteur, contre le point le plus en avant du torse (un balayage en angle depuis l'épaule prenait, plus
+        // bas, les boutons et le ventre : la bretelle partait en biais, loin du torse). Jusqu'un peu sous l'aisselle.
+        const float DropStep = 0.01f, DropBand = 0.008f;
+        float dropFrom = path[path.Count - 1].y, dropTo = cu - armLength * 0.35f;
+        int drops = Mathf.FloorToInt((dropFrom - dropTo) / DropStep);
+        if (drops > 0)
+        {
+            var front = new float[drops];
+            for (int i = 0; i < drops; i++)
+            {
+                float u = dropFrom - (i + 1) * DropStep;
+                front[i] = float.MinValue;
+                foreach (var q in slice) if (q.y > o.y && Mathf.Abs(q.x - u) < DropBand) front[i] = Mathf.Max(front[i], q.y);
+            }
+            // Comme plus haut : par-dessus les bosses, puis moyenne glissante sans repasser sous le profil.
+            var over = new float[drops];
+            for (int i = 0; i < drops; i++)
+            {
+                over[i] = front[i];
+                for (int k = -1; k <= 1; k++) if (i + k >= 0 && i + k < drops) over[i] = Mathf.Max(over[i], front[i + k]);
+            }
+            for (int i = 0; i < drops; i++)
+            {
+                if (front[i] == float.MinValue) continue;
+                float sum = 0f; int n = 0;
+                for (int k = -2; k <= 2; k++) if (i + k >= 0 && i + k < drops && over[i + k] > float.MinValue) { sum += over[i + k]; n++; }
+                float f = Mathf.Max(sum / n, front[i]) + StrapLift + StrapThick * 0.5f;
+                path.Add(new Vector3(xs, dropFrom - (i + 1) * DropStep, f));
+            }
         }
         return path.Count >= 3 ? path : null;
     }

@@ -115,6 +115,8 @@ public static partial class WorldBuilder
         // V0.6.13 (chapitre 10.3) : Cloches Décoratives suspendues tout en haut des salles les plus hautes (zones 2+) :
         // position de la base de la Cloche et longueur de la chaîne jusqu'au plafond.
         public readonly List<(Vector3 pos, float chain)> bellSpots = new List<(Vector3, float)>();
+        // V0.9.2 : Cloche Décorative suspendue sous la traverse de chaque puits du Château (base, chaîne, orientation du puits).
+        public readonly List<(Vector3 pos, float chain, float yaw)> wellBellSpots = new List<(Vector3, float, float)>();
         // V0.7.19 (11.3) : Colliers à Laisse ramassables, au cou des cibles humaines de deux cachots du Château.
         public readonly List<Vector3> collarSpots = new List<Vector3>();
         public readonly HashSet<Vector3> boneSpots = new HashSet<Vector3>();   // V0.7.21 : monticules des cimetières (toujours un Os)
@@ -1811,7 +1813,7 @@ public static partial class WorldBuilder
         {
             var steps = BuildChateauSteps(m, castle, refs, root, colliders.transform, zone);
             while (steps.MoveNext()) yield return null;
-            structureTop = TowerHeight * 1.5f + 2f;
+            structureTop = TowerHeight * KeepGrowth + 2f;
             structureBottom = -RavineReach;
         }
         if (block != null)
@@ -1891,6 +1893,9 @@ public static partial class WorldBuilder
         // Traits de craie autour des cubes gris et des colonnes (WorldBuilder.ChalkDecor).
         var around = FindDecorChalk(m, chalk);
         while (around.MoveNext()) yield return null;
+        // V0.9.2 (3.7, effet 2) : traits des carreaux du damier, visibles sous 50 de sérénité (WorldBuilder.ChalkTiles).
+        var tiles = AddTileScribbles(m, refs, chalk.segments);
+        while (tiles.MoveNext()) yield return null;
         var drawn = BuildChalkLines(m, root, previous, chalk.segments);
         while (drawn.MoveNext()) yield return null;
     }
@@ -1923,6 +1928,42 @@ public static partial class WorldBuilder
             int ci = Mathf.Clamp(px, 0, n - 1), cj = Mathf.Clamp(py, 0, n - 1);
             var data = m.BrickPost(px, py) ? brickData : wallData;
             return data[ci / WallChunkSize, cj / WallChunkSize] ??= new MeshBuilder();
+        }
+        // V0.9.2 : chaque face d'un poteau va dans le même objet que le mur qu'elle prolonge (avant : tout le poteau dans le bloc de la
+        // cellule au nord-est de l'angle). Une face touche deux murs (un de chaque côté) : chacune de ses moitiés va avec le sien.
+        // Sinon, à la limite de deux blocs, la face du poteau, éclairée comme un autre objet et engagée de 1 cm dans le mur
+        // (JointOverlap), dessinait une bande verticale bordée de deux traits clairs sur le mur. Matière : celle du poteau (BrickPost).
+        Vector2Int EdgeCell(int ai, int aj, int bi, int bj)
+        {
+            bool aIn = m.InGrid(ai, aj), bIn = m.InGrid(bi, bj);
+            if (!aIn || !bIn) return aIn ? new Vector2Int(ai, aj) : new Vector2Int(bi, bj);
+            return !(m.Void(ai, aj) && !m.Void(bi, bj)) ? new Vector2Int(ai, aj) : new Vector2Int(bi, bj);
+        }
+        void PostBox(int px, int py, Vector3 center, Vector3 size, int faces)
+        {
+            var data = m.BrickPost(px, py) ? brickData : wallData;
+            MeshBuilder Part(Vector2Int cell)
+            {
+                int ci = Mathf.Clamp(cell.x, 0, n - 1), cj = Mathf.Clamp(cell.y, 0, n - 1);
+                return data[ci / WallChunkSize, cj / WallChunkSize] ??= new MeshBuilder();
+            }
+            const int sidesX = 0b0000_0011, sidesZ = 0b0011_0000;
+            int ry0 = Mathf.Clamp(py - 1, 0, n - 1), ry1 = Mathf.Clamp(py, 0, n - 1), cx0 = Mathf.Clamp(px - 1, 0, n - 1), cx1 = Mathf.Clamp(px, 0, n - 1);
+            if ((faces & sidesX) != 0)
+            {
+                // Faces est et ouest : moitié sud avec le mur de l'arête verticale au sud du poteau, moitié nord avec celui du nord.
+                var half = new Vector3(size.x, size.y, size.z * 0.5f);
+                Part(EdgeCell(px - 1, ry0, px, ry0)).Box(center + Vector3.back * (size.z * 0.25f), half, 0.5f, faces & sidesX);
+                Part(EdgeCell(px - 1, ry1, px, ry1)).Box(center + Vector3.forward * (size.z * 0.25f), half, 0.5f, faces & sidesX);
+            }
+            if ((faces & sidesZ) != 0)
+            {
+                // Faces nord et sud : moitié ouest avec le mur de l'arête horizontale à l'ouest, moitié est avec celui de l'est.
+                var half = new Vector3(size.x * 0.5f, size.y, size.z);
+                Part(EdgeCell(cx0, py - 1, cx0, py)).Box(center + Vector3.left * (size.x * 0.25f), half, 0.5f, faces & sidesZ);
+                Part(EdgeCell(cx1, py - 1, cx1, py)).Box(center + Vector3.right * (size.x * 0.25f), half, 0.5f, faces & sidesZ);
+            }
+            if ((faces & ~(sidesX | sidesZ)) != 0) PostWalls(px, py).Box(center, size, 0.5f, faces & ~(sidesX | sidesZ));
         }
         // Mur entre deux cellules : celui de la cellule pleine (une cellule vide n'a pas de murs à elle).
         MeshBuilder EdgeWalls(int ai, int aj, int bi, int bj) =>
@@ -2271,7 +2312,7 @@ public static partial class WorldBuilder
             }
             var c = new Vector3(x0 + p.x * Cell, h * 0.5f, z0 + p.y * Cell);
             float postSize = Wall + m.postInflate * 2f;
-            PostWalls(p.x, p.y).Box(c, new Vector3(postSize, h, postSize), 0.5f, 0b0011_0011);
+            PostBox(p.x, p.y, c, new Vector3(postSize, h, postSize), 0b0011_0011);
         }
         foreach (var end in lintelEnds)
         {
@@ -2281,7 +2322,7 @@ public static partial class WorldBuilder
             float h = Mathf.Max(Mathf.Max(m.Ceil(p.x - 1, p.y - 1), m.Ceil(p.x, p.y - 1)), Mathf.Max(m.Ceil(p.x - 1, p.y), m.Ceil(p.x, p.y)));
             Vector3 c = new Vector3(x0 + p.x * Cell, 0f, z0 + p.y * Cell);
             MeshBuilder mb = PostWalls(p.x, p.y);
-            mb.Box(c + Vector3.up * ((low + h) * 0.5f), new Vector3(Wall + m.postInflate * 2f, h - low, Wall + m.postInflate * 2f), 0.5f, 0b0011_0011);
+            PostBox(p.x, p.y, c + Vector3.up * ((low + h) * 0.5f), new Vector3(Wall + m.postInflate * 2f, h - low, Wall + m.postInflate * 2f), 0b0011_0011);
             // Dessous : seulement sous les quarts qu'aucun plafond bas ne recouvre déjà (voir LintelUnderside).
             for (int sx = 0; sx < 2; sx++)
                 for (int sz = 0; sz < 2; sz++)
@@ -3088,7 +3129,8 @@ public static partial class WorldBuilder
                 }
 
                 // Éclairage : salles, et quelques néons dans les couloirs.
-                if (corridorNeons.Contains(new Vector2Int(i, j))) AddLamp(props, c + lampShift + Vector3.up * ceil, 6.5f, 1.1f, rnd);
+                // (V0.9.2 : les néons des couloirs ne sont posés que dans l'Échiquier : ils respirent, FlickerLight.Breathe.)
+                if (corridorNeons.Contains(new Vector2Int(i, j))) AddLamp(props, c + lampShift + Vector3.up * ceil, 6.5f, 1.1f, rnd).Breathe();
                 else if (room == null && m.TerrainAt(i, j) == TerrainKind.Chateau && rnd.NextDouble() < CorridorLampChance)
                     AddChandelier(props, c + lampShift + Vector3.up * ceil, 6.5f, 1.1f, rnd, headroom: ceil - floor);
 
@@ -3164,7 +3206,12 @@ public static partial class WorldBuilder
                     AddChandelier(props, new Vector3(p.x, room.ceil, p.z), 9f + (height - 4f) * 1.5f, 1.4f + (height - 4f) * 0.15f, rnd,
                         grand ? GrandChandelierScale : SmallChandelierScale, grand && rnd.NextDouble() < 0.5, room.ceil - room.floor);
             }
-            else AddLamp(props, new Vector3(center.x, room.ceil, center.z), 9f + (height - 4f) * 1.5f, 1.4f + (height - 4f) * 0.15f, rnd);
+            else
+            {
+                var lamp = AddLamp(props, new Vector3(center.x, room.ceil, center.z), 9f + (height - 4f) * 1.5f, 1.4f + (height - 4f) * 0.15f, rnd);
+                // V0.9.2 : les néons des salles de l'Échiquier respirent (FlickerLight.Breathe).
+                if (roomTerrain == TerrainKind.Echiquier) lamp.Breathe();
+            }
             // Neutral Room : vide (rien ne doit gêner le passage ni masquer les glyphes).
             if (room.plain) continue;
 
@@ -3732,7 +3779,8 @@ public static partial class WorldBuilder
         // (Un peu en avant : en glissant sur le blanc, qui ne tourne pas, ils n'en laissent percer aucun sommet.)
         iris.transform.localPosition = new Vector3(0f, 0f, 0.435f);
         iris.transform.localScale = new Vector3(0.46f, 0.46f, 0.22f);
-        var pupil = GameArt.MeshObject("Pupille", ball, GameArt.TinySphere, GameArt.Lit("EyePupil", new Color(0.01f, 0.01f, 0.01f), null, 0.95f));
+        // V0.9.2 (3.7, effet 5) : la pupille grandit et se déforme quand le joueur manque de sérénité (shader SlimePupil).
+        var pupil = GameArt.MeshObject("Pupille", ball, GameArt.PupilMesh, GameArt.SlimePupil);
         pupil.transform.localPosition = new Vector3(0f, 0f, 0.505f);
         pupil.transform.localScale = new Vector3(0.24f, 0.24f, 0.1f);
 
@@ -3741,6 +3789,46 @@ public static partial class WorldBuilder
         lid.SetActive(false);
 
         go.AddComponent<Eye>().Init(ball, lid.transform);
+        AddMiasma(go.transform, size);
+    }
+
+    // V0.9.2 (3.7, effet 4) : miasme noir autour de l'œil, visible sous 50 de sérénité (shader Miasma, SerenityFx). Il ne déborde pas
+    // de la paroi : sa taille s'arrête là où la surface manque autour de l'œil (bord d'un mur, ouverture, angle).
+    const float MiasmaMinScale = 0.35f;
+
+    static void AddMiasma(Transform eye, float size)
+    {
+        Material material = GameArt.Miasma;
+        if (material == null) return;
+        Vector3 center = eye.position, normal = eye.forward, up = eye.up, right = eye.right;
+        float reach = GameArt.MiasmaReach * size, allowed = reach;
+        // (Les plafonds n'ont pas toujours de collision : un œil au plafond garde un petit miasme.)
+        if (normal.y < -0.5f) allowed = reach * MiasmaMinScale;
+        else
+            for (int k = 0; k < 8; k++)
+            {
+                float angle = k * Mathf.PI * 0.25f;
+                Vector3 dir = right * Mathf.Cos(angle) + up * Mathf.Sin(angle);
+                for (float f = 0.4f; f <= 1.001f; f += 0.2f)
+                {
+                    Vector3 p = center + dir * (reach * f) + normal * 0.25f;
+                    bool surface = Physics.Raycast(p, -normal, out RaycastHit hit, 0.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                        && Vector3.Dot(hit.normal, normal) > 0.9f;
+                    if (surface) continue;
+                    allowed = Mathf.Min(allowed, reach * (f - 0.2f));
+                    break;
+                }
+            }
+        float scale = allowed / reach;
+        if (scale < MiasmaMinScale) return;
+        int variant = Mathf.Abs(Mathf.RoundToInt(center.x * 7.3f + center.z * 3.1f + center.y * 5.7f)) % GameArt.MiasmaVariants;
+        var go = GameArt.MeshObject("Miasme", eye, GameArt.MiasmaMesh(variant), material);
+        go.transform.localScale = Vector3.one * scale;
+        var r = go.GetComponent<MeshRenderer>();
+        r.receiveShadows = false;
+        r.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+        r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+        SerenityFx.RegisterMiasma(r);
     }
 
     // Pièce d'échecs (modèle Meshy) de la taille d'un joueur, en noir ou blanc astiqué.

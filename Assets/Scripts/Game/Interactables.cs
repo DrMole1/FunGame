@@ -398,7 +398,9 @@ public class SkipButton : Interactable
 // Terminal du Hub.
 public class TerminalStation : Interactable
 {
-    public static TerminalStation Create(Transform anchor)
+    // 'hub' : numéro du Hub du Terminal. Chaque Hub a son Terminal : deux joueurs ne partagent pas celui d'un même Hub, mais
+    // peuvent utiliser en même temps ceux de deux Hubs différents.
+    public static TerminalStation Create(Transform anchor, int hub = 0)
     {
         var go = new GameObject("Terminal");
         go.transform.SetParent(anchor, false);
@@ -410,6 +412,7 @@ public class TerminalStation : Interactable
             GameArt.Prim(PrimitiveType.Cube, go.transform, new Vector3(0f, 1.1f, -0.21f), new Vector3(0.55f, 0.42f, 0.02f), GameArt.Emissive("CrtGreen", new Color(0.05f, 0.3f, 0.08f), new Color(0.1f, 0.6f, 0.15f)));
         }
         var station = go.AddComponent<TerminalStation>();
+        station.Hub = hub;
         station.FitTrigger(new Vector3(1f, 1.2f, 0.8f));
         var solid = go.AddComponent<BoxCollider>();
         Bounds b = GameArt.LocalBounds(go.transform);
@@ -420,12 +423,13 @@ public class TerminalStation : Interactable
 
     // V0.8 (17.3) : Terminal du Hub 0, qui ne vend rien (il n'affiche que son message, chez le joueur qui l'utilise).
     public bool Mute;
+    public int Hub;
 
     public override string Prompt => Loc.T("Utiliser le Terminal");
     public override void Interact()
     {
         if (Mute) GameSession.Instance.OpenMuteTerminal();
-        else GameSession.Instance.RequestTerminal();
+        else GameSession.Instance.RequestTerminal(Hub);
     }
 }
 

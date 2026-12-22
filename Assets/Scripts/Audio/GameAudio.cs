@@ -673,6 +673,10 @@ public class GameAudio : MonoBehaviour
             if (CurfewLevel > 0f || Loading) src.volume = 0f;
         }
         peaceMusic.volume = Mathf.Lerp(peaceMusic.volume, PeaceMode && !hubSide ? 0.45f * on * tv * music : 0f, k);
+        // GDD 3.7 (V0.9.2, effet 8) : sous 50 de sérénité, toutes les musiques deviennent plus graves (SerenityFx, déjà lissé).
+        float musicPitch = SerenityFx.MusicPitch;
+        hubMusic.pitch = mazeDrone.pitch = peaceMusic.pitch = secretMusic.pitch = musicPitch;
+        foreach (var src in environmentMusic) src.pitch = musicPitch;
         if (Loading) hubMusic.volume = mazeDrone.volume = peaceMusic.volume = 0f;
         // Dans le Hub, les sons des entités se taisent (y compris ceux déjà commencés).
         bool hubListener = cam != null && inHub && HubHush <= 0f;

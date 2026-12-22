@@ -138,6 +138,8 @@ public partial class GameSession
             if (d < best) { best = d; nearest = b; }
         }
         GameAudio.DiscoNear = nearest != null && net.InGame;
+        // GDD 3.7 (V0.9.2, effet 8) : plus grave sous 50 de sérénité, comme les autres musiques.
+        if (discoMusic != null) discoMusic.pitch = SerenityFx.MusicPitch;
         if (nearest == discoSource && (discoMusic != null || nearest == null)) return;
         if (discoMusic != null) Destroy(discoMusic.gameObject);
         discoMusic = null;

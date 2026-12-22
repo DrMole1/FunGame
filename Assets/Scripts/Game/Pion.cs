@@ -99,6 +99,8 @@ public class Pion : Entity
     int shots;
     string lastShotPlayer = "";
     float aimTimer = -1f, holsterTimer = -1f;
+    // V0.9.2 : le joueur visé est déjà figé, le regard tourné vers le Pion (les 0,4 dernières secondes avant le tir).
+    bool aimLocked;
     public override float ChestHeight => 0.6f;
     public State Current { get => (State)state; private set => state = (byte)value; }
 
@@ -550,9 +552,19 @@ public class Pion : Entity
         if (gunOut)
         {
             aimTimer -= dt;
-            if (aimTimer > 0f) return;
             Vector3 muzzle = transform.position + Vector3.up * 0.55f;
-            if (HorizontalDistance(target) < GameRules.NerveuxRange && ClearLine(muzzle, target.Position + Vector3.up * 0.3f))
+            bool inReach = HorizontalDistance(target) < GameRules.NerveuxRange && ClearLine(muzzle, target.Position + Vector3.up * 0.3f);
+            // V0.9.2 : peu avant le tir (s'il peut toucher), le joueur visé est immobilisé et regarde le Pion malgré lui, jusqu'au tir.
+            if (!aimLocked && aimTimer <= GameRules.NerveuxLockTime && inReach)
+            {
+                aimLocked = true;
+                float lockFor = Mathf.Max(aimTimer, 0f) + 0.05f;
+                Host?.Immobilize(this, target.PlayerId, lockFor);
+                Host?.LockLook(this, target.PlayerId, lockFor);
+            }
+            if (aimTimer > 0f) return;
+            aimLocked = false;
+            if (inReach)
             {
                 shots++;
                 lastShotPlayer = target.PlayerId;
@@ -572,6 +584,7 @@ public class Pion : Entity
         if (Breed == Variant.Nerveux && target.PlayerId != lastShotPlayer)
         {
             gunOut = true;
+            aimLocked = false;
             aimTimer = Range(GameRules.NerveuxAimMin, GameRules.NerveuxAimMax);
         }
         else if (Breed == Variant.Hypnotiseur) BeginHypnosis(target.PlayerId);

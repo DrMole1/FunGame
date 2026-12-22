@@ -406,9 +406,43 @@ public class FlickerLight : MonoBehaviour
         }
     }
 
+    // V0.9.2 : néons de l'Échiquier et du Tutoriel : leur lumière s'intensifie et diminue lentement (3 s pour monter, 3 s pour
+    // redescendre, adouci aux deux bouts ; deux fois plus lent que les ombres du lobby). Tous ensemble, en phase.
+    // Au plus bas : l'intensité d'avant ; au plus haut : BreathPeak fois plus. Rien pendant le Couvre Feu (lumières éteintes),
+    // ni pendant les coupures près du Roi ou de l'avertissement du Couvre Feu.
+    const float BreathPeak = 1.3f, BreathHalf = 3f;
+    bool breathes;
+    static int breathFrame = -1;
+    static float breath = 1f;
+
+    static readonly int NeonBreathId = Shader.PropertyToID("_NeonBreath");
+
+    // Sa lueur au ras du tube (shader NeonGlow) respire avec elle.
+    public void Breathe()
+    {
+        breathes = true;
+        foreach (var g in glows)
+            if (g != null) g.sharedMaterial = GameArt.BreathingGlow(g.sharedMaterial);
+    }
+    // V0.9.2 (Tutoriel) : jamais de coupures au hasard.
+    public void Steady() => flickers = false;
+
+    static float Breath
+    {
+        get
+        {
+            if (breathFrame == Time.frameCount) return breath;
+            breathFrame = Time.frameCount;
+            float half = BreathHalf;
+            float t = Mathf.SmoothStep(0f, 1f, Mathf.PingPong(Time.time, half) / half);
+            Shader.SetGlobalFloat(NeonBreathId, t);
+            return breath = Mathf.Lerp(1f, BreathPeak, t);
+        }
+    }
+
     void ShowLevel(float power)
     {
-        float shown = level * Brightness.Factor * power;
+        float shown = level * Brightness.Factor * power * (breathes && !frantic ? Breath : 1f);
         lightSource.intensity = baseIntensity * shown;
         ChalkLight.Set(chalkSlot, shown);
     }
@@ -591,15 +625,17 @@ public class FlickerLight : MonoBehaviour
 // Repère : 'parent' ; 'origin' : pied de l'ouverture, dans le plan de la porte, Z perpendiculaire au mur.
 public static class DoorFrame
 {
-    public static void Inset(Transform parent, Vector3 origin, float halfWidth, float height, float band, float depth)
+    // 'topBand' : épaisseur de la bande du haut, si elle diffère de celle des côtés.
+    public static void Inset(Transform parent, Vector3 origin, float halfWidth, float height, float band, float depth, float topBand = -1f)
     {
+        if (topBand < 0f) topBand = band;
         Material black = GameArt.Lit("EncadrementPorte", new Color(0.015f, 0.015f, 0.015f), null, 0.15f);
         var holder = new GameObject("EncadrementNoir").transform;
         holder.SetParent(parent, false);
         holder.localPosition = origin;
         foreach (float s in new[] { -1f, 1f })
             Part(holder, new Vector3(s * (halfWidth - band * 0.5f), height * 0.5f, 0f), new Vector3(band, height, depth), black);
-        Part(holder, new Vector3(0f, height - band * 0.5f, 0f), new Vector3(halfWidth * 2f - band * 2f, band, depth), black);
+        Part(holder, new Vector3(0f, height - topBand * 0.5f, 0f), new Vector3(halfWidth * 2f - band * 2f, topBand, depth), black);
     }
 
     static void Part(Transform parent, Vector3 pos, Vector3 size, Material mat)
@@ -741,7 +777,26 @@ public class ZoneDoor : MonoBehaviour
     // V0.7.11 : refermée pour de bon (zones scellées, chapitre 9.2) une fois tout à fait remontée.
     public bool FullyClosed => !open && openAmount <= 0.001f;
 
-    public static ZoneDoor Create(Transform parent, Vector3 pos, Quaternion rot, float width, float height)
+    // Encadrement noir : largeur des bandes, et jeu laissé autour de la porte blindée quand il l'entoure tout entière (au plus
+    // près : la porte ne traverse pas les bandes, sans laisser de noir visible autour d'elle).
+    const float FrameBand = 0.18f, RecessClearance = 0.01f;
+    // Largeur du corps du cadre du modèle, dans l'épaisseur du mur (part de sa largeur) : seul le seuil, posé au sol devant
+    // et derrière le mur, est plus large.
+    const float ModelBodyWidth = 0.9686f;
+    // Encastrement du Tutoriel : la bande noire passe aussi derrière tout le cadre de la porte blindée, jusqu'à RecessMargin du
+    // passage (plus mince que la porte, elle y reste cachée). Le modèle est creux : sans elle, on voyait la salle d'à côté de biais
+    // entre l'encastrement et la porte, et à travers le cadre.
+    const float RecessMargin = 0.03f;
+
+    // Ouverture (largeur, hauteur) d'un encastrement noir qui borde toute la porte blindée (modèle compris) : elle s'y enfonce
+    // sans traverser les bandes. Le mur doit être percé à cette taille.
+    public static Vector2 RecessSize(float width, float height) => new Vector2(
+        (width - FrameLap * 2f) / ModelOpeningWidth * ModelBodyWidth + RecessClearance * 2f,
+        (height - FrameLap) / ModelOpeningHeight + RecessClearance);
+
+    // 'recess' : encastrement noir autour de toute la porte (Tutoriel, mur percé à RecessSize), au lieu de l'encadrement au
+    // creux du passage.
+    public static ZoneDoor Create(Transform parent, Vector3 pos, Quaternion rot, float width, float height, bool recess = false)
     {
         var go = new GameObject("Porte_Zone");
         go.transform.SetParent(parent, false);
@@ -773,7 +828,11 @@ public class ZoneDoor : MonoBehaviour
 
         // Note 06 (V0.7) : encadrement noir au creux de l'ouverture, dans le plan de la porte (au milieu du mur). Caché par la
         // porte blindée fermée, il borde le passage une fois qu'elle s'est enfoncée dans le sol.
-        DoorFrame.Inset(go.transform, Vector3.zero, width * 0.5f, height, 0.18f, WorldBuilder.Wall * 0.6f);
+        Vector2 hole = recess ? RecessSize(width, height) : new Vector2(width, height);
+        if (recess)
+            DoorFrame.Inset(go.transform, Vector3.zero, hole.x * 0.5f, hole.y, (hole.x - width) * 0.5f - RecessMargin, WorldBuilder.Wall * 0.6f,
+                hole.y - height - RecessMargin);
+        else DoorFrame.Inset(go.transform, Vector3.zero, hole.x * 0.5f, hole.y, FrameBand, WorldBuilder.Wall * 0.6f);
 
         // Gyrophare orange au-dessus de la porte, allumé pendant l'ouverture.
         door.warning = new GameObject("Gyrophare").AddComponent<Light>();
@@ -789,7 +848,23 @@ public class ZoneDoor : MonoBehaviour
 
         door.blocker = go.AddComponent<BoxCollider>();
         door.blocker.center = new Vector3(0f, height * 0.5f, 0f);
-        door.blocker.size = new Vector3(width + 0.2f, height, 0.6f);
+        door.blocker.size = new Vector3(recess ? hole.x : width + 0.2f, height, 0.6f);
+        // Encastrement du Tutoriel : ses bandes sont solides (porte ouverte, on ne passe que par le passage, pas à travers le noir).
+        if (recess)
+        {
+            var edges = new GameObject("BordsEncastrement");
+            edges.transform.SetParent(go.transform, false);
+            float inner = width * 0.5f + RecessMargin, side = hole.x * 0.5f - inner, top = height + RecessMargin;
+            foreach (float s in new[] { -1f, 1f })
+            {
+                var c = edges.AddComponent<BoxCollider>();
+                c.center = new Vector3(s * (inner + side * 0.5f), hole.y * 0.5f, 0f);
+                c.size = new Vector3(side, hole.y, WorldBuilder.Wall);
+            }
+            var lintel = edges.AddComponent<BoxCollider>();
+            lintel.center = new Vector3(0f, (top + hole.y) * 0.5f, 0f);
+            lintel.size = new Vector3(inner * 2f, hole.y - top, WorldBuilder.Wall);
+        }
         return door;
     }
 

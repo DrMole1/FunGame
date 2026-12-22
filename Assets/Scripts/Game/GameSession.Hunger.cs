@@ -38,7 +38,7 @@ public partial class GameSession
         if (starveTimer < 1f) return;
         starveTimer -= 1f;
         // La faim blesse partout, Hub compris.
-        DamageLocal(GameRules.StarveDamagePerSecond, "la Faim", null, true);
+        DamageLocal(GameRules.StarveDamagePerSecond, "la Faim", null, true, true);
     }
 
     // Nouvelle partie : faim pleine.

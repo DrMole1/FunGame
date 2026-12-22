@@ -56,34 +56,38 @@ public static partial class WorldBuilder
         }
     }
 
-    // V0.8.9 : un étage intermédiaire sur deux des Tours et du Donjon (jamais le dernier étage) a une Peluche Lapin (O6) au sol,
+    // V0.8.9 : un étage intermédiaire sur deux des Tours et du Donjon a une Peluche Lapin (O6) au sol,
     // posée par l'hôte (objet comme les autres : contour blanc, ramassée et reposée). Sa place : sur le plancher, à l'écart du bord
     // (rambardes, vide de l'escalier), de l'arrivée de l'escalier et de tout objet déjà posé.
-    const float TowerRabbitChance = 0.5f, TowerRabbitClear = 0.3f;
+    // V0.9.2 : le dernier étage aussi, une fois sur deux (à l'écart de l'ouverture de l'escalier, de ses rambardes et du mur).
+    const float TowerRabbitChance = 0.5f, TowerRabbitClear = 0.3f, TopRabbitOpeningClear = 20f;
 
-    static void TowerRabbitSpots(ChateauPlan plan, ZoneRefs refs, System.Random rnd)
+    // 'topRnd' : tirage à part pour les derniers étages (les Peluches des étages intermédiaires restent à leur place pour une même graine).
+    static void TowerRabbitSpots(ChateauPlan plan, ZoneRefs refs, System.Random rnd, System.Random topRnd)
     {
         Physics.SyncTransforms();
         foreach (var tower in plan.rounds)
         {
-            var floors = new List<(float y, float radius, float from, float to)>();
+            var floors = new List<(float y, float radius, float from, float to, System.Random r)>();
             foreach (var (y, access) in tower.midFloors)
-                floors.Add((y, tower.stairInner - 0.05f, access - StorageAccessClear * 0.5f, access + StorageAccessClear * 0.5f));
-            foreach (var (y, radius, from, to) in floors)
+                floors.Add((y, tower.stairInner - 0.05f, access - StorageAccessClear * 0.5f, access + StorageAccessClear * 0.5f, rnd));
+            if (tower.topRadius > 0f)
+                floors.Add((tower.topY, tower.topRadius, tower.arrivalFrom - TopRabbitOpeningClear, tower.arrivalTo + TopRabbitOpeningClear, topRnd));
+            foreach (var (y, radius, from, to, r) in floors)
             {
-                if (rnd.NextDouble() >= TowerRabbitChance) continue;
+                if (r.NextDouble() >= TowerRabbitChance) continue;
                 for (int attempt = 0; attempt < 60; attempt++)
                 {
-                    float a = Rand(rnd, 0f, 360f);
+                    float a = Rand(r, 0f, 360f);
                     if (InSector(a, from, to)) continue;
-                    Vector3 p = new Vector3(tower.center.x, y, tower.center.z) + Quaternion.Euler(0f, a, 0f) * Vector3.forward * Rand(rnd, 0.8f, radius - 0.9f);
+                    Vector3 p = new Vector3(tower.center.x, y, tower.center.z) + Quaternion.Euler(0f, a, 0f) * Vector3.forward * Rand(r, 0.8f, radius - 0.9f);
                     // Le plancher juste dessous, et rien autour (caisses, bougies, mannequin, rambardes, puits...).
                     if (!Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 0.7f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                         || Mathf.Abs(hit.point.y - y) > 0.1f) continue;
                     Vector3 at = new Vector3(p.x, hit.point.y, p.z);
                     if (Physics.CheckSphere(at + Vector3.up * (TowerRabbitClear + 0.05f), TowerRabbitClear, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
                     // Tournée vers le centre de l'étage, à peu près.
-                    refs.rabbitSpots.Add((at, a + 180f + Rand(rnd, -40f, 40f)));
+                    refs.rabbitSpots.Add((at, a + 180f + Rand(r, -40f, 40f)));
                     break;
                 }
             }
@@ -178,6 +182,9 @@ public static partial class WorldBuilder
         float face = Cell * 0.5f - Wall * 0.5f;
         float doorClear = DoorWidth * 0.5f + 0.4f, stairRun = StairRun(CemeteryDepth) + 0.3f;
         var rocks = new List<(Vector3 p, float r)>();
+        // V0.9.2 : chaque gros caillou posé, et le mur qui le porte (pour en retirer une part et semer les petits autour).
+        var belt = new List<(GameObject go, Vector3 p, float r, float h, Vector3 cc, Vector3 n, Vector3 side, bool door)>();
+        Material bigMaterial = null;
         foreach (var cell in cells)
         {
             Vector3 cc = m.Center(cell.x, cell.y);
@@ -214,11 +221,79 @@ public static partial class WorldBuilder
                     }
                     rocks.Add((p, r));
                     AddPropCollider(rock);
+                    belt.Add((rock, p, r, h, cc, n, side, door));
+                    if (bigMaterial == null) bigMaterial = rock.GetComponentInChildren<Renderer>().sharedMaterial;
                     t += along * 2f * Rand(rnd, RockStepMin, RockStepMax);
                 }
             }
         }
+        // V0.9.2 : tirage à part (la ceinture de gros cailloux reste la même, à ceux retirés près).
+        var thin = new System.Random(rnd.Next());
+        ThinCemeteryRocks(belt, rocks, thin);
+        ScatterSmallRocks(plan, holder, belt, rocks.Count, bigMaterial, ground, doorClear, stairRun, face, placed, thin);
         placed.AddRange(rocks);
+    }
+
+    // ---------- V0.9.2 : moins de gros cailloux, des petits autour ----------
+
+    // Part des gros cailloux retirés ; part des petits dans le total (30 % de gros, 70 % de petits) ; taille d'un petit par rapport
+    // à un gros ; distance au mur (face) jusqu'où ils s'éparpillent (les bougies sont posées à 1,1 m au moins).
+    const float RockRemoved = 0.25f, SmallRockShare = 0.7f, SmallRockScale = 0.2f, SmallRockReach = 1f;
+
+    // Retire RockRemoved des gros cailloux, au hasard (ils sont désactivés tout de suite : leur collision ne compte plus).
+    static void ThinCemeteryRocks(List<(GameObject go, Vector3 p, float r, float h, Vector3 cc, Vector3 n, Vector3 side, bool door)> belt,
+        List<(Vector3 p, float r)> rocks, System.Random rnd)
+    {
+        int remove = Mathf.RoundToInt(belt.Count * RockRemoved);
+        var order = new List<int>();
+        for (int i = 0; i < belt.Count; i++) order.Add(i);
+        Shuffle(order, rnd);
+        var gone = new HashSet<Vector3>();
+        for (int k = 0; k < remove; k++)
+        {
+            GameObject go = belt[order[k]].go;
+            gone.Add(belt[order[k]].p);
+            go.SetActive(false);
+            Object.Destroy(go);
+        }
+        rocks.RemoveAll(q => gone.Contains(q.p));
+    }
+
+    // Petits cailloux (SmallRockScale fois la taille des gros) au pied des murs, autour des gros et dans les trous laissés par ceux
+    // retirés, jusqu'à SmallRockShare du total. Performances : un rocher à facettes de 80 triangles (au lieu des ~1 650 des modèles),
+    // sans ombre portée ni collision (on marche dessus) ; lisibles, ils sont fusionnés par blocs de 10 m avec le petit décor
+    // (WorldBuilder.Merge) : quelques objets dessinés par cimetière.
+    static void ScatterSmallRocks(ChateauPlan plan, Transform holder,
+        List<(GameObject go, Vector3 p, float r, float h, Vector3 cc, Vector3 n, Vector3 side, bool door)> belt, int bigCount,
+        Material material, float ground, float doorClear, float stairRun, float face, List<(Vector3 p, float r)> placed, System.Random rnd)
+    {
+        if (belt.Count == 0) return;
+        int wanted = Mathf.RoundToInt(bigCount * SmallRockShare / (1f - SmallRockShare));
+        if (material == null) material = RockMaterial;
+        var smalls = new List<(Vector3 p, float r)>();
+        var bigs = new List<(Vector3 p, float r)>();
+        foreach (var b in belt) if (b.go != null && b.go.activeSelf) bigs.Add((b.p, b.r));
+        for (int tries = 0; smalls.Count < wanted && tries < wanted * 25; tries++)
+        {
+            var b = belt[rnd.Next(belt.Count)];
+            float h = CharacterHeight * Rand(rnd, RockMinScale, RockMaxScale) * SmallRockScale;
+            float r = h * 0.6f;
+            // Le long du mur autour de ce caillou, entre le mur et SmallRockReach devant lui.
+            float off = Rand(rnd, r * 0.6f, SmallRockReach - r);
+            Vector3 p = new Vector3(b.cc.x, ground, b.cc.z) + b.n * (face - off) + b.side * (Vector3.Dot(b.p - b.cc, b.side) + Rand(rnd, -b.r * 2f, b.r * 2f));
+            float along = Vector3.Dot(p - b.cc, b.side);
+            if (Mathf.Abs(along) > face - r) continue;
+            if (b.door && Mathf.Abs(along) < doorClear + r) continue;
+            // Ils peuvent toucher un gros caillou, pas disparaître dedans ; entre petits, ils se touchent à peine.
+            if (bigs.Exists(q => Flat(q.p - p) < q.r * 0.75f + r)) continue;
+            if (!RockFree(plan, p, r, b.door ? b.cc + b.n * face : (Vector3?)null, b.n, doorClear, stairRun, placed, smalls)) continue;
+            if (smalls.Exists(q => Flat(q.p - p) < (q.r + r) * 0.8f)) continue;
+            var rock = GameArt.MeshObject("PetitCaillou", holder, FacetedRock(rnd.Next(RockVariants)), material);
+            rock.transform.localScale = new Vector3(Rand(rnd, 0.85f, 1f), Rand(rnd, 0.55f, 0.9f), Rand(rnd, 0.75f, 1f)) * h;
+            rock.transform.SetPositionAndRotation(p + Vector3.down * (h * 0.12f), Quaternion.Euler(Rand(rnd, -15f, 15f), Rand(rnd, 0f, 360f), Rand(rnd, -15f, 15f)));
+            smalls.Add((p, r));
+        }
+        placed.AddRange(smalls);
     }
 
     static bool RockFree(ChateauPlan plan, Vector3 p, float r, Vector3? door, Vector3 n, float doorClear, float stairRun, List<(Vector3 p, float r)> placed,

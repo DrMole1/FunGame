@@ -69,6 +69,9 @@ public static class GameSetup
         CreateMaterial("NeonGlow", "FunGame/NeonGlow", m => m.enableInstancing = true);
         CreateMaterial("Explosion", "FunGame/Explosion", null);
         CreateMaterial("FilmGrain", "FunGame/FilmGrain", null);
+        // V0.9.2 (GDD 3.7) : pupilles et miasme des yeux selon la sérénité du joueur.
+        CreateMaterial("SlimePupil", "FunGame/SlimePupil", m => m.enableInstancing = true);
+        CreateMaterial("Miasma", "FunGame/Miasma", m => m.enableInstancing = true);
 
         // Sol du chapiteau : terre gravillonnée (texture 4K réduite pour le build WebGL).
         const string groundPath = "Assets/Materials/Basemap/zGround022_4K-PNG_Color.png";
@@ -222,6 +225,11 @@ public static class GameSetup
         ("cannon_charge", "Assets/Sounds/Canon_Charge.wav"),
         // V0.9.1 (14) : porte blindée qui s'ouvre (Tutoriel et Neutral Room ; spatialisé, entendu de tous, remplace le son synthétisé).
         ("zone_door", "Assets/Sounds/Porte_Blindee.wav"),
+        // V0.9.2 (14) : lumières coupées au début du Couvre-Feu (Generateur_OFF, joueurs hors des Hubs, remplace le son synthétisé),
+        // dégâts de faim ou de sérénité à zéro (Degat_Etat) et coup mortel de Rasput (Rasput_Tuer), joueur concerné seulement.
+        ("generator_off", "Assets/Sounds/Generateur_OFF.wav"),
+        ("degat_etat", "Assets/Sounds/Degat_Etat.wav"),
+        ("rasput_tuer", "Assets/Sounds/Rasput_Tuer.wav"),
     };
 
     // V0.8.5 : sons dont le volume est relevé (GameSounds.Entry.envelope), pour caler une animation sur leurs pics.
@@ -359,7 +367,9 @@ public static class GameSetup
     // Grands décors vus de près (entrée du chapiteau) : texture en 1024.
     // V0.7.25 : bougies (flammes repérées sur le maillage), cible humaine (bras de la cible truquée, EE3).
     static readonly string[] ReadableArt = { "Tringle", "SuperMonticule1", "SuperMonticule2", "SuperMonticule3", "SuperMonticule4", "RasputCouvercle", "PorteChapiteau", "Trampoline", "MasseCavalier", "ToitKremlin",
-        "Bougie01", "Bougie02", "Bougie03", "Bougie04", "Bougie05", "Bougie06", "Bougie07", "Bougie08", "Bougie09", "Bougie10", "CibleHumaine" };
+        "Bougie01", "Bougie02", "Bougie03", "Bougie04", "Bougie05", "Bougie06", "Bougie07", "Bougie08", "Bougie09", "Bougie10", "CibleHumaine",
+        // V0.9.2 : la petite cloche du puits est retirée du maillage en jeu (WorldBuilder.PrepareWell).
+        "Puit" };
     static readonly string[] LargeArt = { "EntreeChapiteau", "Rideau", "PorteBlindee", "RasputCouvercle", "PorteChapiteau", "ToitKremlin", "Rasput" };
 
     internal static void ImportArt()

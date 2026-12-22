@@ -30,8 +30,8 @@ Material:
     m_Ints: []
     m_Floats:
     - _Clock: 0
-    - _Rows: 240
     - _Cuts: 0.03
+    - _Rows: 240
     - _Strength: 0
     m_Colors: []
   m_BuildTextureStacks: []

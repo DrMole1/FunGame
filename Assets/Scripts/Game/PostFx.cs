@@ -171,7 +171,9 @@ public class PostFxCamera : MonoBehaviour
     const float LobbyVignette = 1.3f;
     // Menu du lobby, souris hors du panneau : les bords s'assombrissent puis s'éclaircissent en boucle, 1,5 s dans chaque sens.
     // Souris sur le panneau : retour progressif à la vignette normale du lobby, d'où la boucle repart ensuite.
-    const float LobbyVignetteDark = 1.8f, LobbyPulseTime = 1.5f;
+    const float LobbyVignetteDark = 1.8f;
+    // (V0.9.2 : aussi la demi-période de la respiration des néons de l'Échiquier, FlickerLight.)
+    public const float LobbyPulseTime = 1.5f;
     float lobbyPulse;
     bool lobbyDarkening = true;
 

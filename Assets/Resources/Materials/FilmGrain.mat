@@ -25,7 +25,10 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
+    - _Brightness: 1
     - _GrainSize: 1.5
     - _Intensity: 0.18
-    m_Colors: []
+    - _SpotAmount: 0
+    m_Colors:
+    - _Spot: {r: 0.5, g: 0.5, b: 0.2, a: 0.4}
   m_BuildTextureStacks: []
