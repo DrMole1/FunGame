@@ -5,6 +5,10 @@ public static class GameRules
 {
     // Version du jeu, affichée en bas à droite du lobby.
     public const string Version = "V0.9.2";
+    // Compatibilité entre joueurs (invisible) : à augmenter dès qu'un changement touche la génération du monde ou les messages réseau
+    // sans changer de version. Un joueur dont la version ou ce numéro diffère de l'hôte ne peut pas rejoindre sa partie.
+    public const int NetCompat = 1;
+    public static string NetVersion => Version + "." + NetCompat;
 
     // V0.7.11 (9.1) : les Hubs sont numérotés en chiffres romains (Hub I, Hub II...).
     public static string Roman(int n)
@@ -116,7 +120,7 @@ public static class GameRules
 
     // Génération d'objets de valeur d'une zone, en pourcentage du quota : 100 + 30 x nZone - 10 x nManche (jamais négative ;
     // V0.7.11, avant : 120). Les Super Monticules ne comptent pas dans ce tableau.
-    public static float ValuePercent(int round, int zone) => Mathf.Max(0f, 100f + 30f * zone - 10f * round) / 100f;
+    public static int ValuePercent(int round, int zone) => Mathf.Max(0, 100 + 30 * zone - 10 * round);
     // V0.6 : à chaque manche, 2 entités de type "Normal" et 2 de type "Cauchemar" apparaissent par zone (choisies au hasard),
     // et celles de la manche précédente disparaissent. V0.8.1 : toujours 2 entités "Normal" par zone (plus 3 à partir de la
     // manche 4, règle de la V0.7.11).
@@ -128,8 +132,13 @@ public static class GameRules
     public static float ValueBoost(int players) => players <= 1 ? 2.5f : players == 2 ? 2f : players == 3 ? 1.5f : players == 4 ? 1.2f : 1f;
 
     // V0.4.6 : les objets de valeur sont dans des monticules ; leur nombre tient compte des chances d'obtention.
-    public static int MoundsForRound(int round, int zone, float boost) =>
-        Mathf.CeilToInt(QuotaForRound(round) * ValuePercent(round, zone) * boost / Items.MoundValue(zone));
+    // Calcul en nombres entiers : à virgule, l'exe et le navigateur n'arrondissaient pas toujours pareil (un monticule d'écart).
+    public static int MoundsForRound(int round, int zone, float boost)
+    {
+        long value = (long)QuotaForRound(round) * ValuePercent(round, zone) * Mathf.RoundToInt(boost * 10f);
+        long perMound = 10L * Items.MoundValueCents(zone);
+        return (int)((value + perMound - 1) / perMound);
+    }
 
     // Monticules (note 02 du chapitre 7) : creuser prend 1,2 seconde.
     public const float DigDuration = 1.2f;
@@ -179,6 +188,9 @@ public static class GameRules
 
     // Note 03 du chapitre 3.4 (V0.4.3) : tué par un Cauchemar, la caméra fixe ses yeux environ 1,5 seconde.
     public const float NightmareStareDuration = 1.5f;
+    public const float RoiStareDuration = 1f, TourStareDuration = 1f;   // Le Roi, La Tour : face-à-face plus court (avant : 1,5 s)
+    // Roi, Cavalier, Tête de Cloche : la caméra reste encore sur l'exécution après le coup mortel, avant de venir sur le visage.
+    public const float ExecutionHold = 0.45f;
     // GDD 12 (V0.4.10) : le son de mort (Perso_Mort) se joue 1 s après la chute à 0 PV.
     public const float DeathSoundDelay = 1f;
 
@@ -381,6 +393,7 @@ public static class GameRules
     public const float BabaGrabTime = 0.7f;               // durée du grand geste du bras (non précisé ; 1,2 s auparavant)
     public const float BabaStealTimeout = 10f;            // Balise hors d'atteinte : elle y renonce (non précisé)
     // V0.8.4 : elle traîne le cadavre de sa victime puis disparaît avec lui (durée non précisée : celle de sa fuite).
+    public const float BabaStareDuration = 1.05f;         // la caméra de la victime reste sur son masque
     public const float BabaDragTime = 7f;
     public const float BabaRunMultiplier = 1.5f;          // vitesse de course (non précisée)
 
@@ -599,6 +612,7 @@ public static class GameRules
 
     public const float RasputIdleClose = 10f;    // sans achat pendant 10 s, il rentre dans sa boîte
     public const float RasputSmile = 3f;         // il sourit 3 s après un achat
+    public const float RasputStareDuration = 2f; // la caméra de sa victime reste sur son visage
     public const float RasputCooldown = 5f;      // après avoir frappé, impossible de l'appeler pendant 5 s
 }
 
@@ -890,11 +904,12 @@ public static class Items
         return loot[loot.Length - 1].type;
     }
 
-    // Valeur moyenne d'un monticule de cette zone (sert à en générer assez pour le quota).
-    public static float MoundValue(int zone)
+    // Valeur moyenne d'un monticule de cette zone, en centièmes de croquette (sert à en générer assez pour le quota).
+    // En nombres entiers : même résultat sur toutes les plateformes.
+    public static int MoundValueCents(int zone)
     {
-        float v = 0f;
-        foreach (var (type, chance) in MoundLoot(zone)) v += (Get(InZone(type, zone))?.sellPrice ?? 0) * chance;
+        int v = 0;
+        foreach (var (type, chance) in MoundLoot(zone)) v += (Get(InZone(type, zone))?.sellPrice ?? 0) * Mathf.RoundToInt(chance * 100f);
         return v;
     }
 

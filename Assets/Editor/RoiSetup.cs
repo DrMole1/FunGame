@@ -4,26 +4,22 @@ using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
-// Le Roi (V0.7.28, 19 Note 01) : à partir du modèle Meshy riggé Assets/Models/Roi/Roi_Nouveau.fbx, construit Roi.prefab
+// Le Roi (V0.7.28, 19 Note 01) : à partir d'un modèle Meshy riggé (Monstres V1 : Roi_V1.fbx), construit Roi.prefab
 // (et son maillage Roi_Mesh.asset) :
-//  - yeux : le rouge des orbites est repeint en noir dans la texture ; repères "OeilG" / "OeilD" sous l'os de la tête ;
 //  - mains : deux os de doigts par main ("Doigts<G|D>_a/_b", repliés en jeu) et repères "PaumeG" / "PaumeD" où se
 //    referme le poing (l'épée se tient dans la droite, son axe suit le +Y du repère) ;
 //  - lambeaux du drap noir : chaînes d'os ajoutées (jupe autour des hanches, bandes qui pendent des bras), sur lesquelles
 //    les poids du maillage glissent progressivement ; le jeu les anime par la physique (RoiCloth).
 public static class RoiSetup
 {
-    const string Dir = "Assets/Models/Roi/";
-    const string Source = Dir + "Roi_Nouveau.fbx";
-
     // Main (mesurée sur le modèle, depuis le poignet le long de l'avant-bras) : paume de 2 à 9 cm, doigts au-delà ; jointures
     // à 9 cm, phalanges du milieu à 15,5 cm. Centre de la poignée de l'épée : 9,5 cm du poignet, 4,5 cm sous la paume.
-    const float PalmStart = 0.02f, KnuckleA = 0.09f, KnuckleB = 0.155f, GripAlong = 0.095f, GripBelow = 0.045f;
+    const float PalmStart = 0.02f, GripBelow = 0.045f;
 
-    // Appelé par EntitySetup.SetupRoi, une fois le modèle importé et son matériau créé.
-    public static GameObject Build()
+    // Jointures et poignée : distances depuis le poignet, propres au modèle. Le modèle (Monstres V1) a déjà ses os d'yeux.
+    public static GameObject Build(string Dir, string file, float KnuckleA, float KnuckleB, float GripAlong)
     {
-        var source = AssetDatabase.LoadAssetAtPath<GameObject>(Source);
+        var source = AssetDatabase.LoadAssetAtPath<GameObject>(Dir + file);
         if (source == null) return null;
         var root = (GameObject)Object.Instantiate(source);
         root.name = "Roi";
@@ -41,16 +37,6 @@ public static class RoiSetup
             Vector3 BindPos(int i) => bindposes[i].inverse.MultiplyPoint3x4(Vector3.zero);
             Transform meshSpace = smr.transform;
             Vector3 ToWorld(Vector3 p) => meshSpace.TransformPoint(p);
-
-            // ---------- Yeux ----------
-            int head = Bone("Head");
-            var eyes = PaintEyes(smr.sharedMaterial, mesh, v, tris);
-            if (eyes.HasValue && head >= 0)
-            {
-                Marker(bones[head], "OeilG", ToWorld(eyes.Value.left), Quaternion.identity);
-                Marker(bones[head], "OeilD", ToWorld(eyes.Value.right), Quaternion.identity);
-            }
-            else Debug.LogWarning("Le Roi : yeux introuvables dans la texture.");
 
             // ---------- Paumes ----------
             foreach (string side in new[] { "Left", "Right" })
@@ -98,7 +84,7 @@ public static class RoiSetup
             mesh.bindposes = bindposes.ToArray();
             mesh.boneWeights = weights.Select(ToBoneWeight).ToArray();
             MeshUtility.SetMeshCompression(mesh, ModelImporterMeshCompression.Medium);
-            const string meshPath = Dir + "Roi_Mesh.asset";
+            string meshPath = Dir + "Roi_Mesh.asset";
             var existing = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
             if (existing != null)
             {
@@ -129,87 +115,6 @@ public static class RoiSetup
         var t = new GameObject(name).transform;
         t.SetParent(parent, false);
         t.SetPositionAndRotation(world, rotation);
-    }
-
-    // ================= Yeux =================
-
-    // Le rouge des orbites (texels nettement rouges des triangles du visage) est repeint en noir : yeux noirs et obscurs.
-    // Retourne le centre de chaque œil (espace du maillage), d'après les texels rouges trouvés.
-    static (Vector3 left, Vector3 right)? PaintEyes(Material mat, Mesh mesh, Vector3[] v, int[] tris)
-    {
-        var texture = mat != null ? mat.mainTexture as Texture2D : null;
-        if (texture == null) return null;
-        string path = AssetDatabase.GetAssetPath(texture);
-        var tex = new Texture2D(2, 2);
-        tex.LoadImage(File.ReadAllBytes(path));
-        int w = tex.width, hgt = tex.height;
-        Color32[] px = tex.GetPixels32();
-        Vector2[] uv = mesh.uv;
-        float top = v.Max(p => p.y);
-        Vector3 sumL = Vector3.zero, sumR = Vector3.zero;
-        int nL = 0, nR = 0, painted = 0;
-        var done = new HashSet<int>();
-        for (int t = 0; t < tris.Length; t += 3)
-        {
-            int a = tris[t], b = tris[t + 1], c = tris[t + 2];
-            Vector3 center = (v[a] + v[b] + v[c]) / 3f;
-            // Visage : sous la couronne, au-dessus de la mâchoire, face avant, près de l'axe.
-            if (center.y < top - 0.55f || center.y > top - 0.2f || Mathf.Abs(center.x) > 0.16f || center.z < 0.15f) continue;
-            Vector2 pa = new Vector2(uv[a].x * w, uv[a].y * hgt), pb = new Vector2(uv[b].x * w, uv[b].y * hgt), pc = new Vector2(uv[c].x * w, uv[c].y * hgt);
-            int x0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(pa.x, pb.x, pc.x)) - 1), x1 = Mathf.Min(w - 1, Mathf.CeilToInt(Mathf.Max(pa.x, pb.x, pc.x)) + 1);
-            int y0 = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(pa.y, pb.y, pc.y)) - 1), y1 = Mathf.Min(hgt - 1, Mathf.CeilToInt(Mathf.Max(pa.y, pb.y, pc.y)) + 1);
-            if ((x1 - x0) * (y1 - y0) > 40000) continue;
-            for (int y = y0; y <= y1; y++)
-                for (int x = x0; x <= x1; x++)
-                {
-                    Vector3 bc = Barycentric(new Vector2(x + 0.5f, y + 0.5f), pa, pb, pc);
-                    if (bc.x < -0.02f || bc.y < -0.02f || bc.z < -0.02f) continue;
-                    int k = y * w + x;
-                    Color32 col = px[k];
-                    // Rouge : le rouge domine nettement le vert et le bleu.
-                    float r = col.r / 255f, g = col.g / 255f, bl = col.b / 255f;
-                    float redness = r - Mathf.Max(g, bl);
-                    if (redness < 0.08f || r < 0.15f) continue;
-                    Vector3 p = v[a] * bc.x + v[b] * bc.y + v[c] * bc.z;
-                    if (p.x < 0f) { sumL += p; nL++; } else { sumR += p; nR++; }
-                    if (!done.Add(k)) continue;
-                    // Fond d'orbite noir, un peu plus clair en bordure (là où le rouge était faible).
-                    float k01 = Mathf.InverseLerp(0.08f, 0.35f, redness);
-                    float dark = Mathf.Lerp(Mathf.Min(g, bl) * 0.6f, 0.02f, k01);
-                    px[k] = new Color(dark, dark * 0.95f, dark * 0.95f, 1f);
-                    painted++;
-                }
-        }
-        if (painted > 0)
-        {
-            tex.SetPixels32(px);
-            tex.Apply();
-            File.WriteAllBytes(path, path.EndsWith(".png") ? tex.EncodeToPNG() : tex.EncodeToJPG(95));
-            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-            Debug.Log("Le Roi : " + painted + " texels rouges des yeux repeints en noir.");
-        }
-        Object.DestroyImmediate(tex);
-        if (nL == 0 || nR == 0)
-        {
-            // Texture déjà repeinte : on garde les repères existants du prefab.
-            var old = AssetDatabase.LoadAssetAtPath<GameObject>(Dir + "Roi.prefab");
-            var ol = old != null ? old.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "OeilG") : null;
-            var or = old != null ? old.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "OeilD") : null;
-            if (ol == null || or == null) return null;
-            var smr = old.GetComponentInChildren<SkinnedMeshRenderer>();
-            return (smr.transform.InverseTransformPoint(ol.position), smr.transform.InverseTransformPoint(or.position));
-        }
-        return (sumL / nL, sumR / nR);
-    }
-
-    static Vector3 Barycentric(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
-    {
-        Vector2 v0 = b - a, v1 = c - a, v2 = p - a;
-        float d = v0.x * v1.y - v1.x * v0.y;
-        if (Mathf.Abs(d) < 1e-8f) return new Vector3(-1f, -1f, -1f);
-        float bb = (v2.x * v1.y - v1.x * v2.y) / d;
-        float cc = (v0.x * v2.y - v2.x * v0.y) / d;
-        return new Vector3(1f - bb - cc, bb, cc);
     }
 
     // ================= Jupe en lambeaux =================

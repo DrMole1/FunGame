@@ -19,7 +19,6 @@ public static class GameSetup
         CreateSounds();
         ImportArt();
         ImportDecor();
-        ReineSetup.Setup();
         IconRenderer.Generate();
         SetupScene();
         AssetDatabase.SaveAssets();
@@ -233,10 +232,10 @@ public static class GameSetup
     };
 
     // V0.8.5 : sons dont le volume est relevé (GameSounds.Entry.envelope), pour caler une animation sur leurs pics.
-    static readonly string[] EnvelopeSounds = { "ampoule_clignote" };
+    static readonly string[] EnvelopeSounds = { "ampoule_clignote", "roi_laugh", "dame_scream", "dame_wail", "fou_alert" };
 
     // Volume d'un fichier WAV (PCM 16 bits) : moyenne quadratique de chaque tranche de 1/EnvelopeRate s, ramenée de 0 à 1.
-    static float[] WavEnvelope(string assetPath)
+    internal static float[] WavEnvelope(string assetPath)
     {
         byte[] b;
         try { b = System.IO.File.ReadAllBytes(assetPath); }

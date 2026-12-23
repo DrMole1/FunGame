@@ -488,6 +488,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     // Construit les zones (nouvelle graine, puis celles que l'hôte a fait générer) et répartit les objets de la manche.
     void ApplyWorld()
     {
+        // Avant de poser les monticules : leur nombre dépend de la valeur du Canard Coloré, donc de la manche. Mise à jour plus tard,
+        // l'hôte comptait avec la manche précédente, et un joueur arrivé en cours de partie avec la bonne.
+        Items.CurrentRound = round;
         bool rebuilt = false;
         if (seed != builtSeed)
         {
@@ -1357,6 +1360,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         deathAt = -100f;
         deathFxAt = -1f;
         OrbitCamera.DeathView = -1f;
+        KillCam.Stop();
         OrbitCamera.FallWatchEye = null;
         hud.ClearDeath();
         GameAudio.CancelDeathSequence();
@@ -1428,7 +1432,8 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         if (InTutorial || status.Dead || phase == Phase.GameOver || !net.InGame) return;
         if (WorldBuilder.IsInHub(player.transform.position) && !inHub || Invincible || Teleporting) return;
         status.SetHp(status.Hp - amount);
-        hud.FlashDamage();
+        // Tué face au visage de l'entité (KillCam) : pas de voile rouge par-dessus.
+        if (status.Hp > 0 || !FilmsKill(by)) hud.FlashDamage();
         if (state) GameAudio.Play2D("degat_etat", 1f, 0.05f);
         else GameAudio.Play2D("hurt", 0.9f, 0.08f);
         // Son de l'entité qui blesse sans tuer (Pion, Araignée). GDD 12 (V0.5.2) : entendu par tous (l'hôte le relaie)
@@ -1453,15 +1458,22 @@ public partial class GameSession : MonoBehaviour, IEntityHost
         killerId = by != null ? by.Id : -1;
         // V0.8.4 : tué par Baba Yaga aussi, la caméra reste sur l'endroit de sa mort pendant qu'elle traîne le corps.
         if (by != null && (by.Kind == EntityKind.TeteDeCloche || by.Kind == EntityKind.BabaYaga)) OrbitCamera.DeathSpot = player.transform.position;
-        // V0.8.4 (Note 02) : plus de caméra tournée vers Baba Yaga : elle reste sur l'endroit de la mort (DeathSpot).
-        if (by != null && (by.Nightmare || by.Kind == EntityKind.TeteDeCloche))
+        // La caméra suit son visage pendant tout le face-à-face (KillCam), Baba Yaga comprise.
+        if (FilmsKill(by))
         {
-            float stare = by.Kind == EntityKind.TeteDeCloche ? GameRules.TeteStareDuration : GameRules.NightmareStareDuration;
-            OrbitCamera.StartJumpscare(by.transform, by.EyesLocal, stare, true, 0.6f);
+            float stare = by.Kind == EntityKind.TeteDeCloche ? GameRules.TeteStareDuration
+                : by.Kind == EntityKind.BabaYaga ? GameRules.BabaStareDuration
+                : by.Kind == EntityKind.Roi ? GameRules.RoiStareDuration
+                : by.Kind == EntityKind.Tour ? GameRules.TourStareDuration : GameRules.NightmareStareDuration;
+            if (by.FilmsExecution) stare += GameRules.ExecutionHold;
+            KillCam.Kill(by, stare, player.transform);
             KillLocal(cause, stare);
         }
         else KillLocal(cause);
     }
+
+    // Cauchemar ou Sanction : sa victime voit son visage de tout près.
+    static bool FilmsKill(Entity e) => e != null && (e.Nightmare || e.Kind == EntityKind.TeteDeCloche || e.Kind == EntityKind.BabaYaga);
 
     // fxDelay : la mort est immédiate, mais le râle, l'écran rouge et l'animation du corps attendent la fin d'un face-à-face
     // (Cauchemar, Note 03 du chapitre 3.4). itemsLost : tout l'inventaire est supprimé, rien ne tombe ni n'est posé (chute dans
@@ -1542,8 +1554,9 @@ public partial class GameSession : MonoBehaviour, IEntityHost
     {
         deathFxAt = -1f;
         avatar.SetDead(true);
-        // Au game over, l'accord lugubre remplace les râles.
-        if (!sound) return;
+        // Au game over, l'accord lugubre remplace les râles. Déjà lancé (long face-à-face, Rasput) : la séquence de la mort
+        // l'interromprait, et il resterait muet.
+        if (!sound || WipedOut) return;
         // GDD 12 (V0.4.10) : le râle (Perso_Mort) se joue 1 s après que le personnage est tombé à 0 PV (après le
         // face-à-face d'un Cauchemar, plus long, il suit aussitôt).
         float delay = Mathf.Max(0f, zeroHpAt + GameRules.DeathSoundDelay - Time.time);
@@ -2164,7 +2177,7 @@ public partial class GameSession : MonoBehaviour, IEntityHost
             + "|" + entity.Id);
     }
 
-    public void Immobilize(Entity entity, string targetId, float seconds) => net.ToPeer(targetId, "DF|" + NetworkGame.F(seconds));
+    public void Immobilize(Entity entity, string targetId, float seconds) => net.ToPeer(targetId, "DF|" + NetworkGame.F(seconds) + "|" + entity.Id);
 
     public void Alert(Entity entity, string targetId) => net.ToPeer(targetId, "TA");
 
@@ -3827,11 +3840,10 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 if (!status.Dead && !Invincible)
                 {
                     // Droit dans les yeux de Rasput, puis la mort (la caméra ne quitte le corps qu'après).
-                    OrbitCamera.StartJumpscare(NearestRasput().Head, Rasput.EyesLocal);
-                    KillLocal("Rasput");
+                    KillCam.Kill(NearestRasput(), GameRules.RasputStareDuration, player.transform);
+                    KillLocal("Rasput", GameRules.RasputStareDuration);
                     // V0.9.2 (14) : Rasput_Tuer, entendu du joueur tué seulement.
                     GameAudio.Play2D("rasput_tuer", 1f);
-                    deathAt = Time.time + 2f;
                 }
                 break;
             case "JN" when f.Length >= 2:
@@ -4040,7 +4052,22 @@ public partial class GameSession : MonoBehaviour, IEntityHost
                 }
                 break;
             case "DF" when f.Length >= 2:
-                if (!status.Dead && !Invincible && !Teleporting) player.Immobilize(NetworkGame.P(f[1]));
+                if (status.Dead || Invincible || Teleporting) break;
+                player.Immobilize(NetworkGame.P(f[1]));
+                // Saisi par un Cauchemar ou une Sanction : le coup mortel suit, la caméra est déjà sur son visage. La Tour, elle, charge
+                // de loin : le regard du joueur, qui n'a plus la main, se tourne vite vers elle ; son visage vient à l'impact.
+                if (f.Length >= 3 && !InTutorial && !WorldBuilder.IsInHub(player.transform.position)
+                    && entities.TryGetValue(NetworkGame.I(f[2]), out var captor) && FilmsKill(captor))
+                {
+                    if (captor.Kind != EntityKind.Tour) KillCam.Capture(captor, NetworkGame.P(f[1]), player.transform);
+                    else
+                    {
+                        lockLookEntity = captor.Id;
+                        lockLookSince = Time.time;
+                        lockLookUntil = Time.time + NetworkGame.P(f[1]);
+                        lockLookUntilAimed = false;
+                    }
+                }
                 break;
             case "EH" when f.Length >= 6:
             {

@@ -23,6 +23,10 @@ public class TeteDeCloche : Entity
     public override string KillSound => "tete_kill";
     // Ce joueur a déjà entendu le son d'obnubilation de cette entité (V0.6.9 : une seule fois).
     public bool SightVoiced { get; set; }
+    protected override Vector3 FaceOffset => new Vector3(0f, 0.28f, 0.15f);
+    protected override float FaceHeight => 0.75f;
+    public override bool FilmsExecution => true;
+    protected override Transform FaceBone => meshyBell != null ? meshyBell : base.FaceBone;
     public State Current { get => (State)state; private set => state = (byte)value; }
 
     float huntTime, ringTimer, stateTimer;

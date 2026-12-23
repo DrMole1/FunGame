@@ -235,6 +235,8 @@ public class FlickerLight : MonoBehaviour
     public static bool CurfewWarning { get; set; }
     // Positions des Rois (mises à jour par GameSession chez chaque joueur).
     public static readonly System.Collections.Generic.List<Vector3> Frenzy = new System.Collections.Generic.List<Vector3>();
+    // Le joueur local se fait exécuter (KillCam.Flashing) : coupures sans répit autour de lui, même pendant le Couvre Feu.
+    public static bool Surge { get; set; }
     // V0.7.12 : lumière d'une Balise, qui reste allumée pendant le Couvre Feu ; Gate dit si elle doit briller (chargée, hors du Hub).
     public bool IgnoreCurfew;
     public System.Func<bool> Gate;
@@ -538,14 +540,14 @@ public class FlickerLight : MonoBehaviour
     void FranticFlicker()
     {
         timer -= Time.deltaTime;
-        if (!off && burstLeft == 0) level = Mathf.Clamp(level + Random.Range(-0.04f, 0.04f), 0.75f, 1.15f);
+        if (!off && burstLeft == 0) level = Mathf.Clamp(level + Random.Range(-0.04f, 0.04f), 0.75f, Surge ? 1.8f : 1.15f);
         if (timer > 0f) return;
         if (off)
         {
             // Rallumage, puis la coupure suivante de la rafale, ou une accalmie.
             off = false;
-            level = Random.Range(0.7f, 1.2f);
-            timer = burstLeft > 0 ? Random.Range(0.04f, 0.25f) : CurfewWarning ? Random.Range(0.05f, 0.2f) : Random.Range(0.25f, 1.6f);
+            level = Surge ? Random.Range(1.1f, 1.8f) : Random.Range(0.7f, 1.2f);
+            timer = burstLeft > 0 ? Random.Range(0.04f, Surge ? 0.1f : 0.25f) : Surge ? Random.Range(0.03f, 0.1f) : CurfewWarning ? Random.Range(0.05f, 0.2f) : Random.Range(0.25f, 1.6f);
         }
         else
         {
@@ -553,15 +555,15 @@ public class FlickerLight : MonoBehaviour
             burstLeft--;
             off = true;
             level = Random.value < 0.35f ? Random.Range(0.15f, 0.45f) : Random.Range(0.01f, 0.06f);
-            timer = Random.Range(0.03f, 0.15f);
-            if (Random.value < 0.1f) GameAudio.Play3D("neon", transform.position, 0.25f, 14f, 0.2f);
+            timer = Surge ? Random.Range(0.03f, 0.09f) : Random.Range(0.03f, 0.15f);
+            if (Random.value < (Surge ? 0.04f : 0.1f)) GameAudio.Play3D("neon", transform.position, 0.25f, 14f, 0.2f);
         }
         ShowBulb(level > 0.2f);
     }
 
     void Update()
     {
-        float power = IgnoreCurfew ? 1f : Power;
+        float power = IgnoreCurfew || Surge && Power < 1f && NearFrenzy ? 1f : Power;
         if (power <= 0f || Gate != null && !Gate())
         {
             lightSource.enabled = false;
@@ -583,7 +585,7 @@ public class FlickerLight : MonoBehaviour
         bool wasFrantic = frantic;
         frantic = CurfewWarning || Frenzy.Count > 0 && Frantic;
         // (Un néon qui grésille peut attendre 2,5 s sa prochaine coupure : l'avertissement commence tout de suite.)
-        if (CurfewWarning && !wasFrantic) timer = 0f;
+        if ((CurfewWarning || Surge) && !wasFrantic) timer = 0f;
         if (frantic)
         {
             if (group == null) FranticFlicker();

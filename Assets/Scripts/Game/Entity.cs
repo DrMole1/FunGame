@@ -55,7 +55,7 @@ public interface IEntityHost
 // Entité mobile : l'hôte simule (Simulate) et envoie position, état, cible, compteur d'événements et données propres
 // (Extra) ; les autres clients rejouent la position en douceur (NetSmoother) et réagissent aux changements d'état
 // et d'événements (sons, animations), comme l'hôte.
-public abstract class Entity : MonoBehaviour
+public abstract class Entity : MonoBehaviour, IKillFace
 {
     public static IEntityHost Host;
     // V0.7.25 : entités présentes chez ce joueur (horloges du Blockhaus qui s'affolent à l'approche d'un Cauchemar).
@@ -74,9 +74,63 @@ public abstract class Entity : MonoBehaviour
     public int Pulse { get; protected set; }
     // Hauteur du regard des joueurs qui la fixent (La Reine, La Cloche).
     public virtual float ChestHeight => 1f;
-    // Type Cauchemar : le personnage tué voit la caméra plonger dans ses yeux (EyesLocal, dans le repère de l'entité).
+    // Type Cauchemar : le personnage tué voit la caméra plonger sur son visage (KillCam). EyesLocal : yeux, dans le repère de l'entité.
     public virtual bool Nightmare => false;
     public virtual Vector3 EyesLocal => new Vector3(0f, ChestHeight + 0.6f, 0.2f);
+
+    // ================= Visage (KillCam) =================
+    // Centre du visage depuis l'os de la tête (m, repère de l'entité dans la pose de liaison : droite, haut, avant) et sa hauteur.
+    protected virtual Vector3 FaceOffset => new Vector3(0f, 0.2f, 0.2f);
+    protected virtual float FaceHeight => 0.7f;
+    public virtual float FaceLight => 1f;
+    public Transform FaceHead => faceBone;
+    public virtual float FaceZoom => 1f;
+    public virtual float FaceRoll => 0f;
+    public virtual bool FilmsExecution => false;
+    // Ce que la caméra suit ; par défaut, l'os de la tête.
+    protected virtual Transform FaceBone => animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Head) : null;
+    Transform faceBone;
+    Vector3 faceCenter, faceForward, faceUp;
+    // Haut de la tête, à cette image (les axes de l'os sont quelconques).
+    protected Vector3 FaceUp => faceBone != null ? faceBone.TransformDirection(faceUp) : transform.up;
+    // Ce joueur est sa victime et la caméra filme son visage (les autres joueurs n'en savent rien).
+    protected bool Filmed { get; private set; }
+    AnimatorCullingMode cullingBefore;
+
+    // Modèle encore dans sa pose de liaison : le visage y regarde droit devant.
+    void ReadFace()
+    {
+        faceBone = FaceBone;
+        if (faceBone == null) return;
+        faceCenter = faceBone.InverseTransformPoint(faceBone.position + transform.TransformDirection(FaceOffset));
+        faceForward = faceBone.InverseTransformDirection(transform.forward);
+        faceUp = faceBone.InverseTransformDirection(transform.up);
+    }
+
+    public Transform FaceRoot => this != null ? transform : null;
+
+    public void GetFace(out Vector3 center, out Vector3 forward, out float height)
+    {
+        height = FaceHeight;
+        center = faceBone != null ? faceBone.TransformPoint(faceCenter) : transform.TransformPoint(EyesLocal);
+        forward = faceBone != null ? faceBone.TransformDirection(faceForward) : transform.forward;
+    }
+
+    public void SetFilmed(bool on)
+    {
+        if (Filmed == on) return;
+        Filmed = on;
+        if (animator != null)
+        {
+            // Ses os sont à jour dès la première image, même si le joueur lui tournait le dos.
+            if (on) cullingBefore = animator.cullingMode;
+            animator.cullingMode = on ? AnimatorCullingMode.AlwaysAnimate : cullingBefore;
+        }
+        OnFilmed(on);
+    }
+
+    protected virtual void OnFilmed(bool on) { }
+
     // Agrandissement du modèle (La Reine, La Tour, Le Roi, Le Cavalier : +25 %).
     protected virtual float ModelScale => 1f;
 
@@ -144,6 +198,7 @@ public abstract class Entity : MonoBehaviour
         e.BuildVisual();
         var model = go.transform.Find("Modele");
         if (model != null) model.localScale *= e.ModelScale;
+        e.ReadFace();
         AddGlow(go);
         e.Init();
         return e;
@@ -402,6 +457,29 @@ public abstract class Entity : MonoBehaviour
     }
 
     // Modèle Meshy animé (Resources/<art>) ; faux si absent.
+    // ---------- Pieds au sol (Monstres V1) ----------
+    string[] groundStates;
+    float[] groundLifts;
+    float groundLift = float.NaN;
+
+    protected void UseGround(string[] states, float[] lifts)
+    {
+        if (states == null || lifts == null || states.Length == 0 || states.Length != lifts.Length) return;
+        groundStates = states;
+        groundLifts = lifts;
+    }
+
+    protected bool Grounded => groundStates != null;
+
+    // Hauteur (m) à donner au modèle pour l'animation en cours ; elle glisse de l'une à l'autre pendant le fondu.
+    protected float GroundLift(float dt)
+    {
+        if (groundStates == null) return 0f;
+        int i = System.Array.IndexOf(groundStates, CurrentAnim);
+        float goal = (i >= 0 ? groundLifts[i] : groundLifts[0]) * ModelScale;
+        return groundLift = float.IsNaN(groundLift) ? goal : Mathf.MoveTowards(groundLift, goal, dt * 1.8f);
+    }
+
     protected bool LoadCreature(string art)
     {
         var data = Resources.Load<CreatureArt>(art);
@@ -415,6 +493,7 @@ public abstract class Entity : MonoBehaviour
         animator = model.GetComponent<Animator>();
         if (animator == null) animator = model.AddComponent<Animator>();
         animator.runtimeAnimatorController = data.controller;
+        UseGround(data.groundStates, data.groundLifts);
         animator.applyRootMotion = false;
         animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
         return true;

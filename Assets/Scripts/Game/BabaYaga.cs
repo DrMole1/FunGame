@@ -29,6 +29,28 @@ public class BabaYaga : Entity
     protected override float ModelScale => GameRules.BigEntityScale;
     public override Vector3 EyesLocal => new Vector3(0f, 2.3f * GameRules.BigEntityScale, 0.2f);
     public override string KillSound => "baba_tuer";
+    protected override Vector3 FaceOffset => new Vector3(0f, 0.25f, 0.12f);
+    protected override float FaceHeight => 0.65f;
+
+    // Son crâne est creux : filmée de si près, on verrait le décor par les trous du masque. Un fond noir les bouche, chez sa victime seulement.
+    GameObject skullFill;
+
+    protected override void OnFilmed(bool on)
+    {
+        if (skullFill == null)
+        {
+            Transform skull = FaceBone;
+            if (!on || skull == null) return;
+            GetFace(out Vector3 center, out Vector3 forward, out _);
+            skullFill = GameArt.Prim(PrimitiveType.Sphere, skull, Vector3.zero, Vector3.one, GameArt.Unlit("BabaCrane", new Color(0.004f, 0.004f, 0.005f)));
+            foreach (var c in skullFill.GetComponentsInChildren<Collider>()) Destroy(c);
+            skullFill.name = "FondCrane";
+            skullFill.transform.SetPositionAndRotation(center - forward * 0.06f + FaceUp * 0.06f, Quaternion.LookRotation(forward, FaceUp));
+            skullFill.transform.localScale = new Vector3(0.4f, 0.5f, 0.16f) / Mathf.Max(0.0001f, skull.lossyScale.x);
+        }
+        skullFill.SetActive(on);
+    }
+
     public State Current { get => (State)state; private set => state = (byte)value; }
 
     float stateTimer, repositionTimer, stealCooldown;

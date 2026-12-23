@@ -87,6 +87,8 @@ public static class SoundBank
         "chien_mort_lointain", "cannon_arrive", "cannon_charge",
         // V0.9.2 (14) : dégâts de faim ou de sérénité à zéro, coup mortel de Rasput (enregistrés seulement).
         "degat_etat", "rasput_tuer",
+        // Monstres V1 : cou de La Reine qui craque quand sa tête fait un tour complet (synthétisé).
+        "reine_crack",
     };
 
     // Volume du son enregistré 'name' (GameSounds.EnvelopeRate fois par seconde, de 0 à 1), ou null s'il n'a pas été relevé.
@@ -160,6 +162,7 @@ public static class SoundBank
             case "key": return Click(rnd, 2600f, 1200f, 0.045f);
             case "beep": return Beep(880f, 0.12f);
             case "spark": return Spark(rnd);
+            case "reine_crack": return ReineCrack(rnd);
             case "lab_door": return LabDoor(rnd);
             case "error": return ErrorBeep();
             case "register": return Register(rnd);
@@ -780,6 +783,27 @@ public static class SoundBank
     }
 
     // Court-circuit : salve de claquements secs et d'arcs électriques grésillants.
+    // Vertèbres qui craquent : une rafale de claquements secs et sourds, de plus en plus serrés, puis un dernier plus fort.
+    static float[] ReineCrack(System.Random rnd)
+    {
+        var d = Buffer(0.6f);
+        float[] at = { 0f, 0.09f, 0.16f, 0.215f, 0.26f, 0.3f, 0.335f, 0.42f };
+        for (int k = 0; k < at.Length; k++)
+        {
+            var bone = new BandPass();
+            var click = new BandPass();
+            float gain = k == at.Length - 1 ? 1.3f : 0.55f + 0.35f * (float)rnd.NextDouble();
+            float tone = 520f + 700f * (float)rnd.NextDouble();
+            int start = (int)(at[k] * Rate);
+            for (int i = start; i < d.Length && i < start + (int)(0.16f * Rate); i++)
+            {
+                float t = (float)(i - start) / Rate;
+                d[i] += gain * (bone.Process(Noise(rnd), tone, 0.12f) * Mathf.Exp(-t * 55f) * 1.6f + click.Process(Noise(rnd), 3200f, 0.4f) * Mathf.Exp(-t * 260f));
+            }
+        }
+        return d;
+    }
+
     static float[] Spark(System.Random rnd)
     {
         var d = Buffer(0.45f);

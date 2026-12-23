@@ -6,7 +6,8 @@ using UnityEngine;
 // Gère le lobby, la connexion (hôte / client), la liste des joueurs et la synchronisation des déplacements.
 // La logique de partie (quota, objets, Terminal...) est dans GameSession.
 // Protocole texte, champs séparés par '|' :
-//   J|nom|teinte|skin|code            client -> hôte : je rejoins la partie (code : V0.8.1, pour revenir en cours de partie)
+//   J|nom|teinte|skin|code|version    client -> hôte : je rejoins la partie (code : V0.8.1, pour revenir en cours de partie)
+//   VS|version                        hôte -> client : sa version (GameRules.NetVersion), avant tout le reste ; différente : refus
 //   P|id|nom|teinte|skin|chenil       hôte -> clients : un joueur est présent (ou a changé de skin)
 //   K|skin                            client -> hôte : changement de skin en jeu
 //   S|id|x|y|z|yaw|anim|pv|flags|t[|inclinaison]   état d'un joueur, t = heure d'envoi (canal rapide ; l'hôte relaie ceux des clients,
@@ -17,6 +18,14 @@ using UnityEngine;
 public class NetworkGame : MonoBehaviour
 {
     public const string ObjectName = "NetworkManager";
+    // Messages envoyés à tous par le joueur concerné, sans passer par une décision de l'hôte : un client n'est relié qu'à lui, il les
+    // transmet donc aux autres (chute, tir et arrivée du Canon, mort au loin).
+    static readonly HashSet<string> Relayed = new HashSet<string> { "FP", "CF", "CA", "DK" };
+    // Client : l'hôte a annoncé la même version que la nôtre.
+    bool hostVersionOk;
+    // Client : dernier envoi de la demande J (0 : connexion pas encore ouverte).
+    float joinSentAt;
+    const float JoinRetryDelay = 1f;
     const string IdPrefix = "fungame-cube-";
     const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     const float SendInterval = 1f / 20f;
@@ -148,6 +157,9 @@ public class NetworkGame : MonoBehaviour
         if (state == State.Hosting || state == State.Joining)
         {
             connectTimer += Time.unscaledDeltaTime;
+            // Demande renvoyée jusqu'à la réponse : un hôte .exe n'écoute la connexion qu'une image après son ouverture, et la première
+            // demande, partie aussitôt, pouvait se perdre. L'hôte ignore celles d'un joueur déjà inscrit.
+            if (state == State.Joining && joinSentAt > 0f && Time.unscaledTime - joinSentAt >= JoinRetryDelay) SendJoin();
             if (connectTimer > ConnectTimeout)
                 ReturnToLobby(Loc.T("Délai de connexion dépassé. Réessayez."));
             return;
@@ -266,6 +278,8 @@ public class NetworkGame : MonoBehaviour
         if (NameRefused(playerName)) return;
         BeginSession(playerName);
         isHost = false;
+        hostVersionOk = false;
+        joinSentAt = 0f;
         state = State.Joining;
         roomCode = code;
         hostId = IdPrefix + code;
@@ -373,7 +387,13 @@ public class NetworkGame : MonoBehaviour
         // Côté hôte, on attend le message J du nouveau joueur.
         // Côté client, on entre en jeu à la réception de notre propre P.
         if (state == State.Joining && peerId == hostId)
-            PeerNet.Send(hostId, "J|" + myName + "|" + F(myHue) + "|" + mySkin + "|" + roomCode);
+            SendJoin();
+    }
+
+    void SendJoin()
+    {
+        joinSentAt = Time.unscaledTime;
+        PeerNet.Send(hostId, "J|" + myName + "|" + F(myHue) + "|" + mySkin + "|" + roomCode + "|" + GameRules.NetVersion);
     }
 
     void OnPeerDisconnected(string peerId)
@@ -404,8 +424,21 @@ public class NetworkGame : MonoBehaviour
         string from = payload.Substring(0, nl);
         if (!isHost && from != hostId) return;
         if (!isHost) lastHostDataAt = Time.unscaledTime;
-        Dispatch(from, payload.Substring(nl + 1));
+        string msg = payload.Substring(nl + 1);
+        if (isHost) RelayToOthers(from, msg);
+        Dispatch(from, msg);
     }
+
+    void RelayToOthers(string from, string msg)
+    {
+        int bar = msg.IndexOf('|');
+        if (bar < 0 || !Relayed.Contains(msg.Substring(0, bar)) || !roster.ContainsKey(from)) return;
+        foreach (string id in roster.Keys)
+            if (id != myId && id != from) PeerNet.Send(id, msg);
+    }
+
+    static string WrongVersion(string hostVersion) =>
+        Loc.F("Impossible de rejoindre : votre version du jeu ({0}) n'est pas celle de l'hôte ({1}).", GameRules.NetVersion, hostVersion);
 
     // V0.8.3 (16.4) : paquet de voix capté par le navigateur ("rms" + saut de ligne + "base64").
     void OnVoiceChunk(string payload)
@@ -424,8 +457,18 @@ public class NetworkGame : MonoBehaviour
             case "J" when isHost && from != myId && f.Length >= 4:
                 HandleJoin(from, f);
                 break;
+            case "VS" when !isHost && state == State.Joining && f.Length >= 2:
+                if (f[1] == GameRules.NetVersion) hostVersionOk = true;
+                else ReturnToLobby(WrongVersion(f[1]));
+                break;
             case "P" when f.Length >= 6:
             {
+                // Hôte d'avant ce contrôle : il n'annonce pas sa version.
+                if (!isHost && state == State.Joining && !hostVersionOk)
+                {
+                    ReturnToLobby(WrongVersion("?"));
+                    break;
+                }
                 var info = new PlayerInfo { name = f[2], hue = P(f[3]), character = I(f[4]), slot = I(f[5]) };
                 if (isHost) break; // l'hôte a déjà mis à jour sa liste
                 roster[f[1]] = info;
@@ -499,6 +542,15 @@ public class NetworkGame : MonoBehaviour
     void HandleJoin(string from, string[] f)
     {
         if (state != State.InGame || roster.ContainsKey(from)) return;
+        // Autre version : le monde et les messages pourraient différer. (Un jeu d'avant ce contrôle ne connaît pas VS : il reçoit KK.)
+        if (f.Length < 6 || f[5] != GameRules.NetVersion)
+        {
+            Debug.LogWarning("Joueur refusé, version différente : " + (f.Length < 6 ? "?" : f[5]));
+            PeerNet.Send(from, f.Length < 6 ? "KK" : "VS|" + GameRules.NetVersion);
+            PeerNet.Kick(from);
+            return;
+        }
+        PeerNet.Send(from, "VS|" + GameRules.NetVersion);
         // Chapitre 9.2 (V0.6.6) : plus d'arrivée une fois le Bouton Rouge du Hub de départ enclenché.
         // V0.8.1 : sauf pour un joueur inscrit au départ de la partie qui revient avec le même pseudo (plantage, coupure) : il
         // retrouve sa place, son skin, sa position et son inventaire. Seulement en multijoueur, avec le code de cette partie, et tant

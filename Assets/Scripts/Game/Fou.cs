@@ -13,6 +13,8 @@ using UnityEngine;
 // 5 secondes, en courant vers le joueur, les yeux rouges, puis danse 3 secondes (même issue). À moins de 0,8 m, il
 // immobilise le joueur et le tue. V0.6.10 : yeux rouges aussi pendant l'alerte ; "en recherche", il se dirige vers le joueur le plus proche à 25 m ou moins, pour le
 // tuer au contact, et reprend sa marche dès que plus aucun joueur n'est à portée.
+// Monstres V1 : tête en deux parties (MonsterRig) : bouche fermée, les dents forment un sourire ; il claque des dents de temps en
+// temps, de plus en plus vite à l'approche d'un joueur, et ouvre la bouche en grand pendant l'alerte et la mise à mort.
 public class Fou : Entity
 {
     public enum State : byte { Walk = 0, Run = 1, Alert = 2, Dance = 3, Chase = 4, Grab = 5 }
@@ -27,6 +29,10 @@ public class Fou : Entity
     public override float ChestHeight => 1.7f;
     public override bool Nightmare => true;
     public override Vector3 EyesLocal => eyes != null ? transform.InverseTransformPoint(eyes.position) : new Vector3(0f, EyeHeight, 0.2f);
+    protected override Vector3 FaceOffset => new Vector3(0f, 0.14f, 0.2f);
+    protected override float FaceHeight => 0.52f;
+    public override float FaceZoom => 0.82f;
+    public override float FaceRoll => 16f;
     public State Current { get => (State)state; private set => state = (byte)value; }
 
     // Joueurs dont la caméra voit le Fou (signalé par chacun à l'hôte).
@@ -348,8 +354,17 @@ public class Fou : Entity
         eyes.localScale = Vector3.one / Mathf.Max(0.0001f, parent.lossyScale.x);
         eyes.SetPositionAndRotation(headBone != null ? headBone.position + transform.up * ModelEyeUp + transform.forward * ModelEyeForward
                                                      : transform.position + Vector3.up * EyeHeight + transform.forward * 0.2f, transform.rotation);
-        var l = GameArt.Prim(PrimitiveType.Sphere, eyes, ModelEyeLeft, new Vector3(0.05f, 0.026f, 0.02f), eyeRed);
-        var r = GameArt.Prim(PrimitiveType.Sphere, eyes, ModelEyeRight, new Vector3(0.05f, 0.026f, 0.02f), eyeRed);
+        Vector3 left = ModelEyeLeft, right = ModelEyeRight;
+        rig = new MonsterRig(modelRoot);
+        if (rig.HasEyes)
+        {
+            // Monstres V1 : repères au fond des orbites (les yeux suivent la tête, au milieu des deux).
+            eyes.position = rig.EyeCenter;
+            left = eyes.InverseTransformPoint(rig.Eye(1).position);
+            right = eyes.InverseTransformPoint(rig.Eye(0).position);
+        }
+        var l = GameArt.Prim(PrimitiveType.Sphere, eyes, left, new Vector3(0.05f, 0.026f, 0.02f), eyeRed);
+        var r = GameArt.Prim(PrimitiveType.Sphere, eyes, right, new Vector3(0.05f, 0.026f, 0.02f), eyeRed);
         eyeRenderers = new[] { l.GetComponent<Renderer>(), r.GetComponent<Renderer>() };
         foreach (var e in eyeRenderers) e.enabled = false;
         eyeGlow = new GameObject("Yeux").AddComponent<Light>();
@@ -361,6 +376,62 @@ public class Fou : Entity
         eyeGlow.intensity = 2f;
         eyeGlow.shadows = LightShadows.None;
         eyeGlow.enabled = false;
+    }
+
+    // ---------- Mâchoire (Monstres V1) ----------
+    // Grande ouverte, elle descend sur ses pistons (16,5 cm) en plus de pivoter.
+    const float JawDrop = 0.165f, JawAngle = 8f, ChatterRange = 18f;
+    MonsterRig rig;
+    float jaw, chatterPhase, chatterUntil, nextChatter, jitterY;
+    int chatterKind;
+
+    void LateUpdate()
+    {
+        if (rig == null || !rig.HasJaw) return;
+        float dt = Time.deltaTime, goal = 0f, speed = 10f;
+        // (Les saccades de l'alerte viennent d'être posées par AnimateModel.)
+        modelRoot.localPosition = new Vector3(modelRoot.localPosition.x, jitterY + GroundLift(dt), modelRoot.localPosition.z);
+        if (Current == State.Alert || Current == State.Grab)
+        {
+            // Bouche béante : elle s'ouvre d'un coup, puis tremble avec le cri.
+            goal = 0.9f + 0.1f * Mathf.Sin(Time.time * 70f);
+            speed = 9f;
+        }
+        else if (Current == State.Dance) goal = 0.32f * Mathf.Abs(Mathf.Sin(Time.time * Mathf.PI * 4f));
+        else
+        {
+            // Claquements de dents : par rafales de temps en temps, sans arrêt et de plus en plus vite près d'un joueur.
+            float near = Nearness();
+            if (Time.time >= nextChatter)
+            {
+                chatterUntil = Time.time + Random.Range(0.5f, 1.6f);
+                nextChatter = chatterUntil + Random.Range(2.5f, 7f);
+                chatterKind = Random.Range(0, 3);
+            }
+            bool chatter = near > 0f || Time.time < chatterUntil;
+            float rate = near > 0f ? Mathf.Lerp(2.5f, 13f, near) : chatterKind == 0 ? 7f : 1.1f;
+            float size = near > 0f ? Mathf.Lerp(0.3f, 0.14f, near) : chatterKind == 0 ? 0.13f : chatterKind == 1 ? 0.35f : 0.7f;
+            if (chatter)
+            {
+                chatterPhase += dt * rate;
+                // Refermée d'un coup sec, rouverte plus doucement.
+                float u = Mathf.Repeat(chatterPhase, 1f);
+                goal = size * (u < 0.7f ? Mathf.SmoothStep(0f, 1f, u / 0.7f) : 1f - (u - 0.7f) / 0.3f);
+                speed = 40f;
+            }
+            if (Current == State.Chase) goal = Mathf.Max(goal, 0.12f);
+        }
+        jaw = Mathf.MoveTowards(jaw, goal, dt * speed);
+        rig.Jaw(jaw * JawAngle, jaw * JawDrop);
+    }
+
+    // De 0 (aucun joueur à moins de 18 m) à 1 (au contact), d'après le personnage vivant le plus proche.
+    float Nearness()
+    {
+        float best = ChatterRange;
+        foreach (var p in PlayerPresence.All)
+            if (p != null && p.Alive) best = Mathf.Min(best, Vector3.Distance(p.Position, transform.position));
+        return Mathf.Clamp01(1f - (best - 1.5f) / (ChatterRange - 1.5f));
     }
 
     static Transform Pivot(string name, Transform parent, Vector3 localPos)
@@ -511,6 +582,7 @@ public class Fou : Entity
         // V0.7.28 : le demi-tour passe avant le cri et les tremblements de l'alerte.
         if (Current != State.Grab && ShowTurn())
         {
+            jitterY = 0f;
             modelRoot.localPosition = Vector3.zero;
             modelRoot.localRotation = Quaternion.identity;
             return;
@@ -527,11 +599,12 @@ public class Fou : Entity
             float t = alertTime * 26f;
             Vector3 j = new Vector3(Mathf.PerlinNoise(t, 0f) - 0.5f, Mathf.PerlinNoise(0f, t) - 0.5f, Mathf.PerlinNoise(t, t) - 0.5f);
             float jerk = Mathf.Floor(alertTime * 9f) % 2f == 0f ? 1f : -1f;
-            modelRoot.localPosition = new Vector3(j.x * 0.07f, Mathf.Abs(j.y) * 0.04f, j.z * 0.05f);
+            modelRoot.localPosition = new Vector3(j.x * 0.07f, jitterY = Mathf.Abs(j.y) * 0.04f, j.z * 0.05f);
             modelRoot.localRotation = Quaternion.Euler(j.z * 8f, j.x * 12f, j.y * 9f + jerk * 4f);
         }
         else
         {
+            jitterY = 0f;
             modelRoot.localPosition = Vector3.zero;
             modelRoot.localRotation = Quaternion.identity;
         }

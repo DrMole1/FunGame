@@ -12,12 +12,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fbb9a35f7748b6147b5305736cc1d4bf, type: 3}
   m_Name: TourArt
   m_EditorClassIdentifier: 
-  model: {fileID: 4237854894138415611, guid: 7b0387e256da17e4ca3ff650b3756b49, type: 3}
+  model: {fileID: 919132149155446097, guid: 28d94612a51134d4eacd75eeaf8e4503, type: 3}
   controller: {fileID: 9100000, guid: 9349dc893ded4c7409a3ab1b2a5fb6c8, type: 2}
-  scale: 1.023077
+  scale: 0.9999518
   lift: -0.2
   weapon: {fileID: 919132149155446097, guid: 74f4d106dbf580d4196835c51eb2adf8, type: 3}
-  eyeMap: {fileID: 2800000, guid: 40bb29860b7ff7a42b274dc6e058046d, type: 3}
+  eyeMap: {fileID: 0}
   eyeSlot: 1
   eyeOffset: {x: 0.152, y: 0.398}
   walkStride: 0.82
@@ -29,3 +29,19 @@ MonoBehaviour:
   - 0.64
   - 0.802
   - 0.973
+  groundStates:
+  - Idle
+  - Walk
+  - Run
+  - Look
+  - Stance
+  - TurnR
+  - TurnL
+  groundLifts:
+  - -0.16430777
+  - 0.15015961
+  - -0.13800296
+  - -0.08433937
+  - -0.09605014
+  - 0.048606884
+  - 0.048606884

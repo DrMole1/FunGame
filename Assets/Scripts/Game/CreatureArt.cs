@@ -21,4 +21,8 @@ public class CreatureArt : ScriptableObject
     public float walkLift;
     // Instants (temps normalisé, 0 à 1) où la jambe valide se pose au sol dans l'animation Walk : le son de pas y est joué.
     public float[] walkSteps;
+    // Monstres V1 : hauteur à ajouter au modèle pour chaque état de l'Animator, pour que ses pieds touchent le sol (les animations
+    // viennent d'un autre squelette). Mesurée par "FunGame/Monstres V1/Installer".
+    public string[] groundStates = new string[0];
+    public float[] groundLifts = new float[0];
 }

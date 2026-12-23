@@ -13,14 +13,10 @@ public static class EntitySetup
     public static void Setup()
     {
         GameSetup.ImportArt();
-        // La Tour (V0.7.28) : modèle hybride déjà installé (Assets/Models/TourHybride, Resources/TourArt), plus réimporté ici.
         // La Cloche (V0.7.28, 19 Note 01) : nouveau modèle Meshy (Cloche_Nouveau.fbx : cloche de bronze au visage souriant,
         // bras et jambes mécaniques) ; mêmes animations (extraites en .anim de l'ancien modèle, supprimé).
         SetupCreature("Cloche", 1f, new[] { ("Walk", true), ("Run", true) }, "Cloche_Nouveau.fbx");
         ClocheSetup.PaintBell();
-        SetupFou();
-        SetupRoi();
-        SetupCavalier();
         SetupReveil();
         IconRenderer.Generate();
         AssetDatabase.SaveAssets();
@@ -35,45 +31,8 @@ public static class EntitySetup
         AssetDatabase.SaveAssets();
     }
 
-    // Le Fou (V0.4.3) : marche cartoon ("Funky Walk"), course, danse et cri d'alerte ; de la taille de La Reine.
-    // V0.7.28 (19, Note 01) : nouveau modèle Meshy (Fou_Nouveau.fbx : masque-soleil, long manteau, mains pâles, pieds en métal)
-    // avec les mêmes animations, extraites en .anim de l'ancien modèle (Fou_Rigged.fbx, supprimé) avec son avatar : un autre
-    // squelette les déformerait. La danse est aussi celle des joueurs (CharacterSetup).
-    [MenuItem("FunGame/Installer Le Fou")]
-    public static void SetupFou()
-    {
-        SetupCreature("Fou", 2.66f, new[] { ("Walk", true), ("Run", true), ("Dance", true), ("Scream", true) }, "Fou_Nouveau.fbx");
-        AssetDatabase.SaveAssets();
-    }
-
-    // Le Roi (V0.4.4) : marche lente (le bras qui lance la chaîne est orienté par le code) ; de la taille de La Reine.
-    // V0.7.28 (19, Note 01) : nouveau modèle Meshy (Roi_Nouveau.fbx : squelette de métal, couronne, drap noir en lambeaux),
-    // sans épée (Resources/Art/EpeeRoi, générée à part) ; mêmes animations (extraites en .anim de l'ancien modèle Roi_Rigged.fbx, supprimé).
-    [MenuItem("FunGame/Installer Le Roi")]
-    public static void SetupRoi()
-    {
-        SetupCreature("Roi", 2.66f, new[] { ("Walk", true), ("Run", true) }, "Roi_Nouveau.fbx");
-        // Yeux noirs, repères des yeux et des paumes, os des lambeaux du drap (RoiSetup) : Roi.prefab.
-        var art = AssetDatabase.LoadAssetAtPath<CreatureArt>("Assets/Resources/RoiArt.asset");
-        GameObject prefab = RoiSetup.Build();
-        if (art != null && prefab != null)
-        {
-            art.model = prefab;
-            art.scale = 2.66f / CharacterSetup.MeasureHeight(prefab);
-            EditorUtility.SetDirty(art);
-        }
-        AssetDatabase.SaveAssets();
-    }
-
-    // Le Cavalier (V0.4.7) : marche, course et frappe à la masse ; de la taille de La Reine (agrandi de 25 % en jeu).
-    [MenuItem("FunGame/Installer Le Cavalier")]
-    public static void SetupCavalier()
-    {
-        GameSetup.ImportArt();
-        SetupCreature("Cavalier", 3.33f, new[] { ("Walk", true), ("Run", true), ("Attack", false) });
-        IconRenderer.Generate();
-        AssetDatabase.SaveAssets();
-    }
+    // La Reine, La Tour, Le Fou, Le Cavalier et Le Roi : voir MonstresV1Setup (leurs anciens modèles ont été supprimés ; leurs
+    // Animator et leurs clips .anim restent dans Assets/Models/<Nom>/).
 
     // La Tête de Cloche (V0.6) : marche, course et coup de marteau (mise à mort) ; de la taille de La Reine. Son marteau
     // (Resources/Art/MarteauTete) est importé avec les autres modèles.

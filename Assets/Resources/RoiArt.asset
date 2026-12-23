@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fbb9a35f7748b6147b5305736cc1d4bf, type: 3}
   m_Name: RoiArt
   m_EditorClassIdentifier: 
-  model: {fileID: 261300738578395232, guid: 522c85066af51a848b72192b92f965fc, type: 3}
+  model: {fileID: 3088698274589151612, guid: 85a7991778de04a4283a32edbc5b5294, type: 3}
   controller: {fileID: 9100000, guid: c4ceeb715a01be54ab589cbf498902d2, type: 2}
-  scale: 0.9999546
+  scale: 1.0000165
   lift: 0
   weapon: {fileID: 0}
   eyeMap: {fileID: 0}
@@ -23,3 +23,15 @@ MonoBehaviour:
   walkStride: 0
   walkLift: 0
   walkSteps: []
+  groundStates:
+  - Idle
+  - Walk
+  - Run
+  - TurnR
+  - TurnL
+  groundLifts:
+  - 0.0020269854
+  - 0.014310234
+  - 0.050727893
+  - 0.03592081
+  - 0.03592081

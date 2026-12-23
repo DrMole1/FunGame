@@ -387,10 +387,14 @@ public partial class GameSession
     void UpdateRoiEffects()
     {
         FlickerLight.Frenzy.Clear();
+        // Exécuté par un Roi, un Cavalier ou une Tête de Cloche : les néons alentour s'affolent chez la victime, jusqu'à sa mort.
+        FlickerLight.Surge = KillCam.Flashing;
+        if (FlickerLight.Surge) FlickerLight.Frenzy.Add(player.transform.position);
         foreach (var e in entities.Values)
         {
             if (!(e is Roi roi)) continue;
-            FlickerLight.Frenzy.Add(roi.transform.position);
+            // (Une fois mort, tout s'apaise autour du corps, même si le Roi est encore là.)
+            if (OrbitCamera.DeathView < 0f) FlickerLight.Frenzy.Add(roi.transform.position);
             bool hunting = roi.Current >= Roi.State.Aim && roi.Current <= Roi.State.Recover && roi.TargetId == net.MyId && !status.Dead;
             if (hunting && roiHunting.Add(roi.Id)) hud.FlashWhite();
             else if (!hunting) roiHunting.Remove(roi.Id);

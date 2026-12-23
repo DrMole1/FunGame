@@ -14,6 +14,9 @@ using UnityEngine;
 // joueur et le frappe de sa masse, puis repart en recherche. Un compteur de distance (remis à 0 au début de la chasse)
 // compte les mètres parcourus : à 50 m, ou si le joueur rentre dans le Hub, il abandonne et ne peut plus traquer ce
 // joueur pendant 2 secondes.
+// Monstres V1 : modèle en plusieurs parties (MonsterRig). Chaque articulation est un ressort : à chaque pas, le bassin s'enfonce,
+// les genoux encaissent et la secousse remonte, avec un léger retard, jusqu'à la tête. Figé par le regard du joueur, tout
+// s'arrête net : seuls les yeux continuent de le suivre, et la mâchoire se décroche et rebondit, grande ouverte.
 public class Cavalier : Entity
 {
     public enum State : byte { Walk = 0, Stomp = 1, Chase = 2, Strike = 3 }
@@ -28,6 +31,9 @@ public class Cavalier : Entity
     protected override float ModelScale => GameRules.BigEntityScale;
     public override bool Nightmare => true;
     public override Vector3 EyesLocal => new Vector3(0f, EyeHeight, 0.45f);
+    protected override Vector3 FaceOffset => new Vector3(-0.045f, 0.22f, 0.6f);
+    protected override float FaceHeight => 0.95f;
+    public override bool FilmsExecution => true;
     public State Current { get => (State)state; private set => state = (byte)value; }
     // Le joueur traqué le regarde (signalé par son client).
     public bool Watched;
@@ -206,6 +212,7 @@ public class Cavalier : Entity
     Transform legL, legR, armR, armL, head;
     Renderer[] eyes;
     Light eyeLight;
+    bool eyesLit;
     readonly GameAudio.FadedLoop steps = new GameAudio.FadedLoop("cavalier_gallop", 0.8f, GameRules.CavalierGallopRange, 0.3f);
     float walkPhase, strikeShownAt = -10f, stompShownAt = -10f;
     bool stompPlayed, stompSoundPlayed, strikePlayed;
@@ -215,6 +222,13 @@ public class Cavalier : Entity
     {
         if (!LoadCreature("CavalierArt")) BuildFallback();
         else if (animator.isHuman) AttachToBones();
+        if (rig != null && rig.HasEyes)
+        {
+            // Monstres V1 : de vrais yeux, dont l'iris s'embrase en chasse.
+            eyeLight = EyeLight(headBone, Vector3.zero);
+            eyeLight.transform.position = rig.EyeCenter + transform.forward * 0.25f;
+            return;
+        }
         // Yeux rouges qui luisent en chasse (avec une petite lumière rouge).
         Material red = GameArt.Emissive("CavalierEyes", new Color(0.6f, 0.02f, 0.02f), new Color(2.4f, 0.1f, 0.05f));
         Transform eyeParent = head != null ? head : transform;
@@ -228,21 +242,163 @@ public class Cavalier : Entity
             eyes[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             eyes[i].enabled = false;
         }
-        eyeLight = new GameObject("LueurYeux").AddComponent<Light>();
-        eyeLight.transform.SetParent(eyeParent, false);
-        eyeLight.transform.localPosition = eyeBase + new Vector3(0f, 0.08f, 0.35f);
-        eyeLight.type = LightType.Point;
-        eyeLight.color = new Color(1f, 0.1f, 0.05f);
-        eyeLight.range = 3f;
-        eyeLight.intensity = 1.6f;
-        eyeLight.shadows = LightShadows.None;
-        eyeLight.enabled = false;
+        eyeLight = EyeLight(eyeParent, eyeBase + new Vector3(0f, 0.08f, 0.35f));
+    }
+
+    static Light EyeLight(Transform parent, Vector3 at)
+    {
+        var l = new GameObject("LueurYeux").AddComponent<Light>();
+        l.transform.SetParent(parent, false);
+        l.transform.localPosition = at;
+        l.type = LightType.Point;
+        l.color = new Color(1f, 0.1f, 0.05f);
+        l.range = 3f;
+        l.intensity = 1.6f;
+        l.shadows = LightShadows.None;
+        l.enabled = false;
+        return l;
+    }
+
+    // ================= Monstres V1 : ressorts, mâchoire et yeux =================
+
+    MonsterRig rig;
+    MonsterRig.PoseKeeper pose;
+    Transform headBone, hips;
+    // Du bassin à la tête : chaque ressort suit le précédent, d'où le retard qui remonte le corps. Part de la secousse par os.
+    Transform[] joints, arms;
+    static readonly float[] JointGain = { 0.8f, 0.7f, -0.9f, 1.5f };
+    static readonly float[] JointStiffness = { 210f, 170f, 130f, 95f };
+    readonly MonsterRig.Spring[] springs = new MonsterRig.Spring[4];
+    MonsterRig.Spring bounce, armSpring, jaw;
+    (Transform upper, Transform lower, Transform foot)[] legs;
+    readonly float[] footY = new float[2], footV = new float[2];
+    float lastStep = -1f, frozenAt = -10f;
+    bool wasFrozen;
+
+    void BuildRig()
+    {
+        rig = new MonsterRig(animator.transform);
+        if (!rig.HasJaw) { rig = null; return; }
+        Transform B(HumanBodyBones b) => animator.GetBoneTransform(b);
+        headBone = B(HumanBodyBones.Head);
+        hips = B(HumanBodyBones.Hips);
+        joints = new[] { B(HumanBodyBones.Spine), B(HumanBodyBones.Chest), B(HumanBodyBones.Neck), headBone };
+        arms = new[] { B(HumanBodyBones.LeftUpperArm), B(HumanBodyBones.RightUpperArm), B(HumanBodyBones.LeftLowerArm), B(HumanBodyBones.RightLowerArm) };
+        legs = new[]
+        {
+            (B(HumanBodyBones.LeftUpperLeg), B(HumanBodyBones.LeftLowerLeg), B(HumanBodyBones.LeftFoot)),
+            (B(HumanBodyBones.RightUpperLeg), B(HumanBodyBones.RightLowerLeg), B(HumanBodyBones.RightFoot)),
+        };
+        var all = new List<Transform>(joints);
+        all.AddRange(arms);
+        all.Add(hips);
+        foreach (var l in legs) { all.Add(l.upper); all.Add(l.lower); all.Add(l.foot); }
+        pose = new MonsterRig.PoseKeeper(all.ToArray());
+        rig.Glow("oeil", EyeRest);
+    }
+
+    void LateUpdate()
+    {
+        if (rig == null) return;
+        float dt = Time.deltaTime;
+        if (Frozen && !wasFrozen) frozenAt = Time.time;
+        wasFrozen = Frozen;
+        animator.transform.localPosition = Vector3.up * GroundLift(Frozen ? 0f : dt);
+        pose.Restore();
+        // Figé : les ressorts s'arrêtent aussi, là où ils en étaient.
+        if (!Frozen) StepSprings(dt);
+        ApplySprings();
+        pose.Save();
+        AnimateFace(dt);
+    }
+
+    void StepSprings(float dt)
+    {
+        // Pose d'un sabot : le pied cesse de descendre, près du sol.
+        for (int i = 0; i < 2 && dt > 0f; i++)
+        {
+            float y = (legs[i].foot.position.y - transform.position.y) / GameRules.BigEntityScale;
+            float v = (y - footY[i]) / dt;
+            if (footV[i] < -0.25f && v > footV[i] * 0.4f && y < 0.35f && visualSpeed > 0.3f && Time.time - lastStep > 0.14f)
+            {
+                lastStep = Time.time;
+                bounce.speed += visualSpeed > 5.5f ? 1.7f : 1.25f;
+            }
+            footY[i] = y;
+            footV[i] = v;
+        }
+        bounce.Step(0f, 170f, 8f, dt);
+        float follow = bounce.value * 110f;
+        for (int i = 0; i < springs.Length; i++)
+        {
+            springs[i].Step(follow, JointStiffness[i], 9f, dt);
+            follow = springs[i].value;
+        }
+        armSpring.Step(bounce.value * 130f, 80f, 6f, dt);
+    }
+
+    void ApplySprings()
+    {
+        // Bassin qui s'enfonce : les pieds restent posés, les genoux plient.
+        float drop = Mathf.Clamp(bounce.value, -0.04f, 0.2f) * GameRules.BigEntityScale;
+        if (Mathf.Abs(drop) > 0.001f)
+        {
+            Vector3 f0 = legs[0].foot.position, f1 = legs[1].foot.position;
+            Quaternion r0 = legs[0].foot.rotation, r1 = legs[1].foot.rotation;
+            hips.position += Vector3.down * drop;
+            MonsterRig.SolveLeg(legs[0].upper, legs[0].lower, legs[0].foot, f0, transform);
+            MonsterRig.SolveLeg(legs[1].upper, legs[1].lower, legs[1].foot, f1, transform);
+            legs[0].foot.rotation = r0;
+            legs[1].foot.rotation = r1;
+        }
+        Vector3 right = transform.right;
+        for (int i = 0; i < joints.Length; i++)
+            if (joints[i] != null) joints[i].rotation = Quaternion.AngleAxis(Mathf.Clamp(springs[i].value * JointGain[i], -28f, 28f), right) * joints[i].rotation;
+        // Bras : ils s'écartent et retombent (pas pendant un coup de masse : le geste reste juste).
+        if (Current == State.Strike || Current == State.Stomp) return;
+        float swing = Mathf.Clamp(armSpring.value, -25f, 25f);
+        for (int i = 0; i < arms.Length; i++)
+            if (arms[i] != null) arms[i].rotation = Quaternion.AngleAxis(i % 2 == 0 ? -swing * 0.6f : swing * 0.6f, transform.forward) * arms[i].rotation;
+    }
+
+    static readonly Color EyeRest = new Color(0.08f, 0.08f, 0.08f);   // devinés dans le noir, comme le reste du corps
+    const float JawDelay = 0.12f;
+
+    void AnimateFace(float dt)
+    {
+        if (Frozen && Time.time - frozenAt > JawDelay)
+            jaw.Step(1f, 240f, 8f, dt);          // décrochée d'un coup, elle rebondit
+        else if (!Frozen)
+        {
+            float goal = Current == State.Strike ? 0.75f : Current == State.Stomp ? 0.5f : Current == State.Chase ? 0.3f : 0.08f;
+            jaw.Step(goal + bounce.value * 2.2f, 200f, 14f, dt);
+        }
+        float open = Mathf.Clamp(jaw.value, 0f, 1.5f);
+        float loose = Mathf.InverseLerp(0.6f, 1f, open);   // au-delà : déboîtée (elle descend et part de travers)
+        rig.Jaw(open * 40f, loose * 0.07f, loose * 8f);
+
+        PlayerPresence target = FindPresence(TargetId);
+        if (target != null) rig.LookAt(target.Position + Vector3.up * 0.5f, 55f, 700f, dt);
+        else rig.LookLocal(Mathf.Sin(Time.time * 0.9f + Id) * 22f, Mathf.Sin(Time.time * 0.53f + Id) * 8f, 120f, dt);
     }
 
     // Modèle Meshy riggé : masse d'armes (Resources/Art/MasseCavalier, debout, manche en bas) dans la main droite, le long
     // de l'avant-bras ; les yeux suivent la tête. Tailles en mètres réels malgré l'échelle des os.
     void AttachToBones()
     {
+        BuildRig();
+        Transform hold = rig?.Find("PriseMasse");
+        if (hold != null)
+        {
+            // Monstres V1 : le manche passe entre le pouce et l'index, contre la paume, la tête de la masse vers l'avant, un peu écartée du corps (elle ne traverse pas les jambes).
+            var fist = new GameObject("Masse").transform;
+            fist.SetParent(hold, false);
+            fist.localScale = Vector3.one / Mathf.Max(0.0001f, hold.lossyScale.x);
+            fist.rotation = Quaternion.FromToRotation(Vector3.up, (transform.forward + transform.right * 0.58f + transform.up * 0.4f).normalized);
+            var club = GameArt.SpawnModel("MasseCavalier", fist, 1.5f);
+            if (club != null) club.transform.localPosition = Vector3.down * 0.3f;
+            return;
+        }
         Transform hand = animator.GetBoneTransform(HumanBodyBones.RightHand);
         Transform fore = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
         if (hand != null && fore != null)
@@ -356,6 +512,11 @@ public class Cavalier : Entity
         bool hunting = Current == State.Chase || Current == State.Strike;
         if (eyes != null) foreach (var e in eyes) if (e != null) e.enabled = hunting;
         if (eyeLight != null) eyeLight.enabled = hunting;
+        if (rig != null && hunting != eyesLit)
+        {
+            eyesLit = hunting;
+            rig.Glow("oeil", hunting ? new Color(1.1f, 0.2f, 0.08f) : EyeRest);
+        }
 
         // Galop (Cavalier_Deplacement, en boucle) dès qu'il se déplace, à moins de 30 m : tempo plus rapide à la course.
         steps.Update(transform, Vector3.zero, visualSpeed > 0.3f && !Frozen, visualSpeed > 5.5f ? 1.4f : 1f, dt);

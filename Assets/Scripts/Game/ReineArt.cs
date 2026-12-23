@@ -8,4 +8,8 @@ public class ReineArt : ScriptableObject
     public GameObject model;
     public RuntimeAnimatorController controller;
     public float scale = 1f;
+    // Monstres V1 : hauteur à ajouter au modèle pour chaque état de l'Animator, pour que ses pieds touchent le sol (les animations
+    // viennent d'un autre squelette). Mesurée par "FunGame/Monstres V1/Installer".
+    public string[] groundStates = new string[0];
+    public float[] groundLifts = new float[0];
 }

@@ -14,6 +14,10 @@ using UnityEngine;
 // amples à la marche et en chasse ; elles s'ouvrent puis se referment sur le coup.
 // À moins de 1,3 m d'un joueur, elle l'immobilise le temps de son geste et le frappe, puis repart en recherche
 // (ce joueur est ignoré pendant IgnoreAfterChase secondes).
+// Monstres V1 : modèle en plusieurs parties (MonsterRig). La tête a des à-coups frénétiques à gauche et à droite (20° au plus)
+// et, rarement, fait un tour complet dans un craquement ; les yeux restent fixés sur le joueur poursuivi (avec, parfois, un
+// roulement ou un coup d'œil au hasard) et s'agitent en tous sens quand elle tue ; la mâchoire s'ouvre d'un coup quand elle crie ; les
+// griffes ondulent sans arrêt et se figent juste avant le cri.
 public class Reine : Entity
 {
     public enum State : byte { Wander = 0, Chase = 1, Attack = 2 }
@@ -37,6 +41,15 @@ public class Reine : Entity
     protected override float ModelScale => GameRules.BigEntityScale;
     public override bool Nightmare => true;
     public override Vector3 EyesLocal => new Vector3(0f, EyeHeight, 0.22f);
+    protected override Vector3 FaceOffset => new Vector3(0f, 0.17f, 0.13f);
+    protected override float FaceHeight => 0.75f;
+    public override float FaceZoom => 0.7f;
+    // Jamais de tour complet de la tête pendant que sa victime la voit de tout près.
+    protected override void OnFilmed(bool on)
+    {
+        spinShownAt = -10f;
+        if (on) nextSpin = Mathf.Max(nextSpin, Time.time + SpinMin);
+    }
     public State Current { get => (State)state; private set => state = (byte)value; }
     public bool Watched;
 
@@ -61,6 +74,7 @@ public class Reine : Entity
             animator = model.GetComponent<Animator>();
             if (animator == null) animator = model.AddComponent<Animator>();
             animator.runtimeAnimatorController = art.controller;
+            UseGround(art.groundStates, art.groundLifts);
             foreach (var clip in art.controller.animationClips)
                 if (clip.name == "Attack") attackClipLength = clip.length;
             animator.applyRootMotion = false;
@@ -73,8 +87,12 @@ public class Reine : Entity
             }
             // Pose de repos (modèle encore au bind) : le cou y est ramené à chaque image, les griffes s'y plient.
             if (neckBone != null) neckRest = neckBone.localRotation;
-            tiltOffset = Random.Range(0f, 2f * (HeadHold + HeadSwing));
-            CollectClaws(model.transform);
+            rig = new MonsterRig(model.transform);
+            pose = new MonsterRig.PoseKeeper(headBone, chestBone);
+            claws = rig.Fingers();
+            if (headBone != null && neckBone != null) spinAxis = headBone.parent.InverseTransformDirection(model.transform.up);
+            nextSpin = Time.time + Random.Range(SpinMin, SpinMax);
+            nextGlance = Time.time + Random.Range(2f, 6f);
         }
         else
         {
@@ -201,7 +219,9 @@ public class Reine : Entity
         // Elle crie en repérant un joueur (Dame_Cri), pitché au hasard. GDD 12 (V0.5.2) : Dame_Cri et Dame_Attaque
         // ne sont entendus que par le joueur visé.
         if ((State)next == State.Chase && (State)previous == State.Wander && TargetIsLocal)
-            GameAudio.Play3DSmooth("dame_scream", transform.position + Vector3.up * 1.7f, 1f, GameRules.ReineScreamRange, RandomPitch());
+            soundPending = "dame_scream";
+        if ((State)next == State.Chase && (State)previous == State.Wander) Scream("dame_scream", ScreamDuration);
+        if ((State)next == State.Attack) prey = FindPresence(TargetId);
         if ((State)next == State.Attack && TargetIsLocal) GameAudio.Play3D("dame_attack", transform.position + Vector3.up * 1.4f, 1f, 25f, 0f);
         if ((State)next == State.Attack) attackShownAt = Time.time;
     }
@@ -214,24 +234,27 @@ public class Reine : Entity
 
     protected override void OnPulse()
     {
-        wailShownAt = Time.time;
-        GameAudio.Play3DSmooth("dame_wail", transform.position + Vector3.up * 1.7f, 1f, GameRules.ReineScreamRange, RandomPitch());
+        wailShownAt = Time.time + ClawFreeze;
+        soundPending = "dame_wail";
+        Scream("dame_wail", GameRules.ReineWailDuration);
     }
 
     void LateUpdate()
     {
         // Après l'Animator. Hors champ, il ne réécrit plus les os (CullUpdateTransforms) : on repart alors de la pose
         // qu'il avait donnée, pour ne pas cumuler les rotations d'une image à l'autre.
-        headPose.Restore(headBone);
-        chestPose.Restore(chestBone);
+        if (pose == null) return;
+        pose.Restore();
+        float dt = Time.deltaTime;
+        animator.transform.localPosition = Vector3.up * GroundLift(dt);
         // Le cou en métal reste droit et stable, quelle que soit l'animation.
         if (neckBone != null) neckBone.localRotation = neckRest;
-        if (headBone != null) headBone.rotation = Quaternion.AngleAxis(HeadRoll(Time.time + tiltOffset), transform.forward) * headBone.rotation;
-        AnimateClaws(Time.deltaTime);
+        AnimateHead(dt);
+        AnimateClaws(dt);
 
         // Cri de souffrance : le buste se cambre, la tête bascule en arrière et tremble.
         float t = Time.time - wailShownAt;
-        if (t < GameRules.ReineWailDuration && Current == State.Wander)
+        if (t >= 0f && t < GameRules.ReineWailDuration && Current == State.Wander)
         {
             float w = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / GameRules.ReineWailDuration));
             float shake = Mathf.Sin(t * 47f) * 4f + Mathf.Sin(t * 31f) * 3f;
@@ -239,118 +262,190 @@ public class Reine : Entity
             if (chestBone != null) chestBone.rotation = Quaternion.AngleAxis(-14f * w, side) * chestBone.rotation;
             if (headBone != null) headBone.rotation = Quaternion.AngleAxis((-36f + shake * 1.4f) * w, side) * Quaternion.AngleAxis(shake * w, transform.up) * headBone.rotation;
         }
-        headPose.Written(headBone);
-        chestPose.Written(chestBone);
+        pose.Save();
+        AnimateJaw(dt);
+        AnimateEyes(dt);
     }
 
-    // Pose d'un os donnée par l'Animator, et celle qu'on y a écrite par-dessus.
-    struct BonePose
-    {
-        Quaternion animated, written;
-        bool has;
-
-        public void Restore(Transform bone)
-        {
-            if (bone == null) return;
-            if (has && bone.localRotation == written) bone.localRotation = animated;
-            animated = bone.localRotation;
-        }
-
-        public void Written(Transform bone)
-        {
-            if (bone == null) return;
-            written = bone.localRotation;
-            has = true;
-        }
-    }
-    BonePose headPose, chestPose;
-
-    // ---------- Tête : 20° à gauche, 2 s, 20° à droite, 2 s ----------
-    const float HeadTilt = 20f, HeadHold = 2f, HeadSwing = 0.5f;
+    MonsterRig rig;
+    MonsterRig.PoseKeeper pose;
     Quaternion neckRest;
-    // Chaque Reine a son propre rythme.
-    float tiltOffset;
 
-    // Roulis de la tête (positif : vers sa gauche).
-    static float HeadRoll(float time)
+    // ---------- Tête : à-coups frénétiques, et rarement un tour complet ----------
+    const float HeadMax = 20f, HeadSpeed = 520f, SpinMin = 18f, SpinMax = 45f, SpinDuration = 0.45f;
+    float headRoll, headYaw, rollGoal, yawGoal, nextJerk, nextSpin, spinShownAt = -10f, spinSign = 1f;
+    int jerksLeft;
+    Vector3 spinAxis = Vector3.up;
+
+    void AnimateHead(float dt)
     {
-        float u = Mathf.Repeat(time, 2f * (HeadHold + HeadSwing));
-        if (u < HeadSwing) return Mathf.Lerp(-HeadTilt, HeadTilt, Mathf.SmoothStep(0f, 1f, u / HeadSwing));
-        u -= HeadSwing;
-        if (u < HeadHold) return HeadTilt;
-        u -= HeadHold;
-        if (u < HeadSwing) return Mathf.Lerp(HeadTilt, -HeadTilt, Mathf.SmoothStep(0f, 1f, u / HeadSwing));
-        return -HeadTilt;
+        if (headBone == null) return;
+        if (Time.time >= nextJerk)
+        {
+            // Rafales de secousses d'un côté à l'autre, entrecoupées de courtes pauses (plus rares en chasse).
+            if (jerksLeft-- <= 0)
+            {
+                jerksLeft = Random.Range(3, 9);
+                nextJerk = Time.time + (Current == State.Chase ? Random.Range(0.1f, 0.35f) : Random.Range(0.4f, 1.3f));
+            }
+            else
+            {
+                float side = rollGoal > 0f ? -1f : 1f;
+                rollGoal = side * Random.Range(0.45f, 1f) * HeadMax;
+                yawGoal = side * Random.Range(-0.3f, 0.7f) * HeadMax;
+                nextJerk = Time.time + Random.Range(0.05f, 0.16f);
+            }
+        }
+        headRoll = Mathf.MoveTowards(headRoll, rollGoal, HeadSpeed * dt);
+        headYaw = Mathf.MoveTowards(headYaw, yawGoal, HeadSpeed * dt);
+
+        // Tour complet, très vite, dans un craquement de vertèbres (jamais pendant un cri ni un coup).
+        if (Time.time >= nextSpin)
+        {
+            nextSpin = Time.time + Random.Range(SpinMin, SpinMax);
+            if (Current != State.Attack && Time.time > screamAt + screamLength)
+            {
+                spinShownAt = Time.time;
+                spinSign = Random.value < 0.5f ? -1f : 1f;
+                GameAudio.Play3D("reine_crack", headBone.position, 0.9f, 18f, 0.08f);
+            }
+        }
+        float s = Mathf.Clamp01((Time.time - spinShownAt) / SpinDuration);
+        float spin = spinSign * 360f * Mathf.SmoothStep(0f, 1f, s);
+        Vector3 up = headBone.parent.TransformDirection(spinAxis);
+        headBone.rotation = Quaternion.AngleAxis(spin + headYaw, up) * Quaternion.AngleAxis(headRoll, transform.forward) * headBone.rotation;
+    }
+
+    // ---------- Mâchoire et cris ----------
+    // Les griffes se figent ClawFreeze secondes, puis le cri part et la mâchoire s'ouvre d'un coup.
+    const float ClawFreeze = 0.22f, ScreamDuration = 1.8f, JawOpen = 30f;
+    float screamAt = -10f, screamLength, jaw;
+    string screamSound = "", soundPending;
+
+    void Scream(string sound, float length)
+    {
+        screamAt = Time.time + ClawFreeze;
+        screamLength = length;
+        screamSound = sound;
+    }
+
+    void PlayPendingScream()
+    {
+        if (soundPending == null || Time.time < screamAt) return;
+        GameAudio.Play3DSmooth(soundPending, transform.position + Vector3.up * 1.7f, 1f, GameRules.ReineScreamRange, RandomPitch());
+        soundPending = null;
+    }
+
+    void AnimateJaw(float dt)
+    {
+        float t = Time.time - screamAt, goal = 0f;
+        if (t >= 0f && t < screamLength)
+            goal = (0.75f + 0.25f * MonsterRig.Voice(screamSound, t, 1f)) * (1f - 0.12f * Mathf.PerlinNoise(t * 24f, 0f));
+        else if (Current == State.Attack) goal = 0.55f;
+        // Filmée de près par sa victime : la mâchoire reste plus grande ouverte.
+        if (Filmed) goal = Mathf.Max(goal, 0.85f);
+        jaw = Mathf.MoveTowards(jaw, goal, dt * (goal > jaw ? 14f : 3.5f));
+        rig.Jaw(jaw * JawOpen, jaw * 0.012f);
+    }
+
+    // ---------- Yeux ----------
+    const float EyeMax = 38f, DartMax = 42f, DartSpeed = 1800f;
+    readonly float[] nextDart = new float[2], dartAngle = new float[2];
+    readonly Vector2[] dart = new Vector2[2];
+    float nextGlance, glanceUntil, frenzyUntil;
+    bool glanceSpin;
+    Vector2 glance;
+    PlayerPresence prey;
+
+    void AnimateEyes(float dt)
+    {
+        // Elle tue (et tant que sa victime la voit de tout près) : ses yeux s'agitent frénétiquement, chacun de son côté.
+        if (prey != null && Time.time - attackShownAt < 2f && !prey.Alive)
+        {
+            frenzyUntil = Time.time + 2.6f;
+            prey = null;
+        }
+        if (Filmed || Time.time < frenzyUntil)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                if (Time.time >= nextDart[i])
+                {
+                    nextDart[i] = Time.time + Random.Range(0.04f, 0.11f);
+                    // Loin du regard précédent (au moins un quart de tour), presque toujours au bord de l'orbite.
+                    dartAngle[i] += Random.Range(90f, 270f);
+                    float a = dartAngle[i] * Mathf.Deg2Rad;
+                    dart[i] = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Random.Range(0.55f, 1f) * DartMax;
+                }
+                rig.LookLocal(i, dart[i].x, dart[i].y, DartSpeed, dt);
+            }
+            return;
+        }
+        if (Time.time >= nextGlance)
+        {
+            // De temps en temps : roulement complet des yeux, ou coup d'œil dans une direction au hasard.
+            glanceSpin = Random.value < 0.4f;
+            glanceUntil = Time.time + (glanceSpin ? 0.55f : Random.Range(0.15f, 0.4f));
+            glance = Random.insideUnitCircle.normalized * Random.Range(18f, 32f);
+            nextGlance = glanceUntil + (Current == State.Chase ? Random.Range(2.5f, 6f) : Random.Range(0.6f, 2.2f));
+        }
+        if (Time.time < glanceUntil)
+        {
+            if (glanceSpin)
+            {
+                float a = (glanceUntil - Time.time) / 0.55f * 4f * Mathf.PI;
+                rig.LookLocal(Mathf.Cos(a) * 28f, Mathf.Sin(a) * 28f, 2000f, dt);
+            }
+            else rig.LookLocal(glance.x, glance.y, 900f, dt);
+            return;
+        }
+        PlayerPresence target = FindPresence(TargetId);
+        if (target != null) rig.LookAt(target.Position + Vector3.up * 0.5f, EyeMax, 900f, dt);
+        else rig.LookLocal(0f, 0f, 400f, dt);
     }
 
     // ---------- Griffes articulées ----------
-    // Deux os par griffe (base "_a", pointe "_b") ; une rotation positive autour de leur X referme la griffe.
-    Transform[] clawBase = new Transform[0], clawTip = new Transform[0];
-    Quaternion[] clawBaseRest, clawTipRest;
+    // Trois phalanges par doigt (deux pour le pouce), toujours en mouvement : une vague de haut en bas, d'un doigt à l'autre.
+    List<MonsterRig.Finger> claws = new List<MonsterRig.Finger>();
     float clawPhase, clawFreq = 0.5f, clawAmp = 10f, clawBias = 5f, attackShownAt = -10f;
-
-    void CollectClaws(Transform model)
-    {
-        var bases = new List<Transform>();
-        var tips = new List<Transform>();
-        foreach (var t in model.GetComponentsInChildren<Transform>())
-        {
-            if (!t.name.StartsWith("Doigt_") || !t.name.EndsWith("_a")) continue;
-            Transform tip = t.Find(t.name.Substring(0, t.name.Length - 1) + "b");
-            if (tip == null) continue;
-            bases.Add(t);
-            tips.Add(tip);
-        }
-        clawBase = bases.ToArray();
-        clawTip = tips.ToArray();
-        clawBaseRest = new Quaternion[clawBase.Length];
-        clawTipRest = new Quaternion[clawTip.Length];
-        for (int i = 0; i < clawBase.Length; i++)
-        {
-            clawBaseRest[i] = clawBase[i].localRotation;
-            clawTipRest[i] = clawTip[i].localRotation;
-        }
-    }
 
     void AnimateClaws(float dt)
     {
-        if (clawBase.Length == 0) return;
+        if (claws.Count == 0) return;
         if (Current == State.Attack)
         {
             // Griffes grandes ouvertes, puis refermées d'un coup au moment où le coup porte.
             float p = Mathf.Clamp01((Time.time - attackShownAt) / AttackDuration);
             float angle = p < AttackHitFraction ? Mathf.Lerp(clawBias, -28f, p / AttackHitFraction)
                 : Mathf.Lerp(-28f, 48f, Mathf.Clamp01((p - AttackHitFraction) / 0.25f));
-            for (int i = 0; i < clawBase.Length; i++) BendClaw(i, angle, angle * 0.8f);
+            foreach (var f in claws) { f.Bend(0, angle); f.Bend(1, angle * 0.8f); f.Bend(2, angle * 0.6f); }
             return;
         }
-        // Flexions régulières : lentes à l'arrêt, au rythme des pas en marche, nerveuses en chasse.
+        // Figées juste avant le cri ; crispées pendant qu'il dure.
+        if (Time.time < screamAt) return;
+        bool screaming = Time.time < screamAt + screamLength;
         bool moving = visualSpeed > 0.3f;
-        float freq = Current == State.Chase ? 1.8f : moving ? 1.1f * Mathf.Clamp(visualSpeed / 1.3f, 0.6f, 2f) : 0.5f;
-        float amp = Current == State.Chase ? 28f : moving ? 22f : 10f;
+        float freq = screaming ? 3.2f : Current == State.Chase ? 1.8f : moving ? 1.1f * Mathf.Clamp(visualSpeed / 1.3f, 0.6f, 2f) : 0.6f;
+        float amp = Current == State.Chase ? 26f : moving ? 21f : 14f;
         float k = 1f - Mathf.Exp(-dt * 4f);
         clawFreq = Mathf.Lerp(clawFreq, freq, k);
         clawAmp = Mathf.Lerp(clawAmp, amp, k);
-        clawBias = Mathf.Lerp(clawBias, moving ? 8f : 5f, k);
+        clawBias = Mathf.Lerp(clawBias, screaming ? -10f : 4f, k);
         clawPhase = Mathf.Repeat(clawPhase + dt * clawFreq * 2f * Mathf.PI, 2f * Mathf.PI);
-        for (int i = 0; i < clawBase.Length; i++)
+        foreach (var f in claws)
         {
-            // Une vague d'une griffe à l'autre ; la pointe suit la base avec un léger retard.
-            float a = clawPhase - (i % 3) * 0.7f;
-            BendClaw(i, clawBias + clawAmp * Mathf.Sin(a), clawBias * 0.8f + clawAmp * 0.8f * Mathf.Sin(a - 0.6f));
+            float a = clawPhase - f.index * 0.75f - (f.left ? 0f : 0.9f);
+            f.Bend(0, clawBias + clawAmp * Mathf.Sin(a));
+            f.Bend(1, clawBias + clawAmp * 0.8f * Mathf.Sin(a - 0.6f));
+            f.Bend(2, clawBias + clawAmp * 0.65f * Mathf.Sin(a - 1.2f));
         }
-    }
-
-    void BendClaw(int i, float baseAngle, float tipAngle)
-    {
-        clawBase[i].localRotation = clawBaseRest[i] * Quaternion.AngleAxis(baseAngle, Vector3.right);
-        clawTip[i].localRotation = clawTipRest[i] * Quaternion.AngleAxis(tipAngle, Vector3.right);
     }
 
     readonly GameAudio.FadedLoop steps = new GameAudio.FadedLoop("dame_step", 0.7f, GameRules.ReineStepRange, 0.35f);
 
     protected override void Animate(float dt)
     {
+        PlayPendingScream();
         // Pas résonnant en écho (Dame_Deplacement, en boucle), à moins de 30 m : tempo plus rapide quand elle court.
         steps.Update(transform, Vector3.zero, visualSpeed > 0.3f && Current != State.Attack, Current == State.Chase ? 1.3f : 1f, dt);
         if (animator == null) return;

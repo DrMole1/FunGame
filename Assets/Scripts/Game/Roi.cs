@@ -14,6 +14,8 @@ using UnityEngine;
 // sa chaîne 1 s plus tard (nouvelle visée), sinon il reprend sa recherche. À moins de 0,8 m, il immobilise le joueur et le tue (il lève
 // son épée, Roi_Epee). Une musique d'ambiance l'entoure (Roi_Autour, à moins de 30 m).
 // V0.7.28 (19, Note 01) : nouveau modèle Meshy (squelette de métal couronné, drap noir en lambeaux ; Roi.prefab, RoiSetup).
+// Monstres V1 : tête en deux parties (MonsterRig) : la mâchoire suit le volume de son rire ; les deux verres des yeux grésillent
+// puis s'allument en blanc pendant la chasse et projettent un faisceau de phares vers le joueur (une seule lampe, sans ombre).
 // L'épée, générée à part, est tenue dans sa main droite (la poignée au creux de la main) ; la chaîne part de la gauche.
 // Il se tient droit, la tête droite ; quand il change de direction, sa tête pivote d'abord, puis son corps suit. Ses yeux
 // sont noirs et obscurs ; une lumière rouge s'allume dans un œil quand il prend un joueur en chasse. Les lambeaux du drap
@@ -36,6 +38,10 @@ public class Roi : Entity
     public override Vector3 EyesLocal => headBone != null
         ? transform.InverseTransformPoint(headBone.position + transform.forward * 0.12f + Vector3.up * 0.04f)
         : new Vector3(0f, EyeHeight, 0.15f);
+    protected override Vector3 FaceOffset => new Vector3(0f, 0.03f, 0.22f);
+    protected override float FaceHeight => 0.65f;
+    public override float FaceLight => 1.9f;
+    public override bool FilmsExecution => true;
     public State Current { get => (State)state; private set => state = (byte)value; }
 
     // La chaîne est visible (en vol ou accrochée au joueur).
@@ -316,7 +322,9 @@ public class Roi : Entity
             Transform palm = FindChild(modelRoot, "PaumeD");
             if (palm != null) BuildSword(palm);
             else if (swordHand != null && swordLower != null) BuildSword(swordHand, swordHand.position - swordLower.position);
-            BuildEye(FindChild(modelRoot, "OeilD"));
+            rig = new MonsterRig(modelRoot);
+            if (rig.HasJaw && rig.HasEyes) BuildHeadlights();
+            else BuildEye(FindChild(modelRoot, "OeilD"));
             for (int k = 0; k < 2; k++)
             {
                 fingersR[k] = FindChild(modelRoot, "DoigtsD_" + (k == 0 ? "a" : "b"));
@@ -374,6 +382,124 @@ public class Roi : Entity
             return;
         }
         PrimitiveSword(sword);
+    }
+
+    // ---------- Phares et mâchoire (Monstres V1) ----------
+    const float BeamLength = 7f, BeamRadius = 0.85f, LightFlicker = 0.75f;
+    MonsterRig rig;
+    Light headlight;
+    readonly Transform[] beams = new Transform[2];
+    readonly Renderer[] beamRenderers = new Renderer[2];
+    static Mesh beamMesh;
+    float lampOn, lampSince = -10f, laughAt = -10f, jaw;
+    bool lampWanted;
+
+    void BuildHeadlights()
+    {
+        headlight = new GameObject("Phares").AddComponent<Light>();
+        headlight.transform.SetParent(transform, false);
+        headlight.type = LightType.Spot;
+        headlight.color = new Color(0.88f, 0.94f, 1f);
+        headlight.range = 18f;
+        headlight.spotAngle = 42f;
+        headlight.innerSpotAngle = 16f;
+        headlight.shadows = LightShadows.None;
+        headlight.enabled = false;
+        var material = Resources.Load<Material>("Materials/PharesRoi");
+        for (int i = 0; i < 2 && material != null; i++)
+        {
+            var b = new GameObject("Faisceau" + i);
+            b.transform.SetParent(transform, false);
+            b.AddComponent<MeshFilter>().sharedMesh = BeamMesh();
+            var r = b.AddComponent<MeshRenderer>();
+            r.sharedMaterial = material;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            r.enabled = false;
+            beams[i] = b.transform;
+            beamRenderers[i] = r;
+        }
+        rig.Glow("vitre", Color.black);
+    }
+
+    // Cône ouvert le long de +Z ; UV.y de 0 (lentille) à 1 (bout).
+    static Mesh BeamMesh()
+    {
+        if (beamMesh != null) return beamMesh;
+        const int n = 20;
+        var v = new Vector3[(n + 1) * 2];
+        var normals = new Vector3[v.Length];
+        var uv = new Vector2[v.Length];
+        var t = new int[n * 6];
+        for (int i = 0; i <= n; i++)
+        {
+            float a = i * 2f * Mathf.PI / n;
+            Vector3 d = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+            v[i * 2] = d * 0.025f;
+            v[i * 2 + 1] = d * BeamRadius + Vector3.forward * BeamLength;
+            normals[i * 2] = normals[i * 2 + 1] = d;
+            uv[i * 2 + 1] = Vector2.up;
+            if (i == n) break;
+            int k = i * 6, q = i * 2;
+            t[k] = q; t[k + 1] = q + 2; t[k + 2] = q + 1;
+            t[k + 3] = q + 1; t[k + 4] = q + 2; t[k + 5] = q + 3;
+        }
+        beamMesh = new Mesh { name = "FaisceauRoi", vertices = v, normals = normals, uv = uv, triangles = t };
+        beamMesh.RecalculateBounds();
+        beamMesh.UploadMeshData(true); // illisible : Gibs ignore ainsi les faisceaux quand le Roi vole en éclats
+        return beamMesh;
+    }
+
+    void AnimateHeadlights(float dt)
+    {
+        if (headlight == null) return;
+        bool want = Current >= State.Aim;
+        if (want != lampWanted)
+        {
+            lampWanted = want;
+            lampSince = Time.time;
+        }
+        float t = Time.time - lampSince, level;
+        if (want)
+        {
+            // Les phares grésillent avant de s'allumer pour de bon.
+            level = t < LightFlicker ? (Mathf.PerlinNoise(t * 26f, Id * 3.7f) > 0.52f ? Mathf.Lerp(0.35f, 1f, t / LightFlicker) : 0.04f) : 1f;
+            if (t >= LightFlicker && Mathf.PerlinNoise(Time.time * 3f, Id * 1.3f) > 0.86f) level = 0.55f;
+        }
+        else level = Mathf.MoveTowards(lampOn, 0f, dt * 5f);
+        bool changed = !Mathf.Approximately(level, lampOn);
+        lampOn = level;
+        bool lit = lampOn > 0.01f;
+        if (headlight.enabled != lit) headlight.enabled = lit;
+        if (changed) rig.Glow("vitre", new Color(0.9f, 0.95f, 1f) * (lampOn * 8f));
+        for (int i = 0; i < 2; i++) if (beamRenderers[i] != null && beamRenderers[i].enabled != lampOn > 0.3f) beamRenderers[i].enabled = lampOn > 0.3f;
+        if (!lit) return;
+        // Dirigés vers le joueur (à 40° au plus du devant de la tête).
+        PlayerPresence target = FindPresence(TargetId);
+        Vector3 from = rig.EyeCenter, forward = rig.HeadForward;
+        Vector3 to = target != null ? target.Position - from : forward;
+        Vector3 aim = Vector3.RotateTowards(forward, to.normalized, 40f * Mathf.Deg2Rad, 0f);
+        headlight.transform.SetPositionAndRotation(from + forward * 0.06f, Quaternion.LookRotation(aim));
+        headlight.intensity = 5f * lampOn;
+        for (int i = 0; i < 2; i++)
+            if (beams[i] != null) beams[i].SetPositionAndRotation(rig.Eye(i).position + forward * 0.03f, Quaternion.LookRotation(aim));
+    }
+
+    // La mâchoire suit le volume du rire (relevé sur le son, chez tous) ; ouverte en grand pour la mise à mort.
+    const float LaughLength = 3.2f;
+
+    void AnimateJaw(float dt)
+    {
+        if (rig == null || !rig.HasJaw) return;
+        float t = Time.time - laughAt, goal = 0f;
+        if (t < LaughLength)
+        {
+            float voice = MonsterRig.Voice("roi_laugh", t, 0.5f + 0.5f * Mathf.Sin(t * 22f));
+            goal = Mathf.Clamp01(Mathf.Sqrt(voice) * 1.15f);
+        }
+        if (Current == State.Grab) goal = Mathf.Max(goal, 0.9f);
+        jaw = Mathf.MoveTowards(jaw, goal, dt * (goal > jaw ? 16f : 9f));
+        rig.Jaw(jaw * 29f, jaw * 0.012f);
     }
 
     // Œil droit : lumière rouge (globe lumineux et lampe), éteinte hors de la chasse.
@@ -452,6 +578,7 @@ public class Roi : Entity
         // Rire quand il commence à lever le bras. GDD 12 (V0.5.2) : Roi_Rire, Roi_Flash, Roi_Chaine et Roi_Epee ne sont
         // entendus que par le joueur visé.
         if ((State)next == State.Aim && (State)previous < State.Aim && TargetIsLocal) GameAudio.Play3D("roi_laugh", head, 1f, 35f, 0f);
+        if ((State)next == State.Aim && (State)previous < State.Aim || (State)next == State.Pull) laughAt = Time.time;
         if ((State)next == State.Aim)
         {
             aimShownAt = Time.time;
@@ -555,6 +682,7 @@ public class Roi : Entity
 
     void LateUpdate()
     {
+        if (Grounded && modelRoot != null) modelRoot.localPosition = Vector3.up * GroundLift(Time.deltaTime);
         TurnHeadFirst();
         StandStraight();
         // Après l'Animator : le bras pointe vers le joueur visé.
@@ -572,6 +700,8 @@ public class Roi : Entity
         AnimateSword();
         CurlFingers();
         HoldHead();
+        AnimateJaw(Time.deltaTime);
+        AnimateHeadlights(Time.deltaTime);
         cloth?.Step(Time.deltaTime);
         UpdateChain();
         RaiseChainPitch();

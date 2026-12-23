@@ -4,7 +4,7 @@ using UnityEngine;
 // enclenché) ; Rasput fixe alors le joueur le plus proche. Il achète l'objet sélectionné et sourit 3 s ;
 // cliqué les mains vides, il se met en colère, et recommencer pendant sa colère lui vaut un coup de tête mortel.
 // L'hôte décide de son état (GameSession) ; chaque client l'anime ici.
-public class Rasput : Interactable
+public class Rasput : Interactable, IKillFace
 {
     public enum Mood { Closed = 0, Open = 1, Angry = 2 }
 
@@ -197,9 +197,36 @@ public class Rasput : Interactable
     // Position des yeux peints dans le repère de la tête (réglée sur le modèle Meshy).
     const float EyeHeight = 0.437f, EyeDepth = 0.325f, EyeSpacing = 0.115f;
 
-    // Visage de Rasput : la caméra de sa victime vient s'y coller (Note 04 du chapitre 4).
-    public Transform Head => head;
-    public static readonly Vector3 EyesLocal = new Vector3(0f, EyeHeight, EyeDepth);
+    // Visage de Rasput : la caméra de sa victime vient s'y coller (Note 04 du chapitre 4, KillCam).
+    public float FaceLight => 1f;
+    public Transform FaceHead => head;
+    public float FaceZoom => 1f;
+    public float FaceRoll => 0f;
+    public bool FilmsExecution => false;
+    public Transform FaceRoot => this != null ? transform : null;
+
+    public void GetFace(out Vector3 center, out Vector3 forward, out float height)
+    {
+        center = head.TransformPoint(new Vector3(0f, EyeHeight - 0.06f, EyeDepth - 0.05f));
+        forward = head.forward;
+        height = 0.8f;
+    }
+
+    // Chez sa victime seulement, il ne rentre dans sa boîte (yeux rouges éteints, couvercle refermé) qu'une fois le face-à-face fini.
+    bool filmed;
+
+    public void SetFilmed(bool on)
+    {
+        filmed = on;
+        ShowAnger();
+    }
+
+    void ShowAnger()
+    {
+        bool angry = State == Mood.Angry || filmed;
+        angryEyes.SetActive(angry);
+        angryLight.enabled = angry;
+    }
 
     // État décidé par l'hôte. 'attacker' : joueur que Rasput frappe (coup de tête), vide sinon.
     public void SetState(Mood mood, bool smiling, string attacked)
@@ -231,8 +258,7 @@ public class Rasput : Interactable
                 GameAudio.Play3D("jack_hit", target.Position, 1f, 25f, 0.05f);
             }
         }
-        angryEyes.SetActive(mood == Mood.Angry);
-        angryLight.enabled = mood == Mood.Angry;
+        ShowAnger();
         UpdateOutline();
     }
 
@@ -273,7 +299,7 @@ public class Rasput : Interactable
     void Update()
     {
         float dt = Time.deltaTime;
-        bool open = State != Mood.Closed;
+        bool open = State != Mood.Closed || filmed;
         // Le couvercle s'ouvre avant que Rasput ne jaillisse, et se referme une fois qu'il est rentré.
         float lidTarget = open || rise > -Rise * 0.85f ? -118f : 0f;
         lidAngle = Mathf.MoveTowards(lidAngle, lidTarget, (open ? 600f : 240f) * dt);
@@ -292,7 +318,7 @@ public class Rasput : Interactable
         float wantYaw = 0f, wantPitch = 0f;
         PlayerPresence nearest = Nearest();
         // Juste après le coup de tête, il fixe encore sa victime (sa caméra est collée à son visage).
-        bool staring = Time.time - attackTime < 2.2f;
+        bool staring = Time.time - attackTime < 2.2f || filmed;
         Vector3 lookAt = staring ? head.position + attackDir : nearest != null ? nearest.Position + Vector3.up * 0.5f : head.position;
         if (open && (nearest != null || staring))
         {

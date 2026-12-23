@@ -9,6 +9,9 @@ using UnityEngine;
 // se prépare 3 secondes. S'il est encore en vue, il est immobilisé et la Tour le charge à une vitesse fulgurante, à travers
 // obstacles et dénivelés. S'il s'est caché, elle court vers la localisation tampon. Après 20 secondes de course cumulées
 // sur un même joueur (même s'il lui échappe et qu'elle le retrouve), elle abandonne et l'ignore pendant 6 secondes.
+// Monstres V1 : un cercle blanc s'allume dans chacun de ses yeux quand elle court vers un joueur ou se prépare ; il se resserre
+// pendant la préparation (avertissement avant la charge). La machine de son dos porte les trois engrenages et crache un jet de
+// vapeur à chaque pas boiteux.
 public class Tour : Entity
 {
     public enum State : byte { Walk = 0, Survey = 1, Channel = 2, Charge = 3, Investigate = 4, Approach = 5 }
@@ -22,6 +25,9 @@ public class Tour : Entity
     protected override float ModelScale => GameRules.BigEntityScale;
     public override bool Nightmare => true;
     public override Vector3 EyesLocal => new Vector3(0f, EyeHeight, 0.3f);
+    protected override Vector3 FaceOffset => new Vector3(0f, 0.13f, 0.25f);
+    protected override float FaceHeight => 0.9f;
+    public override float FaceZoom => 0.82f;
     public State Current { get => (State)state; private set => state = (byte)value; }
 
     float surveyTimer, stateTimer, stepTimer, runTime;
@@ -59,6 +65,7 @@ public class Tour : Entity
             Transform hand = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightHand) : null;
             var art = Resources.Load<CreatureArt>("TourArt");
             walkArt = art;
+            rig = new MonsterRig(animator.transform);
             if (hand != null)
             {
                 if (art.weapon != null) BuildMace(hand, art.weapon);
@@ -121,6 +128,13 @@ public class Tour : Entity
         holder.localScale = Vector3.one / Mathf.Max(0.0001f, hand.lossyScale.x);
         holder.localPosition = MaceInHand;
         holder.localRotation = Quaternion.Euler(MaceInHandEuler);
+        Transform hold = rig?.Find("PriseMasse");
+        if (hold != null)
+        {
+            // Monstres V1 : le manche traverse le poing, dans la pose de liaison d'avant (pouce) en arrière (auriculaire).
+            holder.position = hold.position;
+            holder.rotation = Quaternion.FromToRotation(Vector3.up, -transform.forward);
+        }
         var mace = Instantiate(prefab, holder).transform;
         Vector3 shaft = (MaceTop - MaceBottom).normalized;
         Vector3 grip = MaceBottom + MaceGripAlong * (MaceTop - MaceBottom);
@@ -144,6 +158,8 @@ public class Tour : Entity
         new[] { 0.132f, 0.021f, -0.60f, 0.145f, 12f },
     };
     static readonly Vector3 GearEuler = new Vector3(349.9f, 359.4f, 1f);   // plan des roues : celui du dos de la Tour
+    // Rayons des engrenages de la machine (Monstres V1).
+    static readonly float[] MachineGears = { 0.2f, 0.145f, 0.14f };
     const float GearThickness = 0.04f, GearBaseSpeed = 30f;
     readonly List<(Transform gear, float speed)> gears = new List<(Transform, float)>();
 
@@ -160,10 +176,25 @@ public class Tour : Entity
             float[] g = GearLayout[i];
             float radius = g[3];
             var t = new GameObject("Engrenage" + i).transform;
-            t.SetParent(spineBone, false);
-            t.localPosition = new Vector3(g[0], g[1], g[2]);
-            t.localRotation = Quaternion.Euler(GearEuler);
-            t.localScale = Vector3.one;
+            Transform axis = rig?.Find("Engrenage" + i);
+            if (axis != null)
+            {
+                // Monstres V1 : axes posés sur la plaque de la machine, dans le dos.
+                radius = MachineGears[i];
+                t.name = "Roue" + i;
+                spineBone = axis.parent;
+                t.SetParent(spineBone, false);
+                t.position = axis.position;
+                t.rotation = transform.rotation;
+                t.localScale = Vector3.one / Mathf.Max(0.0001f, spineBone.lossyScale.x);
+            }
+            else
+            {
+                t.SetParent(spineBone, false);
+                t.localPosition = new Vector3(g[0], g[1], g[2]);
+                t.localRotation = Quaternion.Euler(GearEuler);
+                t.localScale = Vector3.one;
+            }
             var mf = t.gameObject.AddComponent<MeshFilter>();
             mf.sharedMesh = GearMesh((int)g[4], radius, GearThickness);
             t.gameObject.AddComponent<MeshRenderer>().sharedMaterial = copper;
@@ -187,7 +218,8 @@ public class Tour : Entity
     {
         float goal = Current == State.Channel ? 1f : 0f;
         gearHeat = Mathf.MoveTowards(gearHeat, goal, Time.deltaTime * (goal > gearHeat ? 2.5f : 0.8f));
-        float boost = Mathf.Lerp(1f, GearChannelBoost, gearHeat);
+        gearKick = Mathf.MoveTowards(gearKick, 0f, Time.deltaTime * 2.5f);
+        float boost = Mathf.Lerp(1f, GearChannelBoost, gearHeat) + gearKick * 1.6f;
         foreach (var (gear, speed) in gears)
             if (gear != null) gear.Rotate(0f, 0f, speed * boost * Time.deltaTime, Space.Self);
         // Appelé après l'accroupissement : la fumée naît là où sont vraiment les rouages, même baissée pour canaliser.
@@ -200,6 +232,15 @@ public class Tour : Entity
             if (n > 0) Fx.EmitSmoke(s.smoke, s.gear.position, s.radius * 0.5f, n);
         }
     }
+
+    // Jet de vapeur sous l'effort de chaque pas boiteux : les rouages accélèrent un instant.
+    void SteamBurst()
+    {
+        gearKick = 1f;
+        foreach (var s in gearSmoke)
+            if (s.smoke != null && s.gear != null) Fx.EmitSmoke(s.smoke, s.gear.position, s.radius * 0.8f, Mathf.RoundToInt(14f * s.share));
+    }
+    float gearKick;
 
     // Roue dentée extrudée le long de Z (dents trapézoïdales), mise en cache par nombre de dents et taille.
     static readonly Dictionary<string, Mesh> gearMeshes = new Dictionary<string, Mesh>();
@@ -486,21 +527,48 @@ public class Tour : Entity
 
     void LateUpdate()
     {
+        if (Grounded && animator != null) animator.transform.localPosition = Vector3.up * GroundLift(Time.deltaTime);
         float goal = Current == State.Channel ? Mathf.SmoothStep(0f, 1f, (Time.time - channelShownAt) / GameRules.TourChannel) : 0f;
         crouch = goal >= crouch ? goal : Mathf.MoveTowards(crouch, goal, Time.deltaTime / CrouchRelease);
         if (crouch > 0.001f) Crouch(crouch);
+        if (rig != null && rig.HasEyes) RaiseHead();
         if (eyes == null) BuildEyes();
         float eyeGoal = EyeGoal();
         eyeLevel = Mathf.MoveTowards(eyeLevel, eyeGoal, Time.deltaTime * (eyeGoal > eyeLevel ? 4f : 1.5f));
-        if (Mathf.Abs(eyeLevel - eyeShown) > 0.01f) ShowEyes();
+        if (Mathf.Abs(eyeLevel - eyeShown) > 0.01f || rings && Current == State.Channel) ShowEyes();
         if (eyeGlow != null) eyeGlow.enabled = eyeLevel > 0.05f;
         TurnGears();
     }
+
+    // Monstres V1 : même penchée pour charger, elle garde le visage tourné vers sa proie : les cercles de ses yeux se voient.
+    const float HeadRaiseMax = 95f;
+    MonsterRig.PoseKeeper headPose;
+
+    void RaiseHead()
+    {
+        if (head == null) return;
+        headPose ??= new MonsterRig.PoseKeeper(head);
+        headPose.Restore();
+        PlayerPresence target = eyeLevel > 0.01f ? FindPresence(TargetId) : null;
+        headTurn = Mathf.MoveTowards(headTurn, target != null ? 1f : 0f, Time.deltaTime * 3f);
+        if (target != null) headAim = target.Position + Vector3.up * 0.4f;
+        if (headTurn > 0.001f)
+        {
+            Vector3 forward = rig.HeadForward;
+            Vector3 aim = Vector3.RotateTowards(forward, (headAim - rig.EyeCenter).normalized, HeadRaiseMax * Mathf.Deg2Rad, 0f);
+            head.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(forward, aim), Mathf.SmoothStep(0f, 1f, headTurn)) * head.rotation;
+        }
+        headPose.Save();
+    }
+    float headTurn;
+    Vector3 headAim;
 
     // V0.7.28 (19, Note 01) : yeux noirs et éteints tant qu'elle arpente ou observe ; lueur rouge moyenne quand elle
     // court vers un joueur ou une localisation tampon, vive pendant la canalisation et la charge.
     float EyeGoal()
     {
+        // Ses cercles restent allumés pour le joueur qu'elle vient de tuer.
+        if (Filmed) return 1f;
         switch (Current)
         {
             case State.Channel:
@@ -526,6 +594,16 @@ public class Tour : Entity
     void ShowEyes()
     {
         eyeShown = eyeLevel;
+        if (rings)
+        {
+            // Cercle blanc : il s'ouvre en s'allumant, se resserre pendant la préparation, puis brûle pendant la charge.
+            float ready = Current == State.Channel ? Mathf.Clamp01((Time.time - channelShownAt) / GameRules.TourChannel) : Current == State.Charge ? 1f : 0f;
+            float pulse = Current == State.Channel ? 1f + 0.06f * Mathf.Sin(Time.time * Mathf.Lerp(8f, 40f, ready)) : 1f;
+            rig.ScaleEyes(eyeLevel < 0.02f ? 0.0001f : Mathf.Lerp(1.15f, 0.45f, ready * ready) * pulse);
+            rig.Glow("cercle", Color.white * Mathf.Lerp(0f, Mathf.Lerp(4f, 9f, ready), eyeLevel));
+            if (eyeGlow != null) eyeGlow.intensity = Mathf.Lerp(1.2f, 2.6f, ready) * eyeLevel;
+            return;
+        }
         Color c = EyeColor * Mathf.Lerp(EyeIdleGlow, EyeChargeGlow, eyeLevel);
         foreach (var m in eyeMaterials) if (m != null) m.SetColor("_EmissionColor", c);
         if (eyeGlow != null) eyeGlow.intensity = 1.4f * eyeLevel;
@@ -539,26 +617,7 @@ public class Tour : Entity
         hips.position += Vector3.down * CrouchDrop * GameRules.BigEntityScale * w;
         if (spine != null) spine.rotation = Quaternion.AngleAxis(CrouchLean * w, transform.right) * spine.rotation;
         for (int i = 0; i < legs.Length; i++)
-            if (legs[i].upper != null && legs[i].lower != null && legs[i].foot != null) SolveLeg(legs[i].upper, legs[i].lower, legs[i].foot, feet[i]);
-    }
-
-    // IK à deux os : le pied revient à sa place, le genou plié vers l'avant.
-    void SolveLeg(Transform upper, Transform lower, Transform foot, Vector3 target)
-    {
-        Vector3 a = upper.position, b = lower.position, c = foot.position;
-        float ab = Vector3.Distance(a, b), bc = Vector3.Distance(b, c);
-        float dist = Mathf.Clamp(Vector3.Distance(a, target), Mathf.Abs(ab - bc) + 0.001f, ab + bc - 0.001f);
-        float current = Vector3.Angle(a - b, c - b);
-        float wanted = Mathf.Acos(Mathf.Clamp((ab * ab + bc * bc - dist * dist) / (2f * ab * bc), -1f, 1f)) * Mathf.Rad2Deg;
-        Vector3 axis = transform.right;
-        // Le sens de flexion qui envoie le genou vers l'avant.
-        Quaternion bendA = Quaternion.AngleAxis(current - wanted, axis), bendB = Quaternion.AngleAxis(wanted - current, axis);
-        Vector3 cA = b + bendA * (c - b), cB = b + bendB * (c - b);
-        Vector3 kneeA = a + Quaternion.FromToRotation(cA - a, target - a) * (b - a);
-        Vector3 kneeB = a + Quaternion.FromToRotation(cB - a, target - a) * (b - a);
-        bool useA = Vector3.Dot(kneeA - (a + target) * 0.5f, transform.forward) >= Vector3.Dot(kneeB - (a + target) * 0.5f, transform.forward);
-        lower.rotation = (useA ? bendA : bendB) * lower.rotation;
-        upper.rotation = Quaternion.FromToRotation(foot.position - a, target - a) * upper.rotation;
+            if (legs[i].upper != null && legs[i].lower != null && legs[i].foot != null) MonsterRig.SolveLeg(legs[i].upper, legs[i].lower, legs[i].foot, feet[i], transform);
     }
 
     void BuildEyes()
@@ -570,10 +629,12 @@ public class Tour : Entity
         Vector2 offset = art != null && art.eyeOffset != Vector2.zero ? art.eyeOffset : new Vector2(EyeUp, EyeForward);
         Vector3 at = head != null ? head.position + transform.up * offset.x + transform.forward * offset.y : transform.position + Vector3.up * EyeHeight + transform.forward * 0.4f;
         eyes.SetPositionAndRotation(at, transform.rotation);
+        rings = rig != null && rig.HasEyes;
+        if (rings) eyes.position = rig.EyeCenter;
         // Les yeux sont peints en noir dans la texture : la carte d'émission (l'emplacement des yeux) les fait rougeoyer selon
         // le comportement. V0.7.28 : modèle hybride (corps neuf, tête de l'ancienne Tour) : la carte Art/TourYeux, sur le
         // seul matériau de la tête (eyeSlot).
-        var emission = art != null ? art.eyeMap : null;
+        var emission = art != null && !rings ? art.eyeMap : null;
         int slot = art != null ? art.eyeSlot : -1;
         if (emission != null)
             foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>())
@@ -594,7 +655,7 @@ public class Tour : Entity
         eyeGlow.transform.SetParent(eyes, false);
         eyeGlow.transform.localPosition = new Vector3(0f, 0f, 0.3f);
         eyeGlow.type = LightType.Point;
-        eyeGlow.color = new Color(1f, 0.1f, 0.05f);
+        eyeGlow.color = rings ? new Color(0.92f, 0.96f, 1f) : new Color(1f, 0.1f, 0.05f);
         eyeGlow.range = 2.5f;
         eyeGlow.intensity = 0f;
         eyeGlow.shadows = LightShadows.None;
@@ -622,7 +683,10 @@ public class Tour : Entity
                 for (int cycle = Mathf.FloorToInt(walkPhase); cycle <= Mathf.FloorToInt(now); cycle++)
                     foreach (float at in walkArt.walkSteps)
                         if (cycle + at > walkPhase && cycle + at <= now)
+                        {
                             GameAudio.Play3D("tour_step", transform.position, 0.9f, GameRules.TourStepRange, 0.12f);
+                            SteamBurst();
+                        }
             walkPhase = now;
         }
         else walkPhase = -1f;
@@ -644,6 +708,7 @@ public class Tour : Entity
         // modèle remonté de walkLift (le décalage 'lift' compense les autres animations, reprises de l'ancien modèle).
         float stride = walkArt != null && walkArt.walkStride > 0f ? walkArt.walkStride : 1.6f;
         animator.speed = wanted == "Walk" ? Mathf.Clamp(visualSpeed / stride, 0.5f, 3f) : wanted == "Run" && Current == State.Charge ? 2.5f : 1f;
+        if (Grounded) return;   // Monstres V1 : voir LateUpdate
         if (walkArt != null && walkArt.walkLift != 0f && animator.transform.parent == transform)
         {
             Vector3 p = animator.transform.localPosition;
@@ -653,6 +718,8 @@ public class Tour : Entity
         }
     }
 
+    MonsterRig rig;
+    bool rings;   // cercles blancs des yeux (Monstres V1)
     CreatureArt walkArt;
     float walkPhase = -1f;   // temps normalisé de la marche à l'image précédente (-1 : hors marche)
 }

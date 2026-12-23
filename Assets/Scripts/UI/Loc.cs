@@ -207,6 +207,7 @@ public static class Loc
         R("La connexion avec l'hôte a été perdue.", "The connection to the host was lost.", "Se ha perdido la conexión con el anfitrión.", "Соединение с хостом потеряно."),
         R("L'hôte a quitté la partie.", "The host left the game.", "El anfitrión ha abandonado la partida.", "Хост покинул игру."),
         R("Vous avez été expulsé de la partie par l'hôte.", "You were kicked from the game by the host.", "El anfitrión te ha expulsado de la partida.", "Хост исключил вас из игры."),
+        R("Impossible de rejoindre : votre version du jeu ({0}) n'est pas celle de l'hôte ({1}).", "Cannot join: your game version ({0}) is not the host's ({1}).", "No se puede unir: tu versión del juego ({0}) no es la del anfitrión ({1}).", "Невозможно присоединиться: ваша версия игры ({0}) не совпадает с версией хоста ({1})."),
         R("La partie est complète ({0} joueurs maximum).", "The game is full ({0} players max).", "La partida está completa ({0} jugadores como máximo).", "Игра заполнена (максимум игроков: {0})."),
         R("Partie introuvable. Vérifiez le code.", "Game not found. Check the code.", "Partida no encontrada. Comprueba el código.", "Игра не найдена. Проверьте код."),
         R("Rejoindre une partie ne fonctionne que dans la version navigateur.", "Joining a game only works in the browser version.",
